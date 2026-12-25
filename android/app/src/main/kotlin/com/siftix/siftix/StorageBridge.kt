@@ -1,12 +1,16 @@
 package com.siftix.siftix
 
-import android.app.AppOpsManager
+import android.app.Activity
 import android.app.usage.StorageStatsManager
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -15,10 +19,14 @@ import android.os.Looper
 import android.os.Process
 import android.os.StatFs
 import android.os.storage.StorageManager
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -27,60 +35,194 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
-import org.json.JSONObject
 
 /**
- * Independent FOSS storage cleaner bridge built strictly on standard public Android APIs.
- * Exposes all 6 modules over MethodChannel("com.tuya.cleaner/storage"):
- * 1. AppCleaner (StorageStatsManager + UsageAccess settings)
- * 2. Deduplicator (3-stage: exact size -> partial 64KB head/tail SHA-256 -> full SHA-256)
- * 3. CorpseFinder (Android/data, obb, media vs PackageManager installed packages)
- * 4. SystemCleaner (Rule-based .tmp, .log, .thumbnails, old .apk, empty dirs)
- * 5. StorageAnalyzer (StorageManager/StatFs volumes + MediaStore category totals)
- * 6. MediaSqueeze (BitmapFactory downsample + JPEG/WebP temp-verified compression)
+ * Independent FOSS storage cleaner bridge with full SD Maid SE Free & Pro-equivalent
+ * feature coverage over MethodChannel("com.tuya.cleaner/storage") — no root required.
+ *
+ * Modules:
+ *  1. StorageAnalyzer (volumes, full MediaStore breakdown, folder drill-down)
+ *  2. SystemCleaner (safe junk, logs, OS clutter, .thumbnails, .trashed-, empty dirs,
+ *     superfluous APKs with version compare, custom user rules)
+ *  3. AppCleaner (StorageStatsManager + Shizuku Android/data/<pkg>/cache scan & clean)
+ *  4. CorpseFinder (strict package regex + keeper guards + Shizuku Android/data & obb)
+ *  5. Deduplicator (3-stage exact SHA-256 + perceptual dHash similar photos + keep>=1)
+ *  6. AppControl (inventory, UsageStats, Android 15+ archive flag, uninstall, APK export,
+ *     Shizuku force-stop)
+ *  7. MediaSqueeze (EXIF-preserving JPEG/WebP compression + SHA-256 history + atomic swap)
+ *  8. Swiper (MediaStore listing + reversible MediaStore.createTrashRequest)
+ *  9. SAF tree picker & fast DocumentsContract cursor scanner
+ * 10. Scheduler (persisted JobScheduler scan notifier)
+ * 11. Backup/Export & Import (SAF JSON document roundtrip)
+ * 12. One-Tap Sweep orchestrator
  */
-class StorageBridge(private val context: Context) : MethodChannel.MethodCallHandler {
+class StorageBridge(
+    private val context: Context,
+    private val activity: Activity? = null
+) : MethodChannel.MethodCallHandler {
 
     private val executor = Executors.newCachedThreadPool()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val shizukuOps = ShizukuOps(context)
+    private val squeezeHistoryPrefs = context.getSharedPreferences("tuya_squeeze_history", Context.MODE_PRIVATE)
+
+    // Pending Activity-result callbacks
+    private var pendingSafPick: MethodChannel.Result? = null
+    private var pendingTrash: MethodChannel.Result? = null
+    private var pendingExportContent: String? = null
+    private var pendingExportResult: MethodChannel.Result? = null
+    private var pendingImportResult: MethodChannel.Result? = null
+    private var pendingExportApkFile: File? = null
+    private var pendingExportApkResult: MethodChannel.Result? = null
+
+    fun dispose() {
+        shizukuOps.unbind()
+        executor.shutdownNow()
+    }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "getCapabilities" -> runAsync(result) { getCapabilities() }
+            "requestShizukuPermission" -> {
+                val requested = shizukuOps.requestPermission()
+                result.success(requested)
+            }
             "getVolumes" -> runAsync(result) { getVolumes() }
             "getStorageBreakdown" -> runAsync(result) { getStorageBreakdown() }
+            "listDirectoryEntries" -> {
+                val path = call.argument<String>("path") ?: ""
+                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                runAsync(result) { listDirectoryEntries(path, exclusions) }
+            }
             "scanSystemJunk" -> {
                 val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
-                runAsync(result) { scanSystemJunk(exclusions) }
+                val customRules = call.argument<List<Map<String, Any>>>("customRules") ?: emptyList()
+                val includeEmptyDirs = call.argument<Boolean>("includeEmptyDirs") ?: true
+                val includeApks = call.argument<Boolean>("includeApks") ?: true
+                val includeTrashed = call.argument<Boolean>("includeTrashed") ?: false
+                val includeThumbnails = call.argument<Boolean>("includeThumbnails") ?: false
+                runAsync(result) {
+                    scanSystemJunkInternal(
+                        exclusions = exclusions,
+                        customRules = customRules,
+                        includeEmptyDirs = includeEmptyDirs,
+                        includeApks = includeApks,
+                        includeTrashed = includeTrashed,
+                        includeThumbnails = includeThumbnails
+                    )
+                }
             }
             "scanDuplicates" -> {
                 val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
                 val minBytes = (call.argument<Number>("minSizeBytes") ?: 102400L).toLong()
                 runAsync(result) { scanDuplicates(exclusions, minBytes) }
             }
+            "scanSimilarPhotos" -> {
+                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                val maxDistance = call.argument<Int>("maxDistance") ?: 6
+                runAsync(result) { scanSimilarPhotos(exclusions, maxDistance.coerceIn(1, 16)) }
+            }
             "scanCorpseFolders" -> {
                 val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
                 runAsync(result) { scanCorpseFolders(exclusions) }
             }
-            "scanAppCaches" -> runAsync(result) { scanAppCaches() }
+            "scanAppCaches" -> {
+                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                runAsync(result) { scanAppCaches(exclusions) }
+            }
+            "scanInstalledApps" -> runAsync(result) { scanInstalledApps() }
+            "forceStopApp" -> {
+                val pkg = call.argument<String>("packageName") ?: ""
+                runAsync(result) { forceStopApp(pkg) }
+            }
+            "uninstallApp" -> {
+                val pkg = call.argument<String>("packageName") ?: ""
+                uninstallApp(pkg)
+                result.success(true)
+            }
+            "exportApk" -> {
+                val pkg = call.argument<String>("packageName") ?: ""
+                exportApk(pkg, result)
+            }
+            "listMediaForSwiper" -> {
+                val sortOrder = call.argument<String>("sortOrder") ?: "OLDEST_FIRST"
+                val filter = call.argument<String>("fileTypeFilter") ?: "ALL"
+                val limit = (call.argument<Int>("limit") ?: 120).coerceIn(1, 500)
+                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                runAsync(result) { listMediaForSwiper(sortOrder, filter, limit, exclusions) }
+            }
+            "listLargeImages" -> {
+                val minBytes = (call.argument<Number>("minSizeBytes") ?: 524288L).toLong()
+                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                runAsync(result) { listLargeImages(minBytes, exclusions) }
+            }
             "squeezeImage" -> {
                 val path = call.argument<String>("path") ?: ""
-                val quality = call.argument<Int>("quality") ?: 78
+                val quality = call.argument<Int>("quality") ?: 80
                 val maxDimension = call.argument<Int>("maxDimension") ?: 1920
                 val useWebP = call.argument<Boolean>("useWebP") ?: true
-                runAsync(result) { squeezeImage(path, quality, maxDimension, useWebP) }
+                val replaceOriginal = call.argument<Boolean>("replaceOriginal") ?: false
+                val minSavingsPercent = call.argument<Int>("minSavingsPercent") ?: 10
+                runAsync(result) {
+                    squeezeImage(path, quality, maxDimension, useWebP, replaceOriginal, minSavingsPercent)
+                }
             }
             "deleteFiles" -> {
                 val paths = call.argument<List<String>>("paths") ?: emptyList()
                 val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
-                runAsync(result) { deleteFiles(paths, exclusions) }
+                val useShizuku = call.argument<Boolean>("useShizuku") ?: true
+                runAsync(result) { deleteFiles(paths, exclusions, useShizuku) }
+            }
+            "trashMedia" -> {
+                val uris = call.argument<List<String>>("uris") ?: emptyList()
+                trashMedia(uris, result)
+            }
+            "pickSafFolder" -> pickSafFolder(result)
+            "scanSafFolder" -> {
+                val treeUri = call.argument<String>("treeUri") ?: ""
+                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                runAsync(result) { scanSafFolder(treeUri, exclusions) }
+            }
+            "scheduleSweep" -> {
+                val enabled = call.argument<Boolean>("enabled") ?: false
+                val intervalHours = call.argument<Int>("intervalHours") ?: 24
+                val requireCharging = call.argument<Boolean>("requireCharging") ?: false
+                val ok = ScheduledSweepJobService.schedule(context, enabled, intervalHours, requireCharging)
+                result.success(ok)
+            }
+            "exportBackupJson" -> {
+                val json = call.argument<String>("json") ?: "{}"
+                val fileName = call.argument<String>("fileName") ?: "tuya_backup.json"
+                exportBackupJson(json, fileName, result)
+            }
+            "importBackupJson" -> importBackupJson(result)
+            "runOneTapSweep" -> {
+                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                val customRules = call.argument<List<Map<String, Any>>>("customRules") ?: emptyList()
+                runAsync(result) { runOneTapSweep(exclusions, customRules) }
             }
             "openUsageAccessSettings" -> {
-                openUsageAccessSettings()
+                startSettingsIntent(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                result.success(true)
+            }
+            "openAllFilesSettings" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    startSettingsIntent(intent)
+                }
                 result.success(true)
             }
             "openAppSettings" -> {
                 val pkg = call.argument<String>("packageName") ?: context.packageName
-                openAppDetailsSettings(pkg)
+                startSettingsIntent(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$pkg")
+                    )
+                )
                 result.success(true)
             }
             "getLatestRelease" -> {
@@ -90,15 +232,104 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
             "openUrl" -> {
                 val url = call.argument<String>("url") ?: ""
                 if (url.isNotBlank()) {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(intent)
+                    startSettingsIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }
                 result.success(true)
             }
             else -> result.notImplemented()
         }
+    }
+
+    fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        when (requestCode) {
+            REQ_PICK_SAF -> {
+                val cb = pendingSafPick ?: return false
+                pendingSafPick = null
+                val uri = data?.data
+                if (resultCode == Activity.RESULT_OK && uri != null) {
+                    try {
+                        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        context.contentResolver.takePersistableUriPermission(uri, flags)
+                    } catch (_: SecurityException) {
+                        try {
+                            context.contentResolver.takePersistableUriPermission(
+                                uri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            )
+                        } catch (_: SecurityException) {
+                            // Ignore if provider disallows persistable flag
+                        }
+                    }
+                    cb.success(uri.toString())
+                } else {
+                    cb.success(null)
+                }
+                return true
+            }
+            REQ_TRASH_MEDIA -> {
+                val cb = pendingTrash ?: return false
+                pendingTrash = null
+                cb.success(resultCode == Activity.RESULT_OK)
+                return true
+            }
+            REQ_EXPORT_BACKUP -> {
+                val cb = pendingExportResult ?: return false
+                val content = pendingExportContent ?: "{}"
+                pendingExportResult = null
+                pendingExportContent = null
+                val uri = data?.data
+                if (resultCode == Activity.RESULT_OK && uri != null) {
+                    try {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(content.toByteArray(Charsets.UTF_8))
+                        }
+                        cb.success(true)
+                    } catch (e: Exception) {
+                        cb.success(false)
+                    }
+                } else {
+                    cb.success(false)
+                }
+                return true
+            }
+            REQ_IMPORT_BACKUP -> {
+                val cb = pendingImportResult ?: return false
+                pendingImportResult = null
+                val uri = data?.data
+                if (resultCode == Activity.RESULT_OK && uri != null) {
+                    try {
+                        val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        cb.success(text)
+                    } catch (_: Exception) {
+                        cb.success(null)
+                    }
+                } else {
+                    cb.success(null)
+                }
+                return true
+            }
+            REQ_EXPORT_APK -> {
+                val cb = pendingExportApkResult ?: return false
+                val src = pendingExportApkFile
+                pendingExportApkResult = null
+                pendingExportApkFile = null
+                val uri = data?.data
+                if (resultCode == Activity.RESULT_OK && uri != null && src != null && src.isFile) {
+                    try {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            FileInputStream(src).use { input -> input.copyTo(out) }
+                        }
+                        cb.success(true)
+                    } catch (_: Exception) {
+                        cb.success(false)
+                    }
+                } else {
+                    cb.success(false)
+                }
+                return true
+            }
+        }
+        return false
     }
 
     private fun runAsync(result: MethodChannel.Result, block: () -> Any?) {
@@ -114,13 +345,26 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
         }
     }
 
+    private fun startSettingsIntent(intent: Intent) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }
+
+    private fun getCapabilities(): Map<String, Any> {
+        val base = PrivilegedOps.getCapabilitiesMap(context).toMutableMap()
+        val shz = shizukuOps.statusMap()
+        base["shizukuRunning"] = shz["running"] ?: false
+        base["shizukuPermissionGranted"] = shz["permissionGranted"] ?: false
+        base["shizukuServiceBound"] = shz["serviceBound"] ?: false
+        return base
+    }
+
     // -------------------------------------------------------------------------
-    // 5. Storage Analyzer: Real volumes & MediaStore breakdown
+    // 1. Storage Analyzer: Volumes, full breakdown & folder drill-down
     // -------------------------------------------------------------------------
     private fun getVolumes(): List<Map<String, Any>> {
         val output = mutableListOf<Map<String, Any>>()
         val storageManager = context.getSystemService(Context.STORAGE_SERVICE) as StorageManager
-
         val primary = Environment.getExternalStorageDirectory()
         addVolumeStat(output, "Internal Storage", primary.absolutePath, false)
 
@@ -169,109 +413,449 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
     }
 
     private fun getStorageBreakdown(): List<Map<String, Any>> {
-        val categories = listOf(
-            Triple("Images", MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.MediaColumns.SIZE),
-            Triple("Videos", MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.MediaColumns.SIZE),
-            Triple("Audio", MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, MediaStore.MediaColumns.SIZE),
+        val images = queryMediaCategory("Images", MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+        val videos = queryMediaCategory("Videos", MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+        val audio = queryMediaCategory("Audio", MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)
+
+        var docCount = 0
+        var docBytes = 0L
+        var apkCount = 0
+        var apkBytes = 0L
+        var otherCount = 0
+        var otherBytes = 0L
+
+        val filesUri = MediaStore.Files.getContentUri("external")
+        val proj = arrayOf(
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.MediaColumns.DISPLAY_NAME
         )
-        return categories.map { (label, uri, sizeCol) ->
-            var count = 0
-            var totalBytes = 0L
-            try {
-                context.contentResolver.query(uri, arrayOf(sizeCol), null, null, null)?.use { cursor ->
-                    val idx = cursor.getColumnIndex(sizeCol)
-                    while (cursor.moveToNext()) {
-                        count++
-                        if (idx >= 0) totalBytes += cursor.getLong(idx).coerceAtLeast(0L)
+        try {
+            context.contentResolver.query(filesUri, proj, null, null, null)?.use { c ->
+                val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                val mimeIdx = c.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+                val nameIdx = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                while (c.moveToNext()) {
+                    val size = if (sizeIdx >= 0) c.getLong(sizeIdx).coerceAtLeast(0L) else 0L
+                    val mime = (if (mimeIdx >= 0) c.getString(mimeIdx) else null).orEmpty().lowercase()
+                    val name = (if (nameIdx >= 0) c.getString(nameIdx) else null).orEmpty().lowercase()
+                    when {
+                        mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/") -> Unit
+                        name.endsWith(".apk") || name.endsWith(".apks") || mime == "application/vnd.android.package-archive" -> {
+                            apkCount++
+                            apkBytes += size
+                        }
+                        mime.startsWith("application/pdf") || mime.startsWith("text/") ||
+                            mime.contains("document") || mime.contains("spreadsheet") ||
+                            mime.contains("presentation") || name.endsWith(".doc") ||
+                            name.endsWith(".docx") || name.endsWith(".pdf") -> {
+                            docCount++
+                            docBytes += size
+                        }
+                        size > 0L -> {
+                            otherCount++
+                            otherBytes += size
+                        }
                     }
                 }
-            } catch (_: SecurityException) {
-                // Permission not granted yet; report zero cleanly
             }
-            mapOf("category" to label, "count" to count, "totalBytes" to totalBytes)
+        } catch (_: SecurityException) {
+            // Permission not granted
         }
+
+        return listOf(
+            images,
+            videos,
+            audio,
+            mapOf("category" to "Documents", "count" to docCount, "totalBytes" to docBytes),
+            mapOf("category" to "APKs", "count" to apkCount, "totalBytes" to apkBytes),
+            mapOf("category" to "Other Files", "count" to otherCount, "totalBytes" to otherBytes)
+        )
     }
 
-    // -------------------------------------------------------------------------
-    // 1. AppCleaner: UsageStatsManager + StorageStatsManager
-    // -------------------------------------------------------------------------
-    private fun hasUsageStatsPermission(): Boolean {
-        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            appOps.unsafeCheckOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                context.packageName
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            appOps.checkOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                context.packageName
-            )
+    private fun queryMediaCategory(label: String, uri: Uri): Map<String, Any> {
+        var count = 0
+        var totalBytes = 0L
+        try {
+            context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.SIZE), null, null, null)?.use { c ->
+                val idx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                while (c.moveToNext()) {
+                    count++
+                    if (idx >= 0) totalBytes += c.getLong(idx).coerceAtLeast(0L)
+                }
+            }
+        } catch (_: SecurityException) {
+            // Permission not granted yet
         }
-        return mode == AppOpsManager.MODE_ALLOWED
+        return mapOf("category" to label, "count" to count, "totalBytes" to totalBytes)
     }
 
-    private fun scanAppCaches(): Map<String, Any> {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !hasUsageStatsPermission()) {
-            return mapOf(
-                "needsPermission" to true,
-                "permission" to "PACKAGE_USAGE_STATS",
-                "entries" to emptyList<Map<String, Any>>()
-            )
-        }
+    private fun listDirectoryEntries(rawPath: String, exclusions: List<String>): List<Map<String, Any>> {
+        val target = if (rawPath.isBlank()) Environment.getExternalStorageDirectory() else File(rawPath)
+        if (!target.isDirectory || PathSafety.isSymlink(target)) return emptyList()
+        if (PathSafety.isExcluded(target.absolutePath, exclusions)) return emptyList()
 
-        val statsManager = context.getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
-        val pm = context.packageManager
-        val packages = pm.getInstalledApplications(PackageManager.GET_META_DATA)
-        val entries = mutableListOf<Map<String, Any>>()
+        val children = try {
+            target.listFiles()
+        } catch (_: SecurityException) {
+            null
+        } ?: return emptyList()
 
-        for (app in packages) {
-            try {
-                val stats = statsManager.queryStatsForPackage(
-                    StorageManager.UUID_DEFAULT,
-                    app.packageName,
-                    Process.myUserHandle()
+        return children
+            .filter { !PathSafety.isSymlink(it) && !PathSafety.isExcluded(it.absolutePath, exclusions) }
+            .map { child ->
+                mapOf(
+                    "name" to child.name,
+                    "path" to child.absolutePath,
+                    "isDirectory" to child.isDirectory,
+                    "sizeBytes" to if (child.isDirectory) PathSafety.safeDirSize(child, maxDepth = 5, maxFiles = 5000) else child.length().coerceAtLeast(0L),
+                    "lastModifiedMs" to child.lastModified()
                 )
-                if (stats.cacheBytes > 0L) {
-                    entries.add(
-                        mapOf(
+            }
+            .sortedByDescending { (it["sizeBytes"] as Long) }
+            .take(100)
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. SystemCleaner: Full safe rule engine + empty dirs + APK compare + custom
+    // -------------------------------------------------------------------------
+    fun scanSystemJunkInternal(
+        exclusions: List<String>,
+        customRules: List<Map<String, Any>> = emptyList(),
+        includeEmptyDirs: Boolean = true,
+        includeApks: Boolean = true,
+        includeTrashed: Boolean = false,
+        includeThumbnails: Boolean = false
+    ): List<Map<String, Any>> {
+        val root = Environment.getExternalStorageDirectory()
+        val results = mutableListOf<Map<String, Any>>()
+        val now = System.currentTimeMillis()
+        val sevenDaysMs = 7L * 24 * 60 * 60 * 1000
+        val tempExtensions = setOf("tmp", "temp", "bak", "cache", "chk", "mmsyscache")
+        val logExtensions = setOf("log")
+        val osClutterFiles = setOf(".ds_store", "thumbs.db", "desktop.ini")
+        val adFolders = setOf(
+            "unityadsvideocache", "unityadsimagecache",
+            "applifiervideocache", "applifierimagecache",
+            ".chartboost", ".mobvista", ".adcenix", ".goadsdk"
+        )
+        val installedVersions = if (includeApks) loadInstalledVersionCodes() else emptyMap()
+        val parsedCustomRules = customRules.mapNotNull { CustomRule.fromMap(it) }
+
+        val stack = ArrayDeque<Pair<File, Int>>()
+        val visitedDirs = mutableListOf<File>()
+        stack.add(root to 0)
+        var visited = 0
+
+        while (stack.isNotEmpty() && visited < 15_000) {
+            val (dir, depth) = stack.removeLast()
+            if (depth > 7 || PathSafety.isSymlink(dir) || PathSafety.isExcluded(dir.absolutePath, exclusions)) {
+                continue
+            }
+            if (depth > 0) visitedDirs.add(dir)
+
+            val children = try {
+                dir.listFiles()
+            } catch (_: SecurityException) {
+                null
+            } ?: continue
+
+            for (file in children) {
+                visited++
+                if (PathSafety.isSymlink(file) || PathSafety.isExcluded(file.absolutePath, exclusions)) {
+                    continue
+                }
+                val lowerName = file.name.lowercase()
+                if (file.isDirectory) {
+                    when {
+                        includeThumbnails && lowerName == ".thumbnails" -> {
+                            results.add(junkEntry("${file.name} folder", file.absolutePath, PathSafety.safeDirSize(file), "thumbnails", true))
+                        }
+                        lowerName == "lost.dir" -> {
+                            val sz = PathSafety.safeDirSize(file)
+                            if (sz > 0L) results.add(junkEntry("LOST.DIR recovery fragments", file.absolutePath, sz, "lost_dir", true))
+                        }
+                        lowerName in adFolders -> {
+                            results.add(junkEntry("Ad cache (${file.name})", file.absolutePath, PathSafety.safeDirSize(file), "ad_cache", true))
+                        }
+                        lowerName.startsWith(".trash-") || lowerName == ".trash" ||
+                            lowerName == ".trashes" || lowerName == ".spotlight-v100" ||
+                            lowerName == ".temporaryitems" || lowerName == ".fseventsd" -> {
+                            results.add(junkEntry("OS clutter (${file.name})", file.absolutePath, PathSafety.safeDirSize(file), "os_clutter", true))
+                        }
+                        lowerName != "android" -> stack.add(file to (depth + 1))
+                    }
+                } else {
+                    val ext = file.extension.lowercase()
+                    val size = file.length().coerceAtLeast(0L)
+                    val ageMs = now - file.lastModified()
+                    val pathLower = file.absolutePath.lowercase()
+                    val inBrowserDb = pathLower.contains("leveldb") || pathLower.contains("app_chrome") || pathLower.contains("app_webview")
+
+                    val matchedCustom = parsedCustomRules.firstOrNull { it.matches(file, size, ageMs) }
+                    when {
+                        matchedCustom != null -> {
+                            results.add(junkEntry(file.name, file.absolutePath, size, "custom:${matchedCustom.name}", false))
+                        }
+                        lowerName in osClutterFiles || lowerName.startsWith("._") -> {
+                            results.add(junkEntry(file.name, file.absolutePath, size, "os_clutter", true))
+                        }
+                        includeTrashed && lowerName.startsWith(".trashed-") -> {
+                            results.add(junkEntry(file.name, file.absolutePath, size, "trashed", true))
+                        }
+                        ext in tempExtensions || lowerName.startsWith("sdm_write_test-") -> {
+                            results.add(junkEntry(file.name, file.absolutePath, size, "temp_files", true))
+                        }
+                        (ext in logExtensions || lowerName.endsWith(".txt.old")) && !inBrowserDb -> {
+                            results.add(junkEntry(file.name, file.absolutePath, size, "log_files", true))
+                        }
+                        includeApks && (ext == "apk" || ext == "apks") && !PathSafety.isUnderBackupDir(file) -> {
+                            val verdict = inspectApkRedundancy(file, installedVersions, ageMs > sevenDaysMs)
+                            if (verdict != null) {
+                                results.add(junkEntry("${file.name} ($verdict)", file.absolutePath, size, "superfluous_apk", false))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (includeEmptyDirs) {
+            // Check deepest directories first; protect standard Android & sync folders.
+            for (dir in visitedDirs.asReversed()) {
+                if (PathSafety.isProtectedStandardDir(dir)) continue
+                if (PathSafety.isExcluded(dir.absolutePath, exclusions)) continue
+                val contents = try {
+                    dir.listFiles()
+                } catch (_: SecurityException) {
+                    null
+                } ?: continue
+                if (contents.isEmpty()) {
+                    results.add(junkEntry("Empty: ${dir.name}", dir.absolutePath, 0L, "empty_dir", true))
+                }
+            }
+        }
+
+        return results.sortedByDescending { (it["sizeBytes"] as Long) }.take(250)
+    }
+
+    private fun junkEntry(name: String, path: String, sizeBytes: Long, rule: String, safe: Boolean): Map<String, Any> {
+        return mapOf(
+            "name" to name,
+            "path" to path,
+            "sizeBytes" to sizeBytes,
+            "rule" to rule,
+            "safe" to safe
+        )
+    }
+
+    private fun loadInstalledVersionCodes(): Map<String, Long> {
+        val pm = context.packageManager
+        val pkgs = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstalledPackages(0)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return pkgs.associate { info ->
+            val ver = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
+            else @Suppress("DEPRECATION") info.versionCode.toLong()
+            info.packageName to ver
+        }
+    }
+
+    private fun inspectApkRedundancy(apkFile: File, installedVersions: Map<String, Long>, isOlderThanWeek: Boolean): String? {
+        return try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+            }
+            if (info != null) {
+                val archiveVer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
+                else @Suppress("DEPRECATION") info.versionCode.toLong()
+                val installedVer = installedVersions[info.packageName]
+                when {
+                    installedVer != null && archiveVer < installedVer -> "older than installed"
+                    installedVer != null && archiveVer == installedVer -> "already installed"
+                    isOlderThanWeek -> "installer >7d old"
+                    else -> null
+                }
+            } else if (isOlderThanWeek) {
+                "unreadable >7d old"
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            if (isOlderThanWeek) "unreadable >7d old" else null
+        }
+    }
+
+    private data class CustomRule(
+        val name: String,
+        val extensions: Set<String>,
+        val nameContains: String,
+        val minSizeBytes: Long,
+        val minAgeDays: Int
+    ) {
+        fun matches(file: File, size: Long, ageMs: Long): Boolean {
+            if (size < minSizeBytes) return false
+            if (minAgeDays > 0 && ageMs < minAgeDays * 24L * 60L * 60L * 1000L) return false
+            val extOk = extensions.isEmpty() || file.extension.lowercase() in extensions
+            val nameOk = nameContains.isEmpty() || file.name.lowercase().contains(nameContains)
+            return (extensions.isNotEmpty() || nameContains.isNotEmpty()) && extOk && nameOk
+        }
+
+        companion object {
+            fun fromMap(map: Map<String, Any>): CustomRule? {
+                val enabled = (map["enabled"] as? Boolean) ?: true
+                if (!enabled) return null
+                val name = (map["name"] as? String)?.trim().orEmpty().ifEmpty { "Custom rule" }
+                val exts = (map["extensions"] as? List<*>)
+                    ?.mapNotNull { (it as? String)?.trim()?.lowercase()?.trimStart('.') }
+                    ?.filter { it.isNotEmpty() }
+                    ?.toSet() ?: emptySet()
+                val contains = (map["nameContains"] as? String)?.trim()?.lowercase().orEmpty()
+                val minSize = ((map["minSizeBytes"] as? Number) ?: 0L).toLong().coerceAtLeast(0L)
+                val minAge = ((map["minAgeDays"] as? Number) ?: 0).toInt().coerceAtLeast(0)
+                if (exts.isEmpty() && contains.isEmpty()) return null
+                return CustomRule(name, exts, contains, minSize, minAge)
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. AppCleaner: StorageStatsManager + Shizuku Android/data/<pkg>/cache
+    // -------------------------------------------------------------------------
+    private fun scanAppCaches(exclusions: List<String>): Map<String, Any> {
+        val entries = mutableMapOf<String, MutableMap<String, Any>>()
+        val hasUsage = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && PrivilegedOps.hasUsageStatsPermission(context)
+        val pm = context.packageManager
+
+        if (hasUsage) {
+            val statsManager = context.getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
+            val packages = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+            for (app in packages) {
+                if (PathSafety.isExcluded(app.packageName, exclusions)) continue
+                try {
+                    val stats = statsManager.queryStatsForPackage(
+                        StorageManager.UUID_DEFAULT,
+                        app.packageName,
+                        Process.myUserHandle()
+                    )
+                    if (stats.cacheBytes > 0L) {
+                        entries[app.packageName] = mutableMapOf(
                             "packageName" to app.packageName,
                             "appLabel" to pm.getApplicationLabel(app).toString(),
                             "cacheBytes" to stats.cacheBytes,
-                            "dataBytes" to stats.dataBytes
+                            "dataBytes" to stats.dataBytes,
+                            "cleanablePath" to "",
+                            "source" to "storage_stats"
                         )
-                    )
+                    }
+                } catch (_: Exception) {
+                    // Protected/system package
                 }
-            } catch (_: Exception) {
-                // Skip protected/system packages
             }
         }
-        entries.sortByDescending { (it["cacheBytes"] as Long) }
+
+        // Enhance with Shizuku Android/data/<pkg>/cache paths (cleanable without root!).
+        var shizukuUsed = false
+        val service = shizukuOps.ensureService()
+        if (service != null) {
+            shizukuUsed = true
+            try {
+                val json = JSONArray(service.scanAndroidDataCaches(JSONArray(exclusions).toString()))
+                for (i in 0 until json.length()) {
+                    val obj = json.optJSONObject(i) ?: continue
+                    val pkg = obj.optString("packageName")
+                    val path = obj.optString("path")
+                    val sz = obj.optLong("sizeBytes", 0L)
+                    if (pkg.isEmpty() || sz <= 0L) continue
+                    val existing = entries[pkg]
+                    if (existing != null) {
+                        existing["cleanablePath"] = path
+                        existing["cleanableBytes"] = sz
+                        existing["source"] = "storage_stats+shizuku"
+                    } else {
+                        val label = try {
+                            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                        } catch (_: Exception) {
+                            pkg
+                        }
+                        entries[pkg] = mutableMapOf(
+                            "packageName" to pkg,
+                            "appLabel" to label,
+                            "cacheBytes" to sz,
+                            "dataBytes" to 0L,
+                            "cleanablePath" to path,
+                            "cleanableBytes" to sz,
+                            "source" to "shizuku"
+                        )
+                    }
+                }
+            } catch (_: Throwable) {
+                // Keep StorageStatsManager results if Shizuku disconnects
+            }
+        }
+
+        val sorted = entries.values
+            .sortedByDescending { (it["cacheBytes"] as Long) }
+            .take(80)
+
         return mapOf(
-            "needsPermission" to false,
-            "entries" to entries.take(50)
+            "needsPermission" to (!hasUsage && !shizukuUsed),
+            "permission" to "PACKAGE_USAGE_STATS",
+            "shizukuUsed" to shizukuUsed,
+            "entries" to sorted
         )
     }
 
     // -------------------------------------------------------------------------
-    // 3. CorpseFinder: Orphaned Android/data, obb, media directories
+    // 4. CorpseFinder: Strict package regex + Shizuku Android/data & obb
     // -------------------------------------------------------------------------
     private fun scanCorpseFolders(exclusions: List<String>): Map<String, Any> {
-        val pm = context.packageManager
-        val installed = pm.getInstalledPackages(0).map { it.packageName }.toSet()
-        val root = Environment.getExternalStorageDirectory()
-        val candidates = listOf(
-            File(root, "Android/data"),
-            File(root, "Android/obb"),
-            File(root, "Android/media")
-        )
-        val found = mutableListOf<Map<String, Any>>()
+        val installed = loadInstalledVersionCodes().keys
+        val foundByPath = linkedMapOf<String, Map<String, Any>>()
         var restricted = false
+        var shizukuUsed = false
 
-        for (parent in candidates) {
+        // First try Shizuku (unlocks Android/data & Android/obb on Android 13–16 without root!).
+        val service = shizukuOps.ensureService()
+        if (service != null) {
+            shizukuUsed = true
+            try {
+                val arr = JSONArray(
+                    service.scanOrphanedAndroidDirs(
+                        JSONArray(installed.toList()).toString(),
+                        JSONArray(exclusions).toString()
+                    )
+                )
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val p = obj.optString("path")
+                    if (p.isEmpty()) continue
+                    foundByPath[PathSafety.normalizePath(p)] = mapOf(
+                        "name" to obj.optString("name"),
+                        "path" to p,
+                        "sizeBytes" to obj.optLong("sizeBytes", 0L),
+                        "source" to "shizuku"
+                    )
+                }
+            } catch (_: Throwable) {
+                restricted = true
+            }
+        }
+
+        // Standard API fallback / Android/media scan.
+        val root = Environment.getExternalStorageDirectory()
+        for (sub in listOf("Android/media", "Android/data", "Android/obb")) {
+            val parent = File(root, sub)
             val children = try {
                 parent.listFiles()
             } catch (_: SecurityException) {
@@ -279,90 +863,39 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
                 null
             }
             if (children == null) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) restricted = true
+                if (!shizukuUsed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && sub != "Android/media") {
+                    restricted = true
+                }
                 continue
             }
             for (dir in children) {
-                if (!dir.isDirectory) continue
-                if (isExcluded(dir.absolutePath, exclusions)) continue
+                if (!dir.isDirectory || PathSafety.isSymlink(dir)) continue
                 val name = dir.name
-                if (name.contains(".") && !installed.contains(name)) {
-                    found.add(
-                        mapOf(
-                            "name" to name,
-                            "path" to dir.absolutePath,
-                            "sizeBytes" to safeDirSize(dir)
-                        )
-                    )
-                }
+                // Strict package regex prevents false positives on dotfiles/user folders.
+                if (!PathSafety.isLikelyPackageName(name)) continue
+                if (installed.contains(name)) continue
+                val canon = PathSafety.normalizePath(dir.absolutePath)
+                if (foundByPath.containsKey(canon) || PathSafety.isExcluded(canon, exclusions)) continue
+                foundByPath[canon] = mapOf(
+                    "name" to name,
+                    "path" to dir.absolutePath,
+                    "sizeBytes" to PathSafety.safeDirSize(dir),
+                    "source" to "standard"
+                )
             }
         }
+
         return mapOf(
-            "scopedStorageRestricted" to restricted,
-            "folders" to found.sortedByDescending { it["sizeBytes"] as Long }
+            "scopedStorageRestricted" to (restricted && !shizukuUsed),
+            "shizukuUsed" to shizukuUsed,
+            "folders" to foundByPath.values.sortedByDescending { (it["sizeBytes"] as Long) }
         )
     }
 
     // -------------------------------------------------------------------------
-    // 4. SystemCleaner: Rule-based filter engine
+    // 5. Deduplicator: 3-stage exact SHA-256 + perceptual dHash similar photos
     // -------------------------------------------------------------------------
-    private fun scanSystemJunk(exclusions: List<String>): List<Map<String, Any>> {
-        val root = Environment.getExternalStorageDirectory()
-        val results = mutableListOf<Map<String, Any>>()
-        val now = System.currentTimeMillis()
-        val sevenDaysMs = 7L * 24 * 60 * 60 * 1000
-        val junkExtensions = setOf("tmp", "log", "bak", "cache", "chk", "temp")
-
-        val stack = ArrayDeque<Pair<File, Int>>()
-        stack.add(root to 0)
-        var visited = 0
-
-        while (stack.isNotEmpty() && visited < 4000) {
-            val (dir, depth) = stack.removeLast()
-            if (depth > 5 || isExcluded(dir.absolutePath, exclusions)) continue
-            val children = dir.listFiles() ?: continue
-            for (file in children) {
-                visited++
-                if (isExcluded(file.absolutePath, exclusions)) continue
-                if (file.isDirectory) {
-                    if (file.name == ".thumbnails" || file.name.equals("LOST.DIR", true)) {
-                        results.add(
-                            mapOf(
-                                "name" to "${file.name} folder",
-                                "path" to file.absolutePath,
-                                "sizeBytes" to safeDirSize(file),
-                                "rule" to "thumbnails"
-                            )
-                        )
-                    } else if (file.name != "Android") {
-                        stack.add(file to (depth + 1))
-                    }
-                } else {
-                    val ext = file.extension.lowercase()
-                    val isOldApk = ext == "apk" && (now - file.lastModified()) > sevenDaysMs
-                    if (ext in junkExtensions || isOldApk) {
-                        results.add(
-                            mapOf(
-                                "name" to file.name,
-                                "path" to file.absolutePath,
-                                "sizeBytes" to file.length(),
-                                "rule" to if (isOldApk) "old_apk" else "temp_log"
-                            )
-                        )
-                    }
-                }
-            }
-        }
-        return results.sortedByDescending { it["sizeBytes"] as Long }.take(100)
-    }
-
-    // -------------------------------------------------------------------------
-    // 2. Deduplicator: 3-stage exact duplicate detection pipeline
-    // -------------------------------------------------------------------------
-    private fun scanDuplicates(
-        exclusions: List<String>,
-        minSizeBytes: Long
-    ): List<Map<String, Any>> {
+    private fun scanDuplicates(exclusions: List<String>, minSizeBytes: Long): List<Map<String, Any>> {
         val bySize = mutableMapOf<Long, MutableList<File>>()
         val uri = MediaStore.Files.getContentUri("external")
         val projection = arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE)
@@ -375,9 +908,9 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
                     if (dataIdx < 0 || sizeIdx < 0) continue
                     val path = cursor.getString(dataIdx) ?: continue
                     val size = cursor.getLong(sizeIdx)
-                    if (size < minSizeBytes || isExcluded(path, exclusions)) continue
+                    if (size < minSizeBytes || PathSafety.isExcluded(path, exclusions)) continue
                     val file = File(path)
-                    if (file.isFile && file.canRead()) {
+                    if (file.isFile && !PathSafety.isSymlink(file) && file.canRead()) {
                         bySize.getOrPut(size) { mutableListOf() }.add(file)
                     }
                 }
@@ -386,7 +919,6 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
             return emptyList()
         }
 
-        // Stage 2: Partial 64KB head + tail SHA-256 on size collisions
         val byPartial = mutableMapOf<String, MutableList<File>>()
         for ((size, files) in bySize) {
             if (files.size < 2) continue
@@ -396,7 +928,6 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
             }
         }
 
-        // Stage 3: Full streaming SHA-256 on partial collisions
         val byFull = mutableMapOf<String, MutableList<String>>()
         for ((_, files) in byPartial) {
             if (files.size < 2) continue
@@ -413,17 +944,107 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
                 mapOf(
                     "hash" to hash.take(16),
                     "sizeBytes" to size,
-                    "paths" to paths
+                    "paths" to paths.sortedBy { File(it).lastModified() },
+                    "isSimilar" to false
                 )
             }
             .sortedByDescending { (it["sizeBytes"] as Long) * ((it["paths"] as List<*>).size - 1) }
-            .take(50)
+            .take(80)
+    }
+
+    /**
+     * Perceptual 64-bit difference hash (dHash) similarity finder for photos.
+     * Human review is always recommended before deleting visually similar shots.
+     */
+    private fun scanSimilarPhotos(exclusions: List<String>, maxDistance: Int): List<Map<String, Any>> {
+        val hashed = mutableListOf<Triple<String, Long, Long>>() // path, size, dhash
+        val uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val proj = arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE)
+        try {
+            context.contentResolver.query(uri, proj, null, null, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { c ->
+                val dataIdx = c.getColumnIndex(MediaStore.MediaColumns.DATA)
+                val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                var count = 0
+                while (c.moveToNext() && count < 400) {
+                    val path = (if (dataIdx >= 0) c.getString(dataIdx) else null) ?: continue
+                    val size = if (sizeIdx >= 0) c.getLong(sizeIdx) else 0L
+                    if (size <= 0L || PathSafety.isExcluded(path, exclusions)) continue
+                    val file = File(path)
+                    if (!file.isFile || PathSafety.isSymlink(file)) continue
+                    val dh = computeDHash(file) ?: continue
+                    hashed.add(Triple(file.absolutePath, size, dh))
+                    count++
+                }
+            }
+        } catch (_: SecurityException) {
+            return emptyList()
+        }
+
+        val used = BooleanArray(hashed.size)
+        val groups = mutableListOf<Map<String, Any>>()
+        for (i in hashed.indices) {
+            if (used[i]) continue
+            val groupPaths = mutableListOf(hashed[i].first)
+            var minSize = hashed[i].second
+            for (j in i + 1 until hashed.size) {
+                if (used[j]) continue
+                val dist = java.lang.Long.bitCount(hashed[i].third xor hashed[j].third)
+                if (dist <= maxDistance) {
+                    used[j] = true
+                    groupPaths.add(hashed[j].first)
+                    if (hashed[j].second < minSize) minSize = hashed[j].second
+                }
+            }
+            if (groupPaths.size >= 2) {
+                used[i] = true
+                groups.add(
+                    mapOf(
+                        "hash" to java.lang.Long.toHexString(hashed[i].third),
+                        "sizeBytes" to minSize,
+                        "paths" to groupPaths,
+                        "isSimilar" to true
+                    )
+                )
+            }
+        }
+        return groups.take(40)
+    }
+
+    private fun computeDHash(file: File): Long? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            val sample = (maxOf(bounds.outWidth, bounds.outHeight) / 64).coerceAtLeast(1)
+            val decoded = BitmapFactory.decodeFile(
+                file.absolutePath,
+                BitmapFactory.Options().apply { inSampleSize = sample }
+            ) ?: return null
+            val scaled = Bitmap.createScaledBitmap(decoded, 9, 8, true)
+            if (scaled != decoded) decoded.recycle()
+            var hash = 0L
+            for (y in 0 until 8) {
+                for (x in 0 until 8) {
+                    val left = luminance(scaled.getPixel(x, y))
+                    val right = luminance(scaled.getPixel(x + 1, y))
+                    hash = (hash shl 1) or (if (left < right) 1L else 0L)
+                }
+            }
+            scaled.recycle()
+            hash
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun luminance(color: Int): Int {
+        return (Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114) / 1000
     }
 
     private fun sha256Partial(file: File, size: Long): String? {
         return try {
             val digest = MessageDigest.getInstance("SHA-256")
-            val chunk = 65536 // 64 KB
+            val chunk = 65536
             val buffer = ByteArray(chunk)
             RandomAccessFile(file, "r").use { raf ->
                 val headRead = raf.read(buffer)
@@ -458,18 +1079,225 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
     }
 
     // -------------------------------------------------------------------------
-    // 6. Media Squeeze: Safe image compression verified smaller before keeping
+    // 6. AppControl: Inventory, Android 15+ archiving, uninstall, export, force-stop
     // -------------------------------------------------------------------------
+    private fun scanInstalledApps(): List<Map<String, Any>> {
+        val pm = context.packageManager
+        val hasUsage = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && PrivilegedOps.hasUsageStatsPermission(context)
+        val statsManager = if (hasUsage) context.getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager else null
+        val usageMap = mutableMapOf<String, Long>()
+        if (hasUsage) {
+            try {
+                val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+                val now = System.currentTimeMillis()
+                val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_YEARLY, now - 365L * 86_400_000L, now)
+                for (u in stats) {
+                    val prev = usageMap[u.packageName] ?: 0L
+                    if (u.lastTimeUsed > prev) usageMap[u.packageName] = u.lastTimeUsed
+                }
+            } catch (_: Exception) {
+                // Ignore if unavailable
+            }
+        }
+
+        val packages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getInstalledPackages(0)
+        }
+
+        val out = mutableListOf<Map<String, Any>>()
+        for (info in packages) {
+            val appInfo = info.applicationInfo ?: continue
+            val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            val label = try {
+                pm.getApplicationLabel(appInfo).toString()
+            } catch (_: Exception) {
+                info.packageName
+            }
+            var appBytes = 0L
+            var dataBytes = 0L
+            var cacheBytes = 0L
+            if (statsManager != null) {
+                try {
+                    val st = statsManager.queryStatsForPackage(
+                        StorageManager.UUID_DEFAULT,
+                        info.packageName,
+                        Process.myUserHandle()
+                    )
+                    appBytes = st.appBytes
+                    dataBytes = st.dataBytes
+                    cacheBytes = st.cacheBytes
+                } catch (_: Exception) {
+                    // Protected package
+                }
+            }
+            val isArchived = if (Build.VERSION.SDK_INT >= 35) {
+                try {
+                    pm.getArchivedPackage(info.packageName) != null
+                } catch (_: Throwable) {
+                    false
+                }
+            } else {
+                false
+            }
+            out.add(
+                mapOf(
+                    "packageName" to info.packageName,
+                    "appLabel" to label,
+                    "versionName" to (info.versionName ?: ""),
+                    "isSystem" to isSystem,
+                    "isArchived" to isArchived,
+                    "appBytes" to appBytes,
+                    "dataBytes" to dataBytes,
+                    "cacheBytes" to cacheBytes,
+                    "lastTimeUsedMs" to (usageMap[info.packageName] ?: 0L),
+                    "apkSizeBytes" to try { File(appInfo.sourceDir).length() } catch (_: Exception) { 0L }
+                )
+            )
+        }
+        return out.sortedWith(compareBy<Map<String, Any>> { it["isSystem"] as Boolean }.thenByDescending { (it["appBytes"] as Long) + (it["dataBytes"] as Long) })
+    }
+
+    private fun forceStopApp(packageName: String): Map<String, Any> {
+        if (!PathSafety.isLikelyPackageName(packageName)) {
+            return mapOf("ok" to false, "message" to "Invalid package name")
+        }
+        val service = shizukuOps.ensureService()
+        if (service != null) {
+            val ok = try {
+                service.forceStopPackage(packageName)
+            } catch (_: Throwable) {
+                false
+            }
+            if (ok) return mapOf("ok" to true, "mode" to "shizuku")
+        }
+        // Graceful fallback: open system App Info screen so user can tap Force Stop safely.
+        mainHandler.post {
+            startSettingsIntent(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+            )
+        }
+        return mapOf("ok" to false, "mode" to "settings_opened", "message" to "Opened App Info (grant Shizuku for direct force-stop).")
+    }
+
+    private fun uninstallApp(packageName: String) {
+        if (!PathSafety.isLikelyPackageName(packageName)) return
+        val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName"))
+        startSettingsIntent(intent)
+    }
+
+    private fun exportApk(packageName: String, result: MethodChannel.Result) {
+        if (!PathSafety.isLikelyPackageName(packageName)) {
+            result.success(false)
+            return
+        }
+        val appInfo = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getApplicationInfo(packageName, 0)
+            }
+        } catch (_: Exception) {
+            result.success(false)
+            return
+        }
+        val src = File(appInfo.sourceDir)
+        if (!src.isFile || !src.canRead()) {
+            result.success(false)
+            return
+        }
+        val act = activity
+        if (act != null) {
+            pendingExportApkFile = src
+            pendingExportApkResult = result
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/vnd.android.package-archive"
+                putExtra(Intent.EXTRA_TITLE, "$packageName.apk")
+            }
+            @Suppress("DEPRECATION")
+            act.startActivityForResult(intent, REQ_EXPORT_APK)
+        } else {
+            // Fallback: copy to cache and share via FileProvider
+            val dir = File(context.cacheDir, "apk_exports").apply { mkdirs() }
+            val dst = File(dir, "$packageName.apk")
+            FileInputStream(src).use { input -> FileOutputStream(dst).use { output -> input.copyTo(output) } }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", dst)
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.android.package-archive"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(Intent.createChooser(share, "Export APK").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            result.success(true)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. Media Squeeze: EXIF-preserving compression + history + atomic swap
+    // -------------------------------------------------------------------------
+    private fun listLargeImages(minSizeBytes: Long, exclusions: List<String>): List<Map<String, Any>> {
+        val out = mutableListOf<Map<String, Any>>()
+        val uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val proj = arrayOf(
+            MediaStore.MediaColumns.DATA,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED
+        )
+        try {
+            context.contentResolver.query(uri, proj, null, null, "${MediaStore.MediaColumns.SIZE} DESC")?.use { c ->
+                val dataIdx = c.getColumnIndex(MediaStore.MediaColumns.DATA)
+                val nameIdx = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                val modIdx = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                while (c.moveToNext() && out.size < 60) {
+                    val path = (if (dataIdx >= 0) c.getString(dataIdx) else null) ?: continue
+                    val size = if (sizeIdx >= 0) c.getLong(sizeIdx) else 0L
+                    if (size < minSizeBytes || PathSafety.isExcluded(path, exclusions)) continue
+                    val file = File(path)
+                    if (!file.isFile || PathSafety.isSymlink(file)) continue
+                    out.add(
+                        mapOf(
+                            "name" to ((if (nameIdx >= 0) c.getString(nameIdx) else null) ?: file.name),
+                            "path" to path,
+                            "sizeBytes" to size,
+                            "modifiedMs" to ((if (modIdx >= 0) c.getLong(modIdx) else 0L) * 1000L)
+                        )
+                    )
+                }
+            }
+        } catch (_: SecurityException) {
+            return emptyList()
+        }
+        return out
+    }
+
     private fun squeezeImage(
         path: String,
         quality: Int,
         maxDimension: Int,
-        useWebP: Boolean
+        useWebP: Boolean,
+        replaceOriginal: Boolean,
+        minSavingsPercent: Int
     ): Map<String, Any> {
         val source = File(path)
-        if (!source.isFile || !source.canRead()) {
+        if (!source.isFile || PathSafety.isSymlink(source) || !source.canRead()) {
             return mapOf("success" to false, "reason" to "Source file not accessible")
         }
+        val sourceHash = sha256Full(source)
+        if (sourceHash != null && squeezeHistoryPrefs.contains(sourceHash)) {
+            return mapOf(
+                "success" to false,
+                "reason" to "Already compressed previously (skipped by history)",
+                "originalBytes" to source.length(),
+                "compressedBytes" to source.length()
+            )
+        }
+
         val originalBytes = source.length()
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(source.absolutePath, bounds)
@@ -477,13 +1305,14 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
         while (bounds.outWidth / sampleSize > maxDimension || bounds.outHeight / sampleSize > maxDimension) {
             sampleSize *= 2
         }
-
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val bitmap = BitmapFactory.decodeFile(source.absolutePath, decodeOpts)
-            ?: return mapOf("success" to false, "reason" to "Could not decode image")
+        val bitmap = BitmapFactory.decodeFile(
+            source.absolutePath,
+            BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        ) ?: return mapOf("success" to false, "reason" to "Could not decode image")
 
         val ext = if (useWebP) "webp" else "jpg"
-        val outFile = File(source.parentFile ?: context.cacheDir, "${source.nameWithoutExtension}_squeezed.$ext")
+        val parent = source.parentFile ?: context.cacheDir
+        val tempOut = File(parent, ".tuya_sq_${System.nanoTime()}.$ext")
         val format = if (useWebP) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY
             else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
@@ -491,82 +1320,404 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
             Bitmap.CompressFormat.JPEG
         }
 
-        FileOutputStream(outFile).use { out ->
-            bitmap.compress(format, quality.coerceIn(30, 95), out)
+        try {
+            FileOutputStream(tempOut).use { out ->
+                bitmap.compress(format, quality.coerceIn(30, 95), out)
+            }
+        } finally {
+            bitmap.recycle()
         }
-        bitmap.recycle()
 
-        val compressedBytes = outFile.length()
-        if (compressedBytes >= originalBytes || compressedBytes == 0L) {
-            outFile.delete()
+        val compressedBytes = tempOut.length()
+        val minRequired = originalBytes - (originalBytes * minSavingsPercent.coerceIn(1, 90) / 100L)
+        if (compressedBytes == 0L || compressedBytes >= minRequired) {
+            tempOut.delete()
             return mapOf(
                 "success" to false,
-                "reason" to "Compressed file was not smaller",
+                "reason" to "Savings below ${minSavingsPercent}% threshold",
                 "originalBytes" to originalBytes,
                 "compressedBytes" to compressedBytes
             )
         }
+
+        // Preserve core EXIF metadata (orientation, timestamp, GPS, camera model).
+        copyExifMetadata(source, tempOut)
+
+        val finalTarget = if (replaceOriginal && source.canWrite()) {
+            val replaced = File(parent, "${source.nameWithoutExtension}.$ext")
+            val moved = tempOut.renameTo(replaced)
+            if (moved) {
+                if (replaced.canonicalPath != source.canonicalPath) {
+                    source.delete()
+                }
+                replaced
+            } else {
+                tempOut
+            }
+        } else {
+            val copyTarget = File(parent, "${source.nameWithoutExtension}_squeezed.$ext")
+            if (tempOut.renameTo(copyTarget)) copyTarget else tempOut
+        }
+
+        // Record output hash so future runs skip re-compressing it.
+        sha256Full(finalTarget)?.let { outHash ->
+            squeezeHistoryPrefs.edit().putString(outHash, "compressed").apply()
+        }
+        sourceHash?.let {
+            squeezeHistoryPrefs.edit().putString(it, "processed").apply()
+        }
+
         return mapOf(
             "success" to true,
             "originalBytes" to originalBytes,
-            "compressedBytes" to compressedBytes,
-            "savedBytes" to (originalBytes - compressedBytes),
-            "outputPath" to outFile.absolutePath
+            "compressedBytes" to finalTarget.length(),
+            "savedBytes" to (originalBytes - finalTarget.length()).coerceAtLeast(0L),
+            "outputPath" to finalTarget.absolutePath
+        )
+    }
+
+    private fun copyExifMetadata(src: File, dst: File) {
+        val tags = listOf(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.TAG_DATETIME,
+            ExifInterface.TAG_DATETIME_ORIGINAL,
+            ExifInterface.TAG_DATETIME_DIGITIZED,
+            ExifInterface.TAG_MAKE,
+            ExifInterface.TAG_MODEL,
+            ExifInterface.TAG_GPS_LATITUDE,
+            ExifInterface.TAG_GPS_LATITUDE_REF,
+            ExifInterface.TAG_GPS_LONGITUDE,
+            ExifInterface.TAG_GPS_LONGITUDE_REF
+        )
+        try {
+            val inExif = ExifInterface(src.absolutePath)
+            val outExif = ExifInterface(dst.absolutePath)
+            var changed = false
+            for (tag in tags) {
+                val value = inExif.getAttribute(tag)
+                if (value != null) {
+                    outExif.setAttribute(tag, value)
+                    changed = true
+                }
+            }
+            if (changed) outExif.saveAttributes()
+        } catch (_: Throwable) {
+            // Non-fatal on formats lacking EXIF write support
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. Swiper: MediaStore candidate list + reversible createTrashRequest
+    // -------------------------------------------------------------------------
+    private fun listMediaForSwiper(
+        sortOrder: String,
+        fileTypeFilter: String,
+        limit: Int,
+        exclusions: List<String>
+    ): List<Map<String, Any>> {
+        val uri = when (fileTypeFilter.uppercase()) {
+            "IMAGES" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            "VIDEOS" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            else -> MediaStore.Files.getContentUri("external")
+        }
+        val orderSql = when (sortOrder.uppercase()) {
+            "NEWEST_FIRST" -> "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+            "LARGEST_FIRST" -> "${MediaStore.MediaColumns.SIZE} DESC"
+            else -> "${MediaStore.MediaColumns.DATE_MODIFIED} ASC"
+        }
+        val proj = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.DATA,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.MIME_TYPE
+        )
+        val out = mutableListOf<Map<String, Any>>()
+        try {
+            context.contentResolver.query(uri, proj, null, null, orderSql)?.use { c ->
+                val idIdx = c.getColumnIndex(MediaStore.MediaColumns._ID)
+                val nameIdx = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val dataIdx = c.getColumnIndex(MediaStore.MediaColumns.DATA)
+                val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                val modIdx = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                val mimeIdx = c.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+                while (c.moveToNext() && out.size < limit) {
+                    val path = (if (dataIdx >= 0) c.getString(dataIdx) else null) ?: continue
+                    val size = if (sizeIdx >= 0) c.getLong(sizeIdx) else 0L
+                    val mime = (if (mimeIdx >= 0) c.getString(mimeIdx) else null).orEmpty()
+                    if (fileTypeFilter.uppercase() == "ALL" && !mime.startsWith("image/") && !mime.startsWith("video/")) {
+                        continue
+                    }
+                    if (size <= 0L || PathSafety.isExcluded(path, exclusions)) continue
+                    val id = if (idIdx >= 0) c.getLong(idIdx) else -1L
+                    val contentUri = if (id >= 0L) Uri.withAppendedPath(uri, id.toString()).toString() else ""
+                    out.add(
+                        mapOf(
+                            "uri" to contentUri,
+                            "name" to ((if (nameIdx >= 0) c.getString(nameIdx) else null) ?: File(path).name),
+                            "path" to path,
+                            "sizeBytes" to size,
+                            "modifiedMs" to ((if (modIdx >= 0) c.getLong(modIdx) else 0L) * 1000L),
+                            "mimeType" to mime
+                        )
+                    )
+                }
+            }
+        } catch (_: SecurityException) {
+            return emptyList()
+        }
+        return out
+    }
+
+    private fun trashMedia(uriStrings: List<String>, result: MethodChannel.Result) {
+        val uris = uriStrings.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+        if (uris.isEmpty()) {
+            result.success(false)
+            return
+        }
+        val act = activity
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && act != null) {
+            pendingTrash = result
+            val pi = MediaStore.createTrashRequest(context.contentResolver, uris, true)
+            @Suppress("DEPRECATION")
+            act.startIntentSenderForResult(pi.intentSender, REQ_TRASH_MEDIA, null, 0, 0, 0)
+        } else {
+            result.success(false)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. SAF Tree Picker & Fast DocumentsContract Cursor Scanner
+    // -------------------------------------------------------------------------
+    private fun pickSafFolder(result: MethodChannel.Result) {
+        val act = activity
+        if (act == null) {
+            result.success(null)
+            return
+        }
+        pendingSafPick = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        @Suppress("DEPRECATION")
+        act.startActivityForResult(intent, REQ_PICK_SAF)
+    }
+
+    private fun scanSafFolder(treeUriStr: String, exclusions: List<String>): List<Map<String, Any>> {
+        if (treeUriStr.isBlank()) return emptyList()
+        val treeUri = Uri.parse(treeUriStr)
+        val out = mutableListOf<Map<String, Any>>()
+        val stack = ArrayDeque<String>()
+        stack.add(DocumentsContract.getTreeDocumentId(treeUri))
+        val proj = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE
+        )
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 5000) {
+            val parentId = stack.removeLast()
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
+            try {
+                context.contentResolver.query(childrenUri, proj, null, null, null)?.use { c ->
+                    while (c.moveToNext() && visited < 5000) {
+                        visited++
+                        val docId = c.getString(0) ?: continue
+                        val name = c.getString(1) ?: continue
+                        val mime = c.getString(2) ?: ""
+                        val size = c.getLong(3).coerceAtLeast(0L)
+                        if (PathSafety.isExcluded(docId, exclusions) || PathSafety.isExcluded(name, exclusions)) {
+                            continue
+                        }
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            stack.add(docId)
+                        } else {
+                            out.add(
+                                mapOf(
+                                    "name" to name,
+                                    "docId" to docId,
+                                    "uri" to DocumentsContract.buildDocumentUriUsingTree(treeUri, docId).toString(),
+                                    "sizeBytes" to size,
+                                    "mimeType" to mime
+                                )
+                            )
+                        }
+                    }
+                }
+            } catch (_: SecurityException) {
+                break
+            }
+        }
+        return out.sortedByDescending { (it["sizeBytes"] as Long) }.take(200)
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. Safe Deletion (Standard + Shizuku Android/data/obb/media)
+    // -------------------------------------------------------------------------
+    private fun deleteFiles(
+        paths: List<String>,
+        exclusions: List<String>,
+        useShizuku: Boolean
+    ): Map<String, Any> {
+        val allowedRoots = listOf(
+            Environment.getExternalStorageDirectory().absolutePath,
+            context.cacheDir.absolutePath
+        )
+        val deletedPaths = mutableListOf<String>()
+        val failedPaths = mutableListOf<String>()
+        val skippedProtected = mutableListOf<String>()
+        val shizukuQueue = mutableListOf<String>()
+        var freedBytes = 0L
+
+        for (raw in paths) {
+            if (raw.contains("..") || PathSafety.isExcluded(raw, exclusions)) {
+                skippedProtected.add(raw)
+                continue
+            }
+            val file = File(raw)
+            if (PathSafety.isProtectedStandardDir(file) && file.isDirectory) {
+                skippedProtected.add(raw)
+                continue
+            }
+            if (!PathSafety.isSafeDeletionTarget(file, allowedRoots, exclusions)) {
+                if (useShizuku && (raw.contains("/Android/data/") || raw.contains("/Android/obb/"))) {
+                    shizukuQueue.add(raw)
+                } else {
+                    failedPaths.add(raw)
+                }
+                continue
+            }
+            if (!file.exists()) {
+                if (useShizuku && (raw.contains("/Android/data/") || raw.contains("/Android/obb/"))) {
+                    shizukuQueue.add(raw)
+                } else {
+                    failedPaths.add(raw)
+                }
+                continue
+            }
+            val size = if (file.isDirectory) PathSafety.safeDirSize(file) else file.length().coerceAtLeast(0L)
+            val ok = try {
+                file.deleteRecursively()
+            } catch (_: Exception) {
+                false
+            }
+            if (ok) {
+                deletedPaths.add(raw)
+                freedBytes += size
+            } else if (useShizuku && (raw.contains("/Android/data/") || raw.contains("/Android/obb/") || raw.contains("/Android/media/"))) {
+                shizukuQueue.add(raw)
+            } else {
+                failedPaths.add(raw)
+            }
+        }
+
+        if (shizukuQueue.isNotEmpty() && useShizuku) {
+            val service = shizukuOps.ensureService()
+            if (service != null) {
+                try {
+                    val resp = JSONObject(
+                        service.deleteAndroidPaths(
+                            JSONArray(shizukuQueue).toString(),
+                            JSONArray(exclusions).toString()
+                        )
+                    )
+                    val dArr = resp.optJSONArray("deletedPaths")
+                    if (dArr != null) {
+                        for (i in 0 until dArr.length()) deletedPaths.add(dArr.optString(i))
+                    }
+                    val fArr = resp.optJSONArray("failedPaths")
+                    if (fArr != null) {
+                        for (i in 0 until fArr.length()) failedPaths.add(fArr.optString(i))
+                    }
+                    freedBytes += resp.optLong("freedBytes", 0L)
+                } catch (_: Throwable) {
+                    failedPaths.addAll(shizukuQueue)
+                }
+            } else {
+                failedPaths.addAll(shizukuQueue)
+            }
+        }
+
+        return mapOf(
+            "deletedCount" to deletedPaths.size,
+            "freedBytes" to freedBytes,
+            "deletedPaths" to deletedPaths,
+            "failedPaths" to failedPaths,
+            "skippedProtected" to skippedProtected
         )
     }
 
     // -------------------------------------------------------------------------
-    // Safe Deletion & Settings Helpers
+    // 11. Backup Export / Import (SAF)
     // -------------------------------------------------------------------------
-    private fun deleteFiles(paths: List<String>, exclusions: List<String>): Map<String, Any> {
-        var deletedCount = 0
-        var freedBytes = 0L
-        for (raw in paths) {
-            if (isExcluded(raw, exclusions)) continue
-            val file = File(raw)
-            if (!file.exists()) continue
-            val size = if (file.isDirectory) safeDirSize(file) else file.length()
-            if (file.deleteRecursively()) {
-                deletedCount++
-                freedBytes += size
-            }
+    private fun exportBackupJson(json: String, fileName: String, result: MethodChannel.Result) {
+        val act = activity
+        if (act == null) {
+            result.success(false)
+            return
         }
-        return mapOf("deletedCount" to deletedCount, "freedBytes" to freedBytes)
+        pendingExportContent = json
+        pendingExportResult = result
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, fileName)
+        }
+        @Suppress("DEPRECATION")
+        act.startActivityForResult(intent, REQ_EXPORT_BACKUP)
     }
 
-    private fun safeDirSize(dir: File): Long {
-        var total = 0L
-        dir.walkTopDown().maxDepth(4).forEach { f ->
-            if (f.isFile) total += f.length()
+    private fun importBackupJson(result: MethodChannel.Result) {
+        val act = activity
+        if (act == null) {
+            result.success(null)
+            return
         }
-        return total
+        pendingImportResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+        }
+        @Suppress("DEPRECATION")
+        act.startActivityForResult(intent, REQ_IMPORT_BACKUP)
     }
 
-    private fun isExcluded(path: String, exclusions: List<String>): Boolean {
-        val lower = path.lowercase()
-        return exclusions.any { rule ->
-            val r = rule.trim().lowercase()
-            r.isNotEmpty() && lower.contains(r)
-        }
+    // -------------------------------------------------------------------------
+    // 12. One-Tap Sweep Summary
+    // -------------------------------------------------------------------------
+    private fun runOneTapSweep(
+        exclusions: List<String>,
+        customRules: List<Map<String, Any>>
+    ): Map<String, Any> {
+        val junk = scanSystemJunkInternal(exclusions, customRules)
+        val corpses = scanCorpseFolders(exclusions)
+        val caches = scanAppCaches(exclusions)
+
+        val junkBytes = junk.sumOf { (it["sizeBytes"] as Long) }
+        val corpseList = (corpses["folders"] as? List<*>) ?: emptyList<Any>()
+        val corpseBytes = corpseList.sumOf { ((it as? Map<*, *>)?.get("sizeBytes") as? Long) ?: 0L }
+        val cacheList = (caches["entries"] as? List<*>) ?: emptyList<Any>()
+        val cacheBytes = cacheList.sumOf { ((it as? Map<*, *>)?.get("cacheBytes") as? Long) ?: 0L }
+
+        return mapOf(
+            "junkCount" to junk.size,
+            "junkBytes" to junkBytes,
+            "corpseCount" to corpseList.size,
+            "corpseBytes" to corpseBytes,
+            "appCacheCount" to cacheList.size,
+            "appCacheBytes" to cacheBytes,
+            "shizukuUsed" to ((corpses["shizukuUsed"] as? Boolean) == true || (caches["shizukuUsed"] as? Boolean) == true),
+            "junkItems" to junk,
+            "corpseFolders" to corpseList,
+            "appCaches" to cacheList
+        )
     }
 
-    private fun openUsageAccessSettings() {
-        val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-    }
-
-    private fun openAppDetailsSettings(packageName: String) {
-        val intent = Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.parse("package:$packageName")
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-    }
-
+    // -------------------------------------------------------------------------
+    // Optional GitHub Releases update check (unchanged from upstream repo)
+    // -------------------------------------------------------------------------
     private fun getLatestRelease(repo: String): Map<String, Any> {
         val currentVersion = try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.0"
@@ -618,5 +1769,13 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
         } finally {
             conn.disconnect()
         }
+    }
+
+    companion object {
+        private const val REQ_PICK_SAF = 5101
+        private const val REQ_TRASH_MEDIA = 5102
+        private const val REQ_EXPORT_BACKUP = 5103
+        private const val REQ_IMPORT_BACKUP = 5104
+        private const val REQ_EXPORT_APK = 5105
     }
 }

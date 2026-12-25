@@ -213,7 +213,14 @@ class DevicesSettingsScreen extends StatelessWidget {
             children: [
               SwitchListTile(
                 value: controller.autoCleanEnabled,
-                onChanged: controller.toggleAutoClean,
+                onChanged: (value) {
+                  controller.toggleAutoClean(value);
+                  NativeStorageBridge().scheduleSweep(
+                    enabled: value,
+                    intervalHours: 24,
+                    requireCharging: true,
+                  );
+                },
                 activeThumbColor: SiftixColors.ink,
                 title: const Text(
                   'Scheduled Auto-Clean',

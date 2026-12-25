@@ -1,0 +1,379 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../models/cleaner_modules.dart';
+import '../services/native_storage_bridge.dart';
+import '../state/cleaner_controller.dart';
+import '../theme/siftix_theme.dart';
+
+class SwiperScreen extends StatefulWidget {
+  const SwiperScreen({
+    super.key,
+    required this.controller,
+    required this.bridge,
+  });
+
+  final CleanerController controller;
+  final NativeStorageBridge bridge;
+
+  @override
+  State<SwiperScreen> createState() => _SwiperScreenState();
+}
+
+class _SwiperScreenState extends State<SwiperScreen> {
+  List<SwiperCandidate> _items = const [];
+  final List<String> _trashedUris = [];
+  final List<bool> _history = []; // true = trashed, false = kept
+  int _index = 0;
+  int _kept = 0;
+  int _trashedBytes = 0;
+  bool _loading = false;
+  String _sortOrder = 'OLDEST_FIRST';
+  String _filter = 'ALL';
+  String? _status;
+  late String _sessionId;
+
+  @override
+  void initState() {
+    super.initState();
+    _sessionId = 'sw_${DateTime.now().millisecondsSinceEpoch}';
+    _loadMedia();
+  }
+
+  List<String> get _exclusions => widget.controller.exclusions
+      .where((e) => e.enabled)
+      .map((e) => e.pathPrefix)
+      .toList();
+
+  Future<void> _loadMedia() async {
+    setState(() {
+      _loading = true;
+      _status = null;
+    });
+    final res = await widget.bridge.listMediaForSwiper(
+      sortOrder: _sortOrder,
+      fileTypeFilter: _filter,
+      limit: 120,
+      exclusions: _exclusions,
+    );
+    if (!mounted) return;
+    setState(() {
+      _items = res.data;
+      _index = 0;
+      _kept = 0;
+      _trashedBytes = 0;
+      _trashedUris.clear();
+      _history.clear();
+      _loading = false;
+      if (!res.supported) {
+        _status = 'Media triage runs on Android devices.';
+      } else if (res.data.isEmpty) {
+        _status = 'No accessible photos or videos matched this filter.';
+      }
+    });
+  }
+
+  void _decide(bool trash) {
+    if (_index >= _items.length) return;
+    final current = _items[_index];
+    setState(() {
+      _history.add(trash);
+      if (trash) {
+        if (current.uri.isNotEmpty) _trashedUris.add(current.uri);
+        _trashedBytes += current.sizeBytes;
+      } else {
+        _kept++;
+      }
+      _index++;
+    });
+    widget.controller.saveSwiperSession(
+      SwiperSessionRecord(
+        id: _sessionId,
+        label: '$_filter · $_sortOrder',
+        totalItems: _items.length,
+        currentIndex: _index,
+        keptCount: _kept,
+        trashedCount: _trashedUris.length,
+        createdAtMs: DateTime.now().millisecondsSinceEpoch,
+        trashedUris: List<String>.from(_trashedUris),
+      ),
+    );
+  }
+
+  void _undo() {
+    if (_history.isEmpty || _index == 0) return;
+    final wasTrash = _history.removeLast();
+    final prev = _items[_index - 1];
+    setState(() {
+      _index--;
+      if (wasTrash) {
+        if (_trashedUris.isNotEmpty && _trashedUris.last == prev.uri) {
+          _trashedUris.removeLast();
+        }
+        _trashedBytes = (_trashedBytes - prev.sizeBytes).clamp(0, 1 << 62);
+      } else {
+        _kept = (_kept - 1).clamp(0, _items.length);
+      }
+    });
+  }
+
+  Future<void> _commitTrash() async {
+    if (_trashedUris.isEmpty) return;
+    final ok = await widget.bridge.trashMedia(_trashedUris);
+    if (!mounted) return;
+    if (ok) {
+      final count = _trashedUris.length;
+      final bytes = _trashedBytes;
+      widget.controller.recordReport(
+        tool: 'Swiper',
+        itemsAffected: count,
+        bytesFreed: bytes,
+        summary: 'Moved $count media file(s) to Android Trash (30-day recovery)',
+      );
+      widget.controller.removeSwiperSession(_sessionId);
+      setState(() {
+        _status =
+            'Moved $count file(s) (${formatExactBytes(bytes)}) to Trash.';
+        _trashedUris.clear();
+        _trashedBytes = 0;
+      });
+    } else {
+      setState(() => _status = 'Trash request cancelled or unavailable.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = _index < _items.length ? _items[_index] : null;
+    return Scaffold(
+      backgroundColor: SiftixColors.canvas,
+      appBar: AppBar(
+        backgroundColor: SiftixColors.canvas,
+        surfaceTintColor: Colors.transparent,
+        title: const Text(
+          'Swiper',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        actions: [
+          if (_history.isNotEmpty)
+            IconButton(
+              tooltip: 'Undo',
+              icon: const Icon(Icons.undo_rounded),
+              onPressed: _undo,
+            ),
+          IconButton(
+            tooltip: 'Reload',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _loadMedia,
+          ),
+        ],
+      ),
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _filter,
+                    decoration: const InputDecoration(
+                      labelText: 'Type',
+                      isDense: true,
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'ALL', child: Text('All Media')),
+                      DropdownMenuItem(value: 'IMAGES', child: Text('Images')),
+                      DropdownMenuItem(value: 'VIDEOS', child: Text('Videos')),
+                    ],
+                    onChanged: (v) {
+                      if (v == null) return;
+                      _filter = v;
+                      _loadMedia();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _sortOrder,
+                    decoration: const InputDecoration(
+                      labelText: 'Sort',
+                      isDense: true,
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'OLDEST_FIRST',
+                        child: Text('Oldest first'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'NEWEST_FIRST',
+                        child: Text('Newest first'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'LARGEST_FIRST',
+                        child: Text('Largest first'),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v == null) return;
+                      _sortOrder = v;
+                      _loadMedia();
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_status != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: SiftixColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: SiftixColors.border),
+                ),
+                child: Text(
+                  _status!,
+                  style: const TextStyle(fontSize: 12, color: SiftixColors.ink),
+                ),
+              ),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : current == null
+                      ? Center(
+                          child: Text(
+                            _items.isEmpty
+                                ? 'No media loaded.'
+                                : 'All done! Kept $_kept · Marked ${_trashedUris.length} for Trash.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        )
+                      : GestureDetector(
+                          onHorizontalDragEnd: (details) {
+                            final vx = details.primaryVelocity ?? 0;
+                            if (vx < -200) {
+                              _decide(true);
+                            } else if (vx > 200) {
+                              _decide(false);
+                            }
+                          },
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: SiftixColors.surface,
+                              borderRadius:
+                                  BorderRadius.circular(SiftixRadii.card),
+                              boxShadow: SiftixShadows.card,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(16),
+                                    child: Container(
+                                      width: double.infinity,
+                                      color: SiftixColors.surfaceSoft,
+                                      child: current.isVideo
+                                          ? const Center(
+                                              child: Icon(
+                                                Icons.videocam_rounded,
+                                                size: 64,
+                                                color: SiftixColors.inkSecondary,
+                                              ),
+                                            )
+                                          : Image.file(
+                                              File(current.path),
+                                              fit: BoxFit.contain,
+                                              errorBuilder: (_, _, _) =>
+                                                  const Center(
+                                                child: Icon(
+                                                  Icons.image_outlined,
+                                                  size: 56,
+                                                  color: SiftixColors.muted,
+                                                ),
+                                              ),
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  current.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  '${formatExactBytes(current.sizeBytes)} · ${_index + 1}/${_items.length}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: SiftixColors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: current == null ? null : () => _decide(true),
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Trash'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: SiftixColors.orange,
+                      side: const BorderSide(color: SiftixColors.orange),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: current == null ? null : () => _decide(false),
+                    icon: const Icon(Icons.check_rounded),
+                    label: const Text('Keep'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: SiftixColors.green,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (_trashedUris.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: SiftixColors.ink,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                  onPressed: _commitTrash,
+                  child: Text(
+                    'Move ${_trashedUris.length} to Trash (${formatExactBytes(_trashedBytes)})',
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

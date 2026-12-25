@@ -1,23 +1,27 @@
 # Tuya
 
-Modern, lightweight multi-device storage & SD cleaner built with **Flutter** (Android & iOS).
+Modern, open-source, **no-root** Android storage cleaner built with **Flutter** and **Kotlin**.
+Includes **100% free equivalents** of every major cleaner capability — with optional **Shizuku** support for `Android/data` & `Android/obb` on Android 13–16.
 
-## Optimizations Applied
-- Zero heavy blur (`BackdropFilter` removed from navigation bar)
-- Zero unnecessary animations (`AnimatedSwitcher`, `AnimatedCrossFade`, `TweenAnimationBuilder`, and `AnimatedContainer` replaced with crisp instant widgets)
-- `IndexedStack` preserves tab scroll position and filters with minimal rebuilds
-- `RepaintBoundary` isolates custom chart rendering
-- Persistent **Protected Paths (Exclusions)** automatically guard matched folders from scanning/cleaning
+## Features
+- **One-Tap Sweep** — Unified scan across SystemCleaner, CorpseFinder, and AppCleaner.
+- **SystemCleaner + Custom Rules** — Temp/log files, ad caches, OS clutter (`.DS_Store`, `Thumbs.db`, `.Trash-*`, `LOST.DIR`), `.thumbnails`, `.trashed-`, empty directories (with standard-folder allowlist), superfluous APKs (`versionCode` comparison), and user-defined custom extension/keyword/age rules.
+- **AppCleaner** — Per-app cache/data sizes via `StorageStatsManager`, plus direct `Android/data/<pkg>/cache` scanning & safe clearing via **Shizuku** (no root).
+- **CorpseFinder** — Strict package-name matching across `Android/media`, plus `Android/data` & `Android/obb` via **Shizuku** on Android 13–16.
+- **Deduplicator** — 3-stage exact SHA-256 duplicate detection (size → 64 KB head/tail → full SHA-256) with a hard **keep-at-least-1** safety invariant, plus perceptual `dHash` similar-photo detection (manual review).
+- **Storage Analyzer** — Live `StatFs` volumes, full `MediaStore` breakdown (Images, Videos, Audio, Documents, APKs, Other), and folder size drill-down.
+- **AppControl** — Installed/system app inventory, Android 15+ archived badge, APK export via SAF/`FileProvider`, uninstall intents, and Shizuku force-stop (fallback to App Info).
+- **Swiper** — Unlimited persistent swipe-to-trash media triage sessions using reversible `MediaStore.createTrashRequest()` (30-day recovery) with Undo.
+- **Media Squeeze** — JPEG/WebP compression with `ExifInterface` metadata preservation, SHA-256 compression history (prevents double-compression), savings threshold check, and optional atomic replace.
+- **Scheduler** — Persisted background scan notifier via Android `JobScheduler` (never silently deletes user data).
+- **Protected Paths (Exclusions)** — Canonicalized path/segment safety checks enforced before every scan and deletion, plus symlink & traversal guards.
+- **Reports & Backup/Restore** — Local cleaning history and free JSON export/import of exclusions, custom rules, schedules, and swiper sessions via SAF.
 
-## SD-Cleaner Architecture Ready for Native Implementation
-All UI screens talk to [`StorageScannerRepository`](lib/data/storage_repository.dart). Replace `SimulatedStorageRepository` with platform channels/plugins for:
-1. **Leftovers / CorpseFinder** — Orphaned `Android/data` & `OBB` folder scanning (Android Storage Access Framework / Shizuku or root where supported)
-2. **SystemCleaner** — Temp files, crash logs, `.thumbnails`, old APK archives
-3. **AppCleaner** — Reclaimable cache inspection via `UsageStatsManager` / `StorageStatsManager`
-4. **Deduplicator** — Exact hash-based photo & file duplicate grouping
-5. **Storage Analyzer** — Folder tree size breakdown
-6. **Scheduler** — Automated background sweeps (`WorkManager` on Android, `BGTaskScheduler` on iOS)
-7. **Exclusions (Built-in)** — Persistent path whitelist in `Devices > Protected Paths`
+## Optional Shizuku Setup (No Root Required)
+Shizuku does **not** root your phone or void your warranty.
+1. Install official **Shizuku** from [Google Play](https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api) or [GitHub](https://github.com/RikkaApps/Shizuku).
+2. Pair and start it via **Wireless Debugging** in Developer Options.
+3. Open Tuya → **Clean → Modules (6)** → tap **Grant Shizuku**.
 
-## Releases
-Every push to `main` runs `.github/workflows/build-android.yml` to test and publish a signed/release Android APK under **GitHub Releases**.
+## Build & Releases
+Every push to `main` runs `.github/workflows/build-android.yml` to run `flutter test` and publish a signed Android release APK under **GitHub Releases**.

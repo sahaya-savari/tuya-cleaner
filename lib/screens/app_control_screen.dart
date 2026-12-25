@@ -1,0 +1,314 @@
+import 'package:flutter/material.dart';
+
+import '../models/cleaner_modules.dart';
+import '../services/native_storage_bridge.dart';
+import '../theme/siftix_theme.dart';
+
+class AppControlScreen extends StatefulWidget {
+  const AppControlScreen({super.key, required this.bridge});
+
+  final NativeStorageBridge bridge;
+
+  @override
+  State<AppControlScreen> createState() => _AppControlScreenState();
+}
+
+class _AppControlScreenState extends State<AppControlScreen> {
+  List<InstalledAppInfo> _apps = const [];
+  bool _loading = true;
+  bool _showSystem = false;
+  String _query = '';
+  String _sortBy = 'size';
+  String? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadApps();
+  }
+
+  Future<void> _loadApps() async {
+    setState(() => _loading = true);
+    final res = await widget.bridge.scanInstalledApps();
+    if (!mounted) return;
+    setState(() {
+      _apps = res.data;
+      _loading = false;
+      _status = res.supported ? null : 'AppControl runs on Android devices.';
+    });
+  }
+
+  List<InstalledAppInfo> get _filtered {
+    final q = _query.trim().toLowerCase();
+    final list = _apps.where((app) {
+      if (!_showSystem && app.isSystem) return false;
+      if (q.isEmpty) return true;
+      return app.appLabel.toLowerCase().contains(q) ||
+          app.packageName.toLowerCase().contains(q);
+    }).toList();
+
+    switch (_sortBy) {
+      case 'cache':
+        list.sort((a, b) => b.cacheBytes.compareTo(a.cacheBytes));
+      case 'name':
+        list.sort((a, b) => a.appLabel.compareTo(b.appLabel));
+      case 'used':
+        list.sort((a, b) => b.lastTimeUsedMs.compareTo(a.lastTimeUsedMs));
+      default:
+        list.sort((a, b) => b.totalBytes.compareTo(a.totalBytes));
+    }
+    return list;
+  }
+
+  Future<void> _showAppActions(InstalledAppInfo app) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: SiftixColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  app.appLabel,
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  '${app.packageName} · v${app.versionName}',
+                  style:
+                      const TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  leading: const Icon(Icons.settings_outlined),
+                  title: const Text('Open Cache & App Info'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    widget.bridge.openAppSettings(app.packageName);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.stop_circle_outlined),
+                  title: const Text('Force Stop (Shizuku or Settings)'),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    final res = await widget.bridge.forceStopApp(app.packageName);
+                    if (!mounted) return;
+                    setState(() {
+                      _status = (res['ok'] == true)
+                          ? 'Force-stopped ${app.appLabel} via Shizuku.'
+                          : '${res['message'] ?? 'Opened App Info.'}';
+                    });
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.archive_outlined),
+                  title: Text(
+                    'Export APK (${formatExactBytes(app.apkSizeBytes)})',
+                  ),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    final ok = await widget.bridge.exportApk(app.packageName);
+                    if (!mounted) return;
+                    setState(() {
+                      _status = ok
+                          ? 'Exported ${app.packageName}.apk'
+                          : 'APK export cancelled or failed.';
+                    });
+                  },
+                ),
+                if (!app.isSystem)
+                  ListTile(
+                    leading: const Icon(Icons.delete_outline_rounded,
+                        color: SiftixColors.orange),
+                    title: const Text(
+                      'Uninstall',
+                      style: TextStyle(color: SiftixColors.orange),
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      widget.bridge.uninstallApp(app.packageName);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final apps = _filtered;
+    return Scaffold(
+      backgroundColor: SiftixColors.canvas,
+      appBar: AppBar(
+        backgroundColor: SiftixColors.canvas,
+        surfaceTintColor: Colors.transparent,
+        title: Text(
+          'AppControl (${apps.length})',
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _loadApps,
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Column(
+              children: [
+                TextField(
+                  decoration: const InputDecoration(
+                    hintText: 'Search apps or package name...',
+                    prefixIcon: Icon(Icons.search_rounded),
+                    isDense: true,
+                  ),
+                  onChanged: (v) => setState(() => _query = v),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    FilterChip(
+                      label: const Text('System apps'),
+                      selected: _showSystem,
+                      onSelected: (v) => setState(() => _showSystem = v),
+                    ),
+                    const Spacer(),
+                    DropdownButton<String>(
+                      value: _sortBy,
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(
+                            value: 'size', child: Text('Sort: Size')),
+                        DropdownMenuItem(
+                            value: 'cache', child: Text('Sort: Cache')),
+                        DropdownMenuItem(
+                            value: 'used', child: Text('Sort: Last used')),
+                        DropdownMenuItem(
+                            value: 'name', child: Text('Sort: Name')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _sortBy = v);
+                      },
+                    ),
+                  ],
+                ),
+                if (_status != null)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: SiftixColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: SiftixColors.border),
+                    ),
+                    child: Text(_status!, style: const TextStyle(fontSize: 12)),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                    itemCount: apps.length,
+                    itemBuilder: (_, idx) {
+                      final app = apps[idx];
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        decoration: BoxDecoration(
+                          color: SiftixColors.surface,
+                          borderRadius:
+                              BorderRadius.circular(SiftixRadii.cardSm),
+                          boxShadow: SiftixShadows.card,
+                        ),
+                        child: ListTile(
+                          onTap: () => _showAppActions(app),
+                          title: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  app.appLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              if (app.isArchived) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: SiftixColors.surfaceSoft,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Text(
+                                    'ARCHIVED',
+                                    style: TextStyle(
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          subtitle: Text(
+                            app.packageName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 11, color: SiftixColors.muted),
+                          ),
+                          trailing: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                formatExactBytes(app.totalBytes > 0
+                                    ? app.totalBytes
+                                    : app.apkSizeBytes),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (app.cacheBytes > 0)
+                                Text(
+                                  '${formatExactBytes(app.cacheBytes)} cache',
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: SiftixColors.orange,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

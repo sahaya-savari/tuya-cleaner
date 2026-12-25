@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/storage_repository.dart';
+import '../models/cleaner_modules.dart';
 import '../models/storage_models.dart';
 
 class CleanerController extends ChangeNotifier {
@@ -24,6 +25,9 @@ class CleanerController extends ChangeNotifier {
   static const _prefsKeySafeMode = 'tuya_safe_mode_v1';
   static const _prefsKeyCleanedIds = 'tuya_cleaned_ids_v1';
   static const _prefsKeyExclusions = 'tuya_exclusions_v1';
+  static const _prefsKeyCustomRules = 'tuya_custom_rules_v1';
+  static const _prefsKeyReports = 'tuya_reports_v1';
+  static const _prefsKeySwiperSessions = 'tuya_swiper_sessions_v1';
 
   static const List<ExclusionRule> _defaultExclusions = [
     ExclusionRule(
@@ -56,6 +60,9 @@ class CleanerController extends ChangeNotifier {
   bool _autoCleanEnabled = true;
   bool _safeModeEnabled = true;
   final Set<String> _cleanedItemIds = {};
+  List<CustomCleanerRule> _customRules = [];
+  List<CleaningReport> _reports = [];
+  List<SwiperSessionRecord> _swiperSessions = [];
 
   // Getters
   int get activeTab => _activeTab;
@@ -70,6 +77,10 @@ class CleanerController extends ChangeNotifier {
 
   List<DeviceProfile> get devices => List.unmodifiable(_devices);
   List<ExclusionRule> get exclusions => List.unmodifiable(_exclusions);
+  List<CustomCleanerRule> get customRules => List.unmodifiable(_customRules);
+  List<CleaningReport> get reports => List.unmodifiable(_reports);
+  List<SwiperSessionRecord> get swiperSessions =>
+      List.unmodifiable(_swiperSessions);
 
   DeviceProfile get currentDevice => _devices.firstWhere(
         (d) => d.id == _selectedDeviceId,
@@ -198,6 +209,141 @@ class CleanerController extends ChangeNotifier {
     _exclusions = _exclusions.where((r) => r.id != ruleId).toList();
     _persistState();
     notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Custom SystemCleaner Rules (100% free in Tuya)
+  // ---------------------------------------------------------------------------
+  void addCustomRule(CustomCleanerRule rule) {
+    if (!rule.isValid) return;
+    _customRules = [..._customRules, rule];
+    _lastToastMessage = 'Added rule "${rule.name}"';
+    _persistState();
+    notifyListeners();
+  }
+
+  void toggleCustomRule(String ruleId) {
+    _customRules = _customRules
+        .map((r) => r.id == ruleId ? r.copyWith(enabled: !r.enabled) : r)
+        .toList();
+    _persistState();
+    notifyListeners();
+  }
+
+  void removeCustomRule(String ruleId) {
+    _customRules = _customRules.where((r) => r.id != ruleId).toList();
+    _persistState();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Cleaning Reports & History
+  // ---------------------------------------------------------------------------
+  void recordReport({
+    required String tool,
+    required int itemsAffected,
+    required int bytesFreed,
+    required String summary,
+  }) {
+    final entry = CleaningReport(
+      id: 'rep_${DateTime.now().millisecondsSinceEpoch}',
+      tool: tool,
+      timestampMs: DateTime.now().millisecondsSinceEpoch,
+      itemsAffected: itemsAffected,
+      bytesFreed: bytesFreed,
+      summary: summary,
+    );
+    _reports = [entry, ..._reports].take(100).toList();
+    _persistState();
+    notifyListeners();
+  }
+
+  void clearReports() {
+    _reports = [];
+    _persistState();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Unlimited Swiper Sessions (100% free & persistent in Tuya)
+  // ---------------------------------------------------------------------------
+  void saveSwiperSession(SwiperSessionRecord session) {
+    final others = _swiperSessions.where((s) => s.id != session.id).toList();
+    _swiperSessions = [session, ...others].take(50).toList();
+    _persistState();
+    notifyListeners();
+  }
+
+  void removeSwiperSession(String sessionId) {
+    _swiperSessions =
+        _swiperSessions.where((s) => s.id != sessionId).toList();
+    _persistState();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Backup / Restore (JSON export & import — 100% free in Tuya)
+  // ---------------------------------------------------------------------------
+  String exportSettingsJson() {
+    return const JsonEncoder.withIndent('  ').convert({
+      'schemaVersion': 1,
+      'app': 'tuya-cleaner',
+      'exportedAtMs': DateTime.now().millisecondsSinceEpoch,
+      'autoCleanEnabled': _autoCleanEnabled,
+      'safeModeEnabled': _safeModeEnabled,
+      'exclusions': _exclusions.map((e) => e.toJson()).toList(),
+      'customRules': _customRules.map((r) => r.toMap()).toList(),
+      'schedules': _schedules.map((s) => s.toJson()).toList(),
+      'swiperSessions': _swiperSessions.map((s) => s.toJson()).toList(),
+    });
+  }
+
+  bool importSettingsJson(String rawJson) {
+    try {
+      final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
+      if (decoded['autoCleanEnabled'] is bool) {
+        _autoCleanEnabled = decoded['autoCleanEnabled'] as bool;
+      }
+      if (decoded['safeModeEnabled'] is bool) {
+        _safeModeEnabled = decoded['safeModeEnabled'] as bool;
+      }
+      final exList = decoded['exclusions'];
+      if (exList is List<dynamic>) {
+        _exclusions = exList
+            .whereType<Map<String, dynamic>>()
+            .map(ExclusionRule.fromJson)
+            .toList();
+      }
+      final rulesList = decoded['customRules'];
+      if (rulesList is List<dynamic>) {
+        _customRules = rulesList
+            .whereType<Map<String, dynamic>>()
+            .map(CustomCleanerRule.fromJson)
+            .toList();
+      }
+      final schList = decoded['schedules'];
+      if (schList is List<dynamic>) {
+        _schedules = schList
+            .whereType<Map<String, dynamic>>()
+            .map(ScheduleTask.fromJson)
+            .toList();
+      }
+      final swList = decoded['swiperSessions'];
+      if (swList is List<dynamic>) {
+        _swiperSessions = swList
+            .whereType<Map<String, dynamic>>()
+            .map(SwiperSessionRecord.fromJson)
+            .toList();
+      }
+      _lastToastMessage = 'Backup restored successfully';
+      _persistState();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      _lastToastMessage = 'Invalid backup file';
+      notifyListeners();
+      return false;
+    }
   }
 
   void toggleItemSelection(String itemId) {
@@ -460,6 +606,30 @@ class CleanerController extends ChangeNotifier {
             .map((e) => ScheduleTask.fromJson(e as Map<String, dynamic>))
             .toList();
       }
+
+      final savedCustomRules = prefs.getString(_prefsKeyCustomRules);
+      if (savedCustomRules != null && savedCustomRules.isNotEmpty) {
+        final decoded = jsonDecode(savedCustomRules) as List<dynamic>;
+        _customRules = decoded
+            .map((e) => CustomCleanerRule.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+
+      final savedReports = prefs.getString(_prefsKeyReports);
+      if (savedReports != null && savedReports.isNotEmpty) {
+        final decoded = jsonDecode(savedReports) as List<dynamic>;
+        _reports = decoded
+            .map((e) => CleaningReport.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+
+      final savedSwiper = prefs.getString(_prefsKeySwiperSessions);
+      if (savedSwiper != null && savedSwiper.isNotEmpty) {
+        final decoded = jsonDecode(savedSwiper) as List<dynamic>;
+        _swiperSessions = decoded
+            .map((e) => SwiperSessionRecord.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
       notifyListeners();
     } catch (_) {
       // Ignore corrupt preferences in demo mode
@@ -480,6 +650,18 @@ class CleanerController extends ChangeNotifier {
       await prefs.setString(
         _prefsKeySchedules,
         jsonEncode(_schedules.map((s) => s.toJson()).toList()),
+      );
+      await prefs.setString(
+        _prefsKeyCustomRules,
+        jsonEncode(_customRules.map((r) => r.toMap()).toList()),
+      );
+      await prefs.setString(
+        _prefsKeyReports,
+        jsonEncode(_reports.map((r) => r.toJson()).toList()),
+      );
+      await prefs.setString(
+        _prefsKeySwiperSessions,
+        jsonEncode(_swiperSessions.map((s) => s.toJson()).toList()),
       );
     } catch (_) {
       // Non-fatal persistence failure
