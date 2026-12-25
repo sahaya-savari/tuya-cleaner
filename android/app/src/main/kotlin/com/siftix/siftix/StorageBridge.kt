@@ -561,6 +561,7 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
         if (rawPath.split('/').any { it == "." || it == ".." }) return true
 
         val candidateFile = File(path)
+        if (!candidateFile.isAbsolute) return true
         val lexicalPath = candidateFile.absoluteFile.path
             .trimEnd(File.separatorChar)
             .ifEmpty { File.separator }
