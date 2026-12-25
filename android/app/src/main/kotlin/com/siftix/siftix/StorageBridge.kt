@@ -288,9 +288,19 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
                 val name = dir.name
                 // Only package-shaped folder names are candidates. A dot alone
                 // is not evidence that a folder belongs to an uninstalled app.
+                val lowerName = name.lowercase()
+                val keeperNames = setOf(
+                    ".thumbnails", "lost.dir", "dcim", "download", "downloads",
+                    "documents", "pictures", "movies", "music", "android",
+                    "backup", "backups", "recovery", "twrp"
+                )
                 val looksLikePackageName =
-                    Regex("^[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+$").matches(name)
-                if (looksLikePackageName && !installed.contains(name)) {
+                    Regex("^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+$")
+                        .matches(name)
+                val isKeeper = lowerName in keeperNames ||
+                    lowerName.startsWith("backup.") ||
+                    lowerName.startsWith("recovery.")
+                if (looksLikePackageName && !isKeeper && !installed.contains(name)) {
                     found.add(
                         mapOf(
                             "name" to name,
