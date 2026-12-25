@@ -53,12 +53,14 @@ class _MiniTrendPainter extends CustomPainter {
     final maxBarH = size.height - 26;
 
     final points = <Offset>[];
+    final barTops = <double>[];
 
     for (var i = 0; i < barCount; i++) {
       final v = values[i].clamp(0.15, 1.0);
       final h = v * maxBarH;
       final cx = slotW * i + slotW / 2;
       final top = size.height - h;
+      barTops.add(top);
 
       final barPaint = Paint()
         ..color = i == peakIndex
@@ -117,7 +119,7 @@ class _MiniTrendPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      final labelTop = (min(top, p.dy) - tp.height - 4).clamp(0.0, size.height - tp.height);
+      final labelTop = (min(barTops[i], p.dy) - tp.height - 4).clamp(0.0, size.height - tp.height);
       tp.paint(canvas, Offset(p.dx - tp.width / 2, labelTop));
     }
   }

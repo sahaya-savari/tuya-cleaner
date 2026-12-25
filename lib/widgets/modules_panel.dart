@@ -68,8 +68,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
     setState(() {
       _caps = res.data;
       final c = res.data;
-      if (c != null &&
-          c.hasMediaPermission &&
+      if (c.hasMediaPermission &&
           c.hasNotificationPermission &&
           c.hasUsageAccess &&
           (c.shizukuPermissionGranted || !c.shizukuInstalled)) {

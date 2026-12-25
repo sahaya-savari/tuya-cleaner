@@ -53,7 +53,7 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
     });
 
     final caps = await widget.bridge.getCapabilities();
-    if (caps.supported && caps.data != null && !caps.data!.hasMediaPermission) {
+    if (caps.supported && !caps.data.hasMediaPermission) {
       if (!mounted) return;
       setState(() {
         _candidates = const [];

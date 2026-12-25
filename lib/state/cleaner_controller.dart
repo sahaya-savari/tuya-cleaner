@@ -74,8 +74,8 @@ class CleanerController extends ChangeNotifier {
     try {
       final capsRes = await _nativeBridge.getCapabilities();
       final volsRes = await _nativeBridge.getVolumes();
-      if (capsRes.supported && capsRes.data != null) {
-        final c = capsRes.data!;
+      if (capsRes.supported) {
+        final c = capsRes.data;
         _realDeviceModel = c.deviceModel.trim();
         _shizukuInstalled = c.shizukuInstalled;
         _shizukuRunning = c.shizukuRunning;
@@ -607,17 +607,18 @@ class CleanerController extends ChangeNotifier {
         exclusions: activeExclusions,
         customRules: _customRules,
       );
-      if (sweep != null && volsRes.supported && volsRes.data.isNotEmpty) {
-        final junk = ((sweep['junkItems'] as List<dynamic>?) ?? const [])
+      if (sweep.supported && volsRes.supported && volsRes.data.isNotEmpty) {
+        final sData = sweep.data;
+        final junk = ((sData['junkItems'] as List<dynamic>?) ?? const [])
             .whereType<Map>()
             .map((m) => Map<String, dynamic>.from(m))
             .toList();
         final corpses =
-            ((sweep['corpseFolders'] as List<dynamic>?) ?? const [])
+            ((sData['corpseFolders'] as List<dynamic>?) ?? const [])
                 .whereType<Map>()
                 .map((m) => Map<String, dynamic>.from(m))
                 .toList();
-        final caches = ((sweep['appCaches'] as List<dynamic>?) ?? const [])
+        final caches = ((sData['appCaches'] as List<dynamic>?) ?? const [])
             .whereType<Map>()
             .map((m) => AppCacheEntry.fromMap(m))
             .toList();

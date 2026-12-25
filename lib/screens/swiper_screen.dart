@@ -55,7 +55,7 @@ class _SwiperScreenState extends State<SwiperScreen> {
       _status = null;
     });
     final caps = await widget.bridge.getCapabilities();
-    if (caps.supported && caps.data != null && !caps.data!.hasMediaPermission) {
+    if (caps.supported && !caps.data.hasMediaPermission) {
       if (!mounted) return;
       setState(() {
         _items = const [];
