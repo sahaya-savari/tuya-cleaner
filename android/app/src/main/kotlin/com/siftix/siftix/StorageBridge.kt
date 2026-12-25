@@ -289,7 +289,7 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
                 // Only package-shaped folder names are candidates. A dot alone
                 // is not evidence that a folder belongs to an uninstalled app.
                 val looksLikePackageName =
-                    Regex("^[A-Za-z0-9_]+(?:\\\\.[A-Za-z0-9_]+)+$").matches(name)
+                    Regex("^[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+$").matches(name)
                 if (looksLikePackageName && !installed.contains(name)) {
                     found.add(
                         mapOf(
@@ -547,34 +547,57 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
     }
 
     private fun isExcluded(path: String, exclusions: List<String>): Boolean {
-        // Fail closed: a path that cannot be normalized must never be scanned
-        // or deleted. canonicalPath also resolves existing symlink components.
+        val rawPath = path.replace('\\\\', '/')
+        if (rawPath.split('/').any { it == "." || it == ".." }) return true
+
+        val candidateFile = File(path)
+        val lexicalPath = candidateFile.absoluteFile.path
+            .trimEnd(File.separatorChar)
+            .ifEmpty { File.separator }
         val candidate = try {
-            File(path).canonicalPath
+            candidateFile.canonicalPath
+                .trimEnd(File.separatorChar)
+                .ifEmpty { File.separator }
         } catch (_: Exception) {
             return true
         }
 
+        // A lexical/canonical mismatch indicates a symlink or path traversal.
+        // Skip it rather than inspecting through it.
+        if (candidate != lexicalPath) return true
+
+        val candidateSegments = candidate.split(File.separator)
+            .filter { it.isNotEmpty() }
+
         for (rawRule in exclusions) {
-            val trimmedRule = rawRule.trim()
-            if (trimmedRule.isEmpty()) continue
+            val rule = rawRule.trim().replace('\\\\', '/')
+            if (rule.isEmpty()) continue
+            val ruleSegmentsRaw = rule.split('/').filter { it.isNotEmpty() }
+            if (ruleSegmentsRaw.any { it == "." || it == ".." }) return true
 
-            // Relative legacy rules are ambiguous (for example "cache" can
-            // match many unrelated folders). Treat them as protected until
-            // the user replaces them with an absolute folder path.
-            val ruleFile = File(trimmedRule)
-            if (!ruleFile.isAbsolute) return true
-
-            val protected = try {
-                ruleFile.canonicalPath
-            } catch (_: Exception) {
-                return true
-            }
-
-            if (candidate == protected ||
-                candidate.startsWith(protected + File.separator)
-            ) {
-                return true
+            if (File(rawRule.trim().replace('/', File.separatorChar)).isAbsolute) {
+                val protected = try {
+                    File(rawRule.trim()).canonicalPath
+                        .trimEnd(File.separatorChar)
+                        .ifEmpty { File.separator }
+                } catch (_: Exception) {
+                    return true
+                }
+                if (protected == File.separator ||
+                    candidate == protected ||
+                    candidate.startsWith(protected + File.separator)
+                ) {
+                    return true
+                }
+            } else {
+                if (ruleSegmentsRaw.isNotEmpty() &&
+                    candidateSegments.windowed(
+                        size = ruleSegmentsRaw.size,
+                        partialWindows = false
+                    ).any { it == ruleSegmentsRaw }
+                ) {
+                    return true
+                }
             }
         }
         return false
