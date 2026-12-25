@@ -86,18 +86,23 @@ class ScheduleScreen extends StatelessWidget {
                 ),
               ],
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: SiftixColors.surface,
-                borderRadius: BorderRadius.circular(SiftixRadii.pill),
-              ),
-              child: Text(
-                controller.currentDevice.name,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: SiftixColors.inkSecondary,
+            const SizedBox(width: 8),
+            Flexible(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: SiftixColors.surface,
+                  borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                ),
+                child: Text(
+                  controller.currentDevice.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: SiftixColors.inkSecondary,
+                  ),
                 ),
               ),
             ),
