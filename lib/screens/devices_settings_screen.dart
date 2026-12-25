@@ -1,0 +1,263 @@
+import 'package:flutter/material.dart';
+
+import '../models/storage_models.dart';
+import '../state/cleaner_controller.dart';
+import '../theme/siftix_theme.dart';
+import '../widgets/quick_action_sheet.dart';
+
+class DevicesSettingsScreen extends StatelessWidget {
+  const DevicesSettingsScreen({super.key, required this.controller});
+
+  final CleanerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final devices = controller.devices;
+    final activeId = controller.currentDevice.id;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 110),
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Devices',
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${formatBytes(controller.totalReclaimedAllDevicesMb)} freed across ${devices.length} devices',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            FilledButton.icon(
+              onPressed: () => showAddDeviceDialog(context, controller),
+              icon: const Icon(Icons.add_rounded, size: 17),
+              label: const Text('Add'),
+              style: FilledButton.styleFrom(
+                backgroundColor: SiftixColors.ink,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // Multi-device switcher cards
+        ...devices.map((device) {
+          final isSelected = device.id == activeId;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: SiftixColors.surface,
+              borderRadius: BorderRadius.circular(SiftixRadii.card),
+              child: InkWell(
+                onTap: () => controller.selectDevice(device.id),
+                borderRadius: BorderRadius.circular(SiftixRadii.card),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(SiftixRadii.card),
+                    border: Border.all(
+                      color: isSelected
+                          ? SiftixColors.ink
+                          : Colors.transparent,
+                      width: 1.5,
+                    ),
+                    boxShadow: SiftixShadows.card,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? SiftixColors.ink
+                                  : SiftixColors.surfaceSoft,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Icon(
+                              device.type.icon,
+                              color: isSelected
+                                  ? Colors.white
+                                  : SiftixColors.ink,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  device.name,
+                                  style: const TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: SiftixColors.ink,
+                                  ),
+                                ),
+                                Text(
+                                  '${device.type.label} · ${device.lastScanLabel}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: SiftixColors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (isSelected)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: SiftixColors.greenSoft,
+                                borderRadius:
+                                    BorderRadius.circular(SiftixRadii.pill),
+                              ),
+                              child: const Text(
+                                'Active',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: SiftixColors.green,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${device.usedStorageGb.toStringAsFixed(1)} GB of ${device.totalStorageGb.round()} GB used',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: SiftixColors.inkSecondary,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${formatBytes(device.reclaimableMb)} junk',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: SiftixColors.orange,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(99),
+                        child: LinearProgressIndicator(
+                          value: device.usedRatio,
+                          minHeight: 5,
+                          backgroundColor: SiftixColors.surfaceMuted,
+                          color: device.usedRatio > 0.78
+                              ? SiftixColors.orange
+                              : SiftixColors.ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+        const SizedBox(height: 14),
+
+        Text(
+          'Preferences',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 10),
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(SiftixRadii.card),
+            boxShadow: SiftixShadows.card,
+          ),
+          child: Material(
+            color: SiftixColors.surface,
+            borderRadius: BorderRadius.circular(SiftixRadii.card),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+            children: [
+              SwitchListTile(
+                value: controller.autoCleanEnabled,
+                onChanged: controller.toggleAutoClean,
+                activeThumbColor: SiftixColors.ink,
+                title: const Text(
+                  'Scheduled Auto-Clean',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Run safe cache sweeps automatically',
+                  style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+                ),
+              ),
+              const Divider(height: 1, indent: 16, endIndent: 16, color: SiftixColors.divider),
+              SwitchListTile(
+                value: controller.safeModeEnabled,
+                onChanged: controller.toggleSafeMode,
+                activeThumbColor: SiftixColors.ink,
+                title: const Text(
+                  'Safe Review Mode',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Ask before removing photos, videos, or APKs',
+                  style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+                ),
+              ),
+              const Divider(height: 1, indent: 16, endIndent: 16, color: SiftixColors.divider),
+              ListTile(
+                onTap: controller.resetDemoData,
+                leading: const Icon(
+                  Icons.restart_alt_rounded,
+                  color: SiftixColors.inkSecondary,
+                ),
+                title: const Text(
+                  'Reset Demo Storage Data',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Restore initial files across all devices',
+                  style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+                ),
+              ),
+            ],
+          ),
+          ),
+        ),
+      ],
+    );
+  }
+}

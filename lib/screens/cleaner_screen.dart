@@ -1,0 +1,384 @@
+import 'package:flutter/material.dart';
+
+import '../models/storage_models.dart';
+import '../state/cleaner_controller.dart';
+import '../theme/siftix_theme.dart';
+
+class CleanerScreen extends StatelessWidget {
+  const CleanerScreen({super.key, required this.controller});
+
+  final CleanerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final device = controller.currentDevice;
+    final items = controller.filteredItems;
+    final selectedMb = device.selectedMb;
+    final isCleaning = controller.scanPhase == ScanPhase.cleaning;
+
+    return Stack(
+      children: [
+        ListView(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 180),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Deep Cleaner',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${device.name} · ${formatBytes(device.reclaimableMb)} found',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: controller.selectAllSafeItems,
+                  style: TextButton.styleFrom(
+                    backgroundColor: SiftixColors.surface,
+                    foregroundColor: SiftixColors.ink,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                    ),
+                  ),
+                  child: const Text(
+                    'Select safe',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Category Filter Pills
+            SizedBox(
+              height: 36,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  _FilterChipPill(
+                    label: 'All',
+                    selected: controller.selectedCategoryFilter == null,
+                    onTap: () => controller.setCategoryFilter(null),
+                  ),
+                  const SizedBox(width: 8),
+                  ...CleanupCategoryId.values.map(
+                    (cat) => Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: _FilterChipPill(
+                        label: cat.title,
+                        selected: controller.selectedCategoryFilter == cat,
+                        onTap: () => controller.setCategoryFilter(cat),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            if (items.isEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 20),
+                decoration: BoxDecoration(
+                  color: SiftixColors.surface,
+                  borderRadius: BorderRadius.circular(SiftixRadii.card),
+                  boxShadow: SiftixShadows.card,
+                ),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: const BoxDecoration(
+                        color: SiftixColors.greenSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.verified_rounded,
+                        color: SiftixColors.green,
+                        size: 28,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'No clutter here',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Everything in this category looks spotless.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              )
+            else
+              ...items.map(
+                (item) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _SelectableItemCard(
+                    item: item,
+                    onToggle: () => controller.toggleItemSelection(item.id),
+                  ),
+                ),
+              ),
+          ],
+        ),
+
+        // Sticky Clean Selected Bar above Floating Nav
+        if (selectedMb > 0 || isCleaning)
+          Positioned(
+            left: 20,
+            right: 20,
+            bottom: 92,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
+              decoration: BoxDecoration(
+                color: SiftixColors.ink,
+                borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                boxShadow: SiftixShadows.floatingNav,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          isCleaning
+                              ? 'Cleaning ${(controller.scanProgress * 100).round()}%'
+                              : '${formatBytes(selectedMb)} selected',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                        Text(
+                          controller.safeModeEnabled
+                              ? 'Safe mode review enabled'
+                              : 'Direct removal enabled',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.68),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton(
+                    onPressed: isCleaning ? null : controller.cleanSelectedItems,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: SiftixColors.orange,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                      ),
+                    ),
+                    child: Text(
+                      isCleaning ? 'Working...' : 'Clean now',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _FilterChipPill extends StatelessWidget {
+  const _FilterChipPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? SiftixColors.ink : SiftixColors.surface,
+      borderRadius: BorderRadius.circular(SiftixRadii.pill),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(SiftixRadii.pill),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: selected ? Colors.white : SiftixColors.inkSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SelectableItemCard extends StatelessWidget {
+  const _SelectableItemCard({
+    required this.item,
+    required this.onToggle,
+  });
+
+  final CleanupItem item;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: SiftixColors.surface,
+      borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
+      child: InkWell(
+        onTap: onToggle,
+        borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
+            border: Border.all(
+              color: item.selected
+                  ? SiftixColors.ink.withValues(alpha: 0.16)
+                  : Colors.transparent,
+            ),
+            boxShadow: SiftixShadows.card,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: item.category.tint.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  item.category.icon,
+                  color: item.category.tint,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            item.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: SiftixColors.ink,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        if (item.safeToClean)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: SiftixColors.greenSoft,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'SAFE',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                                color: SiftixColors.green,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.path,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: SiftixColors.mutedLight,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    formatBytes(item.sizeMb),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: SiftixColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: item.selected
+                          ? SiftixColors.ink
+                          : Colors.transparent,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: item.selected
+                            ? SiftixColors.ink
+                            : SiftixColors.mutedLight,
+                        width: 1.5,
+                      ),
+                    ),
+                    child: item.selected
+                        ? const Icon(
+                            Icons.check_rounded,
+                            size: 14,
+                            color: Colors.white,
+                          )
+                        : null,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

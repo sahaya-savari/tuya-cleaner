@@ -1,0 +1,423 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/storage_repository.dart';
+import '../models/storage_models.dart';
+
+class CleanerController extends ChangeNotifier {
+  CleanerController({StorageScannerRepository? repository})
+      : _repository = repository ?? SimulatedStorageRepository() {
+    _devices = _repository.loadInitialDevices();
+    _schedules = _repository.loadInitialSchedules();
+    _selectedDeviceId = _devices.first.id;
+    _restoreState();
+  }
+
+  static const _prefsKeySchedules = 'siftix_schedules_v1';
+  static const _prefsKeySelectedDevice = 'siftix_selected_device_v1';
+  static const _prefsKeyAutoClean = 'siftix_auto_clean_v1';
+  static const _prefsKeySafeMode = 'siftix_safe_mode_v1';
+  static const _prefsKeyCleanedIds = 'siftix_cleaned_ids_v1';
+
+  final StorageScannerRepository _repository;
+
+  late List<DeviceProfile> _devices;
+  late List<ScheduleTask> _schedules;
+  late String _selectedDeviceId;
+
+  int _activeTab = 0;
+  int _selectedDayIndex = 3; // Thu
+  String _searchQuery = '';
+  CleanupCategoryId? _selectedCategoryFilter;
+
+  ScanPhase _scanPhase = ScanPhase.idle;
+  double _scanProgress = 0.0;
+  String? _lastToastMessage;
+  bool _autoCleanEnabled = true;
+  bool _safeModeEnabled = true;
+  final Set<String> _cleanedItemIds = {};
+
+  // Getters
+  int get activeTab => _activeTab;
+  int get selectedDayIndex => _selectedDayIndex;
+  String get searchQuery => _searchQuery;
+  CleanupCategoryId? get selectedCategoryFilter => _selectedCategoryFilter;
+  ScanPhase get scanPhase => _scanPhase;
+  double get scanProgress => _scanProgress;
+  String? get lastToastMessage => _lastToastMessage;
+  bool get autoCleanEnabled => _autoCleanEnabled;
+  bool get safeModeEnabled => _safeModeEnabled;
+
+  List<DeviceProfile> get devices => List.unmodifiable(_devices);
+
+  DeviceProfile get currentDevice => _devices.firstWhere(
+        (d) => d.id == _selectedDeviceId,
+        orElse: () => _devices.first,
+      );
+
+  List<CleanupItem> get filteredItems {
+    final query = _searchQuery.trim().toLowerCase();
+    return currentDevice.items.where((item) {
+      if (item.cleaned) return false;
+      if (_selectedCategoryFilter != null &&
+          item.category != _selectedCategoryFilter) {
+        return false;
+      }
+      if (query.isNotEmpty) {
+        final matchName = item.name.toLowerCase().contains(query);
+        final matchPath = item.path.toLowerCase().contains(query);
+        final matchCat = item.category.title.toLowerCase().contains(query);
+        return matchName || matchPath || matchCat;
+      }
+      return true;
+    }).toList();
+  }
+
+  List<ScheduleTask> get schedulesForSelectedDay {
+    return _schedules
+        .where((s) =>
+            s.deviceId == currentDevice.id && s.dayIndex == _selectedDayIndex)
+        .toList()
+      ..sort((a, b) => a.startHour.compareTo(b.startHour));
+  }
+
+  int get totalReclaimedAllDevicesMb =>
+      _devices.fold(0, (sum, d) => sum + d.reclaimedTotalMb);
+
+  int categorySizeMb(CleanupCategoryId category) => currentDevice.items
+      .where((i) => !i.cleaned && i.category == category)
+      .fold(0, (sum, i) => sum + i.sizeMb);
+
+  int categoryCount(CleanupCategoryId category) => currentDevice.items
+      .where((i) => !i.cleaned && i.category == category)
+      .length;
+
+  void clearToast() {
+    _lastToastMessage = null;
+  }
+
+  void setTab(int index) {
+    if (_activeTab == index) return;
+    _activeTab = index;
+    notifyListeners();
+  }
+
+  void setSelectedDay(int dayIndex) {
+    _selectedDayIndex = dayIndex.clamp(0, 6);
+    notifyListeners();
+  }
+
+  void setSearchQuery(String query) {
+    _searchQuery = query;
+    notifyListeners();
+  }
+
+  void setCategoryFilter(CleanupCategoryId? category) {
+    _selectedCategoryFilter = category;
+    notifyListeners();
+  }
+
+  void selectDevice(String deviceId) {
+    if (_selectedDeviceId == deviceId) return;
+    _selectedDeviceId = deviceId;
+    _selectedCategoryFilter = null;
+    _searchQuery = '';
+    _scanPhase = ScanPhase.idle;
+    _scanProgress = 0.0;
+    _persistState();
+    notifyListeners();
+  }
+
+  void toggleAutoClean(bool value) {
+    _autoCleanEnabled = value;
+    _persistState();
+    notifyListeners();
+  }
+
+  void toggleSafeMode(bool value) {
+    _safeModeEnabled = value;
+    _persistState();
+    notifyListeners();
+  }
+
+  void toggleItemSelection(String itemId) {
+    final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
+    if (idx == -1) return;
+    final updatedItems = _devices[idx].items.map((item) {
+      if (item.id == itemId) {
+        return item.copyWith(selected: !item.selected);
+      }
+      return item;
+    }).toList();
+    _devices[idx] = _devices[idx].copyWith(items: updatedItems);
+    notifyListeners();
+  }
+
+  void selectAllSafeItems() {
+    final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
+    if (idx == -1) return;
+    final updatedItems = _devices[idx]
+        .items
+        .map((item) => item.cleaned
+            ? item
+            : item.copyWith(selected: item.safeToClean))
+        .toList();
+    _devices[idx] = _devices[idx].copyWith(items: updatedItems);
+    notifyListeners();
+  }
+
+  Future<void> runQuickScan() async {
+    if (_scanPhase == ScanPhase.scanning || _scanPhase == ScanPhase.cleaning) {
+      return;
+    }
+    _scanPhase = ScanPhase.scanning;
+    _scanProgress = 0.0;
+    notifyListeners();
+
+    const steps = 14;
+    for (var i = 1; i <= steps; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 95));
+      _scanProgress = i / steps;
+      notifyListeners();
+    }
+
+    final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
+    if (idx != -1) {
+      final rng = Random();
+      final bumpedBars = List<double>.generate(
+        8,
+        (i) => (0.32 + rng.nextDouble() * 0.62).clamp(0.25, 0.96),
+      );
+      _devices[idx] = _devices[idx].copyWith(
+        lastScanLabel: 'Just now',
+        weeklyBars: bumpedBars,
+      );
+    }
+
+    _scanPhase = ScanPhase.ready;
+    _lastToastMessage =
+        'Found ${currentDevice.reclaimableMb >= 1024 ? "${(currentDevice.reclaimableMb / 1024).toStringAsFixed(2)} GB" : "${currentDevice.reclaimableMb} MB"} reclaimable on ${currentDevice.name}';
+    notifyListeners();
+  }
+
+  Future<void> cleanSelectedItems() async {
+    final selectedMb = currentDevice.selectedMb;
+    if (selectedMb <= 0 || _scanPhase == ScanPhase.cleaning) return;
+
+    _scanPhase = ScanPhase.cleaning;
+    _scanProgress = 0.0;
+    notifyListeners();
+
+    for (var i = 1; i <= 10; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 70));
+      _scanProgress = i / 10;
+      notifyListeners();
+    }
+
+    final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
+    if (idx != -1) {
+      final updatedItems = _devices[idx].items.map((item) {
+        if (!item.cleaned && item.selected) {
+          _cleanedItemIds.add(item.id);
+          return item.copyWith(cleaned: true, selected: false);
+        }
+        return item;
+      }).toList();
+
+      final reclaimedGb = selectedMb / 1024;
+      final newUsed =
+          (_devices[idx].usedStorageGb - reclaimedGb).clamp(0.0, _devices[idx].totalStorageGb);
+
+      _devices[idx] = _devices[idx].copyWith(
+        items: updatedItems,
+        usedStorageGb: newUsed,
+        reclaimedTotalMb: _devices[idx].reclaimedTotalMb + selectedMb,
+        lastScanLabel: 'Cleaned just now',
+        trendPercent: (_devices[idx].trendPercent + 0.42).clamp(0.0, 99.0),
+      );
+    }
+
+    _scanPhase = ScanPhase.idle;
+    _scanProgress = 0.0;
+    _lastToastMessage =
+        'Freed ${selectedMb >= 1024 ? "${(selectedMb / 1024).toStringAsFixed(2)} GB" : "$selectedMb MB"} safely';
+    await _persistState();
+    notifyListeners();
+  }
+
+  void toggleScheduleExpanded(String taskId) {
+    _schedules = _schedules.map((task) {
+      if (task.id == taskId) {
+        return task.copyWith(expanded: !task.expanded);
+      }
+      return task;
+    }).toList();
+    notifyListeners();
+  }
+
+  void cycleScheduleStatus(String taskId) {
+    _schedules = _schedules.map((task) {
+      if (task.id == taskId) {
+        final next = TaskStatus.values[
+            (task.status.index + 1) % TaskStatus.values.length];
+        return task.copyWith(status: next);
+      }
+      return task;
+    }).toList();
+    _persistState();
+    notifyListeners();
+  }
+
+  void addScheduleTask({
+    required String title,
+    required String description,
+    required int startHour,
+    required List<CleanupCategoryId> categories,
+  }) {
+    final endHour = (startHour + 1).clamp(1, 23);
+    String fmt(int hour) {
+      final suffix = hour >= 12 ? 'PM' : 'AM';
+      final h12 = hour % 12 == 0 ? 12 : hour % 12;
+      return '${h12.toString().padLeft(2, '0')}:00 $suffix';
+    }
+
+    final newTask = ScheduleTask(
+      id: 'sch_${DateTime.now().millisecondsSinceEpoch}',
+      deviceId: currentDevice.id,
+      title: title.trim().isEmpty ? 'Auto storage sweep' : title.trim(),
+      description: description.trim().isEmpty
+          ? 'Scheduled cleanup for ${currentDevice.name}.'
+          : description.trim(),
+      dayIndex: _selectedDayIndex,
+      startHour: startHour,
+      endHour: endHour,
+      timeRange: '${fmt(startHour)} - ${fmt(endHour)}',
+      status: TaskStatus.upcoming,
+      categories:
+          categories.isEmpty ? [CleanupCategoryId.cache] : categories,
+      expanded: true,
+    );
+
+    _schedules = [..._schedules, newTask];
+    _lastToastMessage = 'Scheduled "${newTask.title}"';
+    _persistState();
+    notifyListeners();
+  }
+
+  void addDeviceProfile({
+    required String name,
+    required DeviceType type,
+    required double totalStorageGb,
+  }) {
+    final newId = 'dev_${DateTime.now().millisecondsSinceEpoch}';
+    final used = (totalStorageGb * 0.62).clamp(1.0, totalStorageGb);
+    final profile = DeviceProfile(
+      id: newId,
+      name: name.trim().isEmpty ? 'New ${type.label}' : name.trim(),
+      type: type,
+      totalStorageGb: totalStorageGb,
+      usedStorageGb: used,
+      lastScanLabel: 'Not scanned yet',
+      reclaimedTotalMb: 0,
+      weeklyBars: const [0.25, 0.38, 0.45, 0.32, 0.60, 0.48, 0.54, 0.40],
+      trendPercent: 1.25,
+      items: [
+        CleanupItem(
+          id: '${newId}_1',
+          category: CleanupCategoryId.cache,
+          name: 'System & App Temp Cache',
+          path: '/storage/cache',
+          sizeMb: 520,
+          safeToClean: true,
+          lastModified: 'Today',
+        ),
+        CleanupItem(
+          id: '${newId}_2',
+          category: CleanupCategoryId.residuals,
+          name: 'Residual Logs & Thumbnails',
+          path: '/storage/.thumbnails',
+          sizeMb: 240,
+          safeToClean: true,
+          lastModified: '5 days ago',
+        ),
+      ],
+    );
+
+    _devices = [..._devices, profile];
+    _selectedDeviceId = newId;
+    _lastToastMessage = 'Added ${profile.name}';
+    _persistState();
+    notifyListeners();
+  }
+
+  Future<void> resetDemoData() async {
+    _devices = _repository.loadInitialDevices();
+    _schedules = _repository.loadInitialSchedules();
+    _selectedDeviceId = _devices.first.id;
+    _cleanedItemIds.clear();
+    _selectedCategoryFilter = null;
+    _searchQuery = '';
+    _scanPhase = ScanPhase.idle;
+    _lastToastMessage = 'Demo data restored';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+    notifyListeners();
+  }
+
+  Future<void> _restoreState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedDevice = prefs.getString(_prefsKeySelectedDevice);
+      if (savedDevice != null && _devices.any((d) => d.id == savedDevice)) {
+        _selectedDeviceId = savedDevice;
+      }
+      _autoCleanEnabled = prefs.getBool(_prefsKeyAutoClean) ?? true;
+      _safeModeEnabled = prefs.getBool(_prefsKeySafeMode) ?? true;
+
+      final savedCleaned = prefs.getStringList(_prefsKeyCleanedIds);
+      if (savedCleaned != null && savedCleaned.isNotEmpty) {
+        _cleanedItemIds.addAll(savedCleaned);
+        _devices = _devices.map((device) {
+          final updatedItems = device.items.map((item) {
+            if (_cleanedItemIds.contains(item.id)) {
+              return item.copyWith(cleaned: true, selected: false);
+            }
+            return item;
+          }).toList();
+          return device.copyWith(items: updatedItems);
+        }).toList();
+      }
+
+      final savedSchedules = prefs.getString(_prefsKeySchedules);
+      if (savedSchedules != null && savedSchedules.isNotEmpty) {
+        final decoded = jsonDecode(savedSchedules) as List<dynamic>;
+        _schedules = decoded
+            .map((e) => ScheduleTask.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+      notifyListeners();
+    } catch (_) {
+      // Ignore corrupt preferences in demo mode
+    }
+  }
+
+  Future<void> _persistState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefsKeySelectedDevice, _selectedDeviceId);
+      await prefs.setBool(_prefsKeyAutoClean, _autoCleanEnabled);
+      await prefs.setBool(_prefsKeySafeMode, _safeModeEnabled);
+      await prefs.setStringList(_prefsKeyCleanedIds, _cleanedItemIds.toList());
+      await prefs.setString(
+        _prefsKeySchedules,
+        jsonEncode(_schedules.map((s) => s.toJson()).toList()),
+      );
+    } catch (_) {
+      // Non-fatal persistence failure
+    }
+  }
+}
