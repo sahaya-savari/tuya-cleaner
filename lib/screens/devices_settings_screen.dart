@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/storage_models.dart';
+import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 import '../widgets/quick_action_sheet.dart';
@@ -239,6 +240,22 @@ class DevicesSettingsScreen extends StatelessWidget {
               ),
               const Divider(height: 1, indent: 16, endIndent: 16, color: SiftixColors.divider),
               ListTile(
+                onTap: () => _checkForUpdates(context),
+                leading: const Icon(
+                  Icons.system_update_rounded,
+                  color: SiftixColors.ink,
+                ),
+                title: const Text(
+                  'Check for Updates',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Install the newest signed APK directly over Tuya',
+                  style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+                ),
+              ),
+              const Divider(height: 1, indent: 16, endIndent: 16, color: SiftixColors.divider),
+              ListTile(
                 onTap: controller.resetDemoData,
                 leading: const Icon(
                   Icons.restart_alt_rounded,
@@ -409,6 +426,62 @@ class DevicesSettingsScreen extends StatelessWidget {
               },
               child: const Text('Save'),
             ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _checkForUpdates(BuildContext context) async {
+    final bridge = NativeStorageBridge();
+    final res = await bridge.getLatestRelease();
+    if (!context.mounted) return;
+
+    final ok = (res['ok'] as bool?) ?? false;
+    final current = (res['currentVersion'] as String?) ?? '1.0.0';
+    final latestTag = (res['latestTag'] as String?) ?? '';
+    final apkUrl = (res['apkUrl'] as String?) ?? '';
+    final cleanLatest = latestTag.replaceFirst(RegExp(r'^v'), '');
+    final hasUpdate = ok && cleanLatest.isNotEmpty && cleanLatest != current;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          backgroundColor: SiftixColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(
+            !ok
+                ? 'Update Check'
+                : hasUpdate
+                    ? 'Update Available ($latestTag)'
+                    : 'Up to Date',
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          content: Text(
+            !ok
+                ? '${res['message'] ?? 'Unable to check releases.'}'
+                : hasUpdate
+                    ? 'Installed: v$current\nLatest: $latestTag\n\nDownload and tap the APK to update Tuya directly without losing data.'
+                    : 'You are already running the latest version (v$current).',
+            style: const TextStyle(fontSize: 13, color: SiftixColors.inkSecondary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text('Close'),
+            ),
+            if (hasUpdate && apkUrl.isNotEmpty)
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: SiftixColors.ink),
+                onPressed: () {
+                  Navigator.pop(dialogCtx);
+                  bridge.openUrl(apkUrl);
+                },
+                child: const Text('Download APK'),
+              ),
           ],
         );
       },

@@ -206,4 +206,32 @@ class NativeStorageBridge {
       );
     } catch (_) {}
   }
+
+  Future<Map<String, dynamic>> getLatestRelease({
+    String repo = 'sahaya-savari/tuya-cleaner',
+  }) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'getLatestRelease',
+        {'repo': repo},
+      );
+      if (raw == null) {
+        return {'ok': false, 'message': 'Empty response'};
+      }
+      return Map<String, dynamic>.from(raw);
+    } on MissingPluginException {
+      return {
+        'ok': false,
+        'message': 'Update check runs on Android builds.',
+      };
+    } catch (e) {
+      return {'ok': false, 'message': e.toString()};
+    }
+  }
+
+  Future<void> openUrl(String url) async {
+    try {
+      await _channel.invokeMethod<bool>('openUrl', {'url': url});
+    } catch (_) {}
+  }
 }

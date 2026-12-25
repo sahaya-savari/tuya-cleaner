@@ -23,8 +23,11 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import org.json.JSONObject
 
 /**
  * Independent FOSS storage cleaner bridge built strictly on standard public Android APIs.
@@ -78,6 +81,20 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
             "openAppSettings" -> {
                 val pkg = call.argument<String>("packageName") ?: context.packageName
                 openAppDetailsSettings(pkg)
+                result.success(true)
+            }
+            "getLatestRelease" -> {
+                val repo = call.argument<String>("repo") ?: "sahaya-savari/tuya-cleaner"
+                runAsync(result) { getLatestRelease(repo) }
+            }
+            "openUrl" -> {
+                val url = call.argument<String>("url") ?: ""
+                if (url.isNotBlank()) {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                }
                 result.success(true)
             }
             else -> result.notImplemented()
@@ -548,5 +565,58 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
+    }
+
+    private fun getLatestRelease(repo: String): Map<String, Any> {
+        val currentVersion = try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.0"
+        } catch (_: Exception) {
+            "1.0.0"
+        }
+        val conn = (URL("https://api.github.com/repos/$repo/releases/latest").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8000
+            readTimeout = 8000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "Tuya-Android-App")
+        }
+        return try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                mapOf("ok" to false, "currentVersion" to currentVersion, "message" to "HTTP $code")
+            } else {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(body)
+                val tag = json.optString("tag_name", "")
+                val htmlUrl = json.optString("html_url", "https://github.com/$repo/releases")
+                var apkUrl = htmlUrl
+                val assets = json.optJSONArray("assets")
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(i) ?: continue
+                        val name = asset.optString("name", "")
+                        if (name.endsWith(".apk", ignoreCase = true)) {
+                            apkUrl = asset.optString("browser_download_url", htmlUrl)
+                            break
+                        }
+                    }
+                }
+                mapOf(
+                    "ok" to true,
+                    "currentVersion" to currentVersion,
+                    "latestTag" to tag,
+                    "releaseUrl" to htmlUrl,
+                    "apkUrl" to apkUrl
+                )
+            }
+        } catch (e: Exception) {
+            mapOf(
+                "ok" to false,
+                "currentVersion" to currentVersion,
+                "message" to (e.message ?: "Network error")
+            )
+        } finally {
+            conn.disconnect()
+        }
     }
 }

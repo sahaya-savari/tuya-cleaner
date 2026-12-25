@@ -27,6 +27,12 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Decode permanent signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "${{ runner.temp }}/tuya-release.jks"
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -34,7 +40,15 @@ jobs:
         run: flutter test
 
       - name: Build release APK
-        run: flutter build apk --release
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/tuya-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          flutter build apk --release \
+            --build-name="1.0.${{ github.run_number }}" \
+            --build-number="${{ github.run_number }}"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -51,5 +65,5 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk Tuya-${TAG}.apk
           gh release create "$TAG" "Tuya-${TAG}.apk" \
             --title "Tuya ${TAG}" \
-            --notes "Automated Android release APK built by GitHub Actions." \
+            --notes "Permanently signed Android release APK. Future updates install directly over this app." \
             --latest
