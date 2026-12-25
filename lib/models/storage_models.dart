@@ -312,6 +312,14 @@ class DeviceProfile {
   }
 }
 
+import 'package:flutter/material.dart';
+
+/// Identifies whether a candidate is within a protected path.
+///
+/// Matching is path-component aware: protecting /Documents does not protect
+/// /Documents-old, and protecting /WhatsApp/Databases does not protect a
+/// sibling with a similar substring. Filesystem canonicalisation and symlink
+/// checks remain the responsibility of the native Android boundary.
 class ExclusionRule {
   const ExclusionRule({
     required this.id,
@@ -325,11 +333,27 @@ class ExclusionRule {
   final String note;
   final bool enabled;
 
+  static String _normalizePath(String value) {
+    var path = value.trim().replaceAll('\\', '/');
+    // Collapse repeated separators without changing the leading root slash.
+    path = path.replaceAll(RegExp(r'/+'), '/');
+    if (path.length > 1 && path.endsWith('/')) {
+      path = path.substring(0, path.length - 1);
+    }
+    return path.toLowerCase();
+  }
+
   bool matches(String path) {
     if (!enabled) return false;
-    final normalizedRule = pathPrefix.trim().toLowerCase();
-    if (normalizedRule.isEmpty) return false;
-    return path.toLowerCase().contains(normalizedRule);
+    final candidate = _normalizePath(path);
+    final protected = _normalizePath(pathPrefix);
+    if (candidate.isEmpty || protected.isEmpty) return false;
+
+    // A relative rule (e.g. "chrome") is intentionally not treated as a
+    // path prefix because it could match unrelated directory names.
+    if (!protected.startsWith('/')) return false;
+
+    return candidate == protected || candidate.startsWith('$protected/');
   }
 
   ExclusionRule copyWith({bool? enabled}) {
