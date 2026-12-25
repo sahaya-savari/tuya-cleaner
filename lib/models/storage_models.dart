@@ -333,12 +333,30 @@ class ExclusionRule {
 
   static String _normalizePath(String value) {
     var path = value.trim().replaceAll('\\', '/');
-    // Collapse repeated separators without changing the leading root slash.
     path = path.replaceAll(RegExp(r'/+'), '/');
     if (path.length > 1 && path.endsWith('/')) {
       path = path.substring(0, path.length - 1);
     }
-    return path.toLowerCase();
+    return path;
+  }
+
+  static bool _hasTraversalSegment(String path) {
+    return path.split('/').any((segment) => segment == '.' || segment == '..');
+  }
+
+  static bool _containsSegments(List<String> candidate, List<String> rule) {
+    if (rule.isEmpty || rule.length > candidate.length) return false;
+    for (var start = 0; start <= candidate.length - rule.length; start++) {
+      var matches = true;
+      for (var offset = 0; offset < rule.length; offset++) {
+        if (candidate[start + offset] != rule[offset]) {
+          matches = false;
+          break;
+        }
+      }
+      if (matches) return true;
+    }
+    return false;
   }
 
   bool matches(String path) {
@@ -347,11 +365,23 @@ class ExclusionRule {
     final protected = _normalizePath(pathPrefix);
     if (candidate.isEmpty || protected.isEmpty) return false;
 
-    // A relative rule (e.g. "chrome") is intentionally not treated as a
-    // path prefix because it could match unrelated directory names.
-    if (!protected.startsWith('/')) return false;
+    // Reject ambiguous traversal paths. The native boundary also resolves
+    // canonical paths and skips symlinks before scanning or deleting.
+    if (_hasTraversalSegment(candidate) || _hasTraversalSegment(protected)) {
+      return true;
+    }
 
-    return candidate == protected || candidate.startsWith('$protected/');
+    if (protected.startsWith('/')) {
+      if (protected == '/') return candidate.startsWith('/');
+      return candidate == protected || candidate.startsWith('$protected/');
+    }
+
+    // Relative rules are exact path-segment matchers, not substring filters.
+    final candidateSegments =
+        candidate.split('/').where((segment) => segment.isNotEmpty).toList();
+    final ruleSegments =
+        protected.split('/').where((segment) => segment.isNotEmpty).toList();
+    return _containsSegments(candidateSegments, ruleSegments);
   }
 
   ExclusionRule copyWith({bool? enabled}) {
