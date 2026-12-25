@@ -1,21 +1,24 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:siftix/data/storage_repository.dart';
 import 'package:siftix/main.dart';
 import 'package:siftix/models/cleaner_modules.dart';
+import 'package:siftix/models/storage_models.dart';
 import 'package:siftix/services/native_storage_bridge.dart';
 import 'package:siftix/state/cleaner_controller.dart';
 import 'package:siftix/theme/siftix_theme.dart';
 
 void main() {
-  testWidgets('Tuya renders home screen and switches across tabs & modules',
+  testWidgets('Tuya renders redesigned home screen and switches across tabs',
       (tester) async {
     await tester.pumpWidget(const SiftixApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome, $kAppName'), findsOneWidget);
-    expect(find.text('Scan now'), findsOneWidget);
-    expect(find.text('Cleaners'), findsOneWidget);
+    expect(find.text(kAppName), findsOneWidget);
+    expect(find.text('Scan Phone'), findsOneWidget);
+    expect(find.text('Tools'), findsOneWidget);
+    expect(find.text('Available Storage'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Clean'));
     await tester.pumpAndSettle();
@@ -29,12 +32,10 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Schedule'));
     await tester.pumpAndSettle();
     expect(find.text('Schedule'), findsOneWidget);
-    expect(find.text('December 2026'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Devices'));
     await tester.pumpAndSettle();
-    expect(find.text('Devices'), findsOneWidget);
-    expect(find.text('Pixel 9 Pro'), findsOneWidget);
+    expect(find.text('Device & Settings'), findsOneWidget);
     final devicesList = find.byType(Scrollable).last;
     await tester.scrollUntilVisible(
       find.text('Protected Paths'),
@@ -44,8 +45,9 @@ void main() {
     expect(find.text('Protected Paths'), findsOneWidget);
   });
 
-  test('CleanerController switches device and adds schedule', () {
-    final controller = CleanerController();
+  test('CleanerController switches simulated device and adds schedule', () {
+    final controller =
+        CleanerController(repository: SimulatedStorageRepository());
     expect(controller.devices.length, greaterThanOrEqualTo(4));
 
     controller.selectDevice('dev_sd');
@@ -61,16 +63,38 @@ void main() {
     expect(controller.schedulesForSelectedDay.length, beforeCount + 1);
   });
 
-  test('ExclusionRule protects matched paths from cleaning queue', () {
-    final controller = CleanerController();
+  test('ExclusionRule protects matched paths using boundary-safe matching', () {
+    const docsRule = ExclusionRule(
+      id: 'ex_docs',
+      pathPrefix: '/Documents',
+      note: 'Protect docs',
+    );
+    expect(
+      docsRule.matches('/storage/emulated/0/Documents/report.pdf'),
+      true,
+    );
+    expect(
+      docsRule.matches('/storage/emulated/0/DocumentsBackup/tmp.log'),
+      false,
+    );
+    expect(
+      docsRule.matches('/storage/emulated/0/foo/../Documents/a.pdf'),
+      true,
+    );
+
+    final controller =
+        CleanerController(repository: SimulatedStorageRepository());
     controller.selectDevice('dev_pixel');
     final initialCount = controller.filteredItems.length;
 
     controller.addExclusionRule(
-      pathPrefix: 'chrome',
+      pathPrefix: 'com.android.chrome',
       note: 'Keep browser cache',
     );
-    expect(controller.isPathProtected('/Android/data/com.android.chrome/cache'), true);
+    expect(
+      controller.isPathProtected('/Android/data/com.android.chrome/cache'),
+      true,
+    );
     expect(controller.filteredItems.length, lessThan(initialCount));
   });
 
@@ -82,7 +106,8 @@ void main() {
     );
     expect(group.reclaimableBytes, 2 * 1024 * 1024);
 
-    const single = DuplicateGroup(hash: 'only', sizeBytes: 5000, paths: ['/a.jpg']);
+    const single =
+        DuplicateGroup(hash: 'only', sizeBytes: 5000, paths: ['/a.jpg']);
     expect(single.reclaimableBytes, 0);
 
     const squeeze = SqueezeResult(

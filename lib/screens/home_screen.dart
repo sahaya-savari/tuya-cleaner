@@ -111,32 +111,37 @@ class HomeScreen extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Available Storage',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: SiftixColors.muted,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Available Storage',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: SiftixColors.muted,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        hasRealCapacity
-                            ? '${freeGb.toStringAsFixed(1)} GB free'
-                            : 'Checking storage...',
-                        style: const TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w700,
-                          color: SiftixColors.ink,
-                          letterSpacing: -0.7,
+                        const SizedBox(height: 4),
+                        Text(
+                          hasRealCapacity
+                              ? '${freeGb.toStringAsFixed(1)} GB free'
+                              : 'Checking storage...',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                            color: SiftixColors.ink,
+                            letterSpacing: -0.6,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  if (hasRealCapacity)
+                  if (hasRealCapacity) ...[
+                    const SizedBox(width: 8),
                     Text(
                       '${device.usedStorageGb.toStringAsFixed(1)} / ${device.totalStorageGb.toStringAsFixed(0)} GB',
                       style: const TextStyle(
@@ -145,6 +150,7 @@ class HomeScreen extends StatelessWidget {
                         color: SiftixColors.inkSecondary,
                       ),
                     ),
+                  ],
                 ],
               ),
               const SizedBox(height: 14),
