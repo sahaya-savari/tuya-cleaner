@@ -81,5 +81,5 @@ dependencies {
     implementation("androidx.media3:media3-transformer:$media3Version")
     implementation("androidx.media3:media3-effect:$media3Version")
     implementation("androidx.media3:media3-common:$media3Version")
-    implementation("androidx.heifwriter:heifwriter:1.2.0")
+    implementation("androidx.heifwriter:heifwriter:1.1.0")
 }
