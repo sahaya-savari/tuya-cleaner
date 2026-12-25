@@ -286,7 +286,11 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
                 if (!dir.isDirectory) continue
                 if (isExcluded(dir.absolutePath, exclusions)) continue
                 val name = dir.name
-                if (name.contains(".") && !installed.contains(name)) {
+                // Only package-shaped folder names are candidates. A dot alone
+                // is not evidence that a folder belongs to an uninstalled app.
+                val looksLikePackageName =
+                    Regex("^[A-Za-z0-9_]+(?:\\\\.[A-Za-z0-9_]+)+$").matches(name)
+                if (looksLikePackageName && !installed.contains(name)) {
                     found.add(
                         mapOf(
                             "name" to name,
@@ -543,11 +547,37 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
     }
 
     private fun isExcluded(path: String, exclusions: List<String>): Boolean {
-        val lower = path.lowercase()
-        return exclusions.any { rule ->
-            val r = rule.trim().lowercase()
-            r.isNotEmpty() && lower.contains(r)
+        // Fail closed: a path that cannot be normalized must never be scanned
+        // or deleted. canonicalPath also resolves existing symlink components.
+        val candidate = try {
+            File(path).canonicalPath
+        } catch (_: Exception) {
+            return true
         }
+
+        for (rawRule in exclusions) {
+            val trimmedRule = rawRule.trim()
+            if (trimmedRule.isEmpty()) continue
+
+            // Relative legacy rules are ambiguous (for example "cache" can
+            // match many unrelated folders). Treat them as protected until
+            // the user replaces them with an absolute folder path.
+            val ruleFile = File(trimmedRule)
+            if (!ruleFile.isAbsolute) return true
+
+            val protected = try {
+                ruleFile.canonicalPath
+            } catch (_: Exception) {
+                return true
+            }
+
+            if (candidate == protected ||
+                candidate.startsWith(protected + File.separator)
+            ) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun openUsageAccessSettings() {
