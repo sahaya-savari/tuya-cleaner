@@ -24,6 +24,7 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
   final Set<String> _selected = {};
   bool _similarMode = false;
   bool _loading = true;
+  bool _needsMediaPerm = false;
   String _policy = 'keep_oldest';
   final TextEditingController _preferredCtrl = TextEditingController();
   String? _status;
@@ -51,6 +52,18 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
       _selected.clear();
       _status = null;
     });
+    final caps = await widget.bridge.getCapabilities();
+    if (caps.supported && caps.data != null && !caps.data!.hasMediaPermission) {
+      if (!mounted) return;
+      setState(() {
+        _groups = const [];
+        _loading = false;
+        _needsMediaPerm = true;
+        _status = 'Grant media permission to scan for duplicates.';
+      });
+      return;
+    }
+    _needsMediaPerm = false;
     final res = _similarMode
         ? await widget.bridge.scanSimilarPhotos(exclusions: _exclusions)
         : await widget.bridge.scanDuplicates(exclusions: _exclusions);
@@ -218,6 +231,19 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                     ),
                   ],
                 ],
+                if (_needsMediaPerm)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                          backgroundColor: SiftixColors.ink),
+                      onPressed: () async {
+                        await widget.bridge.requestRuntimePermissions();
+                        await _scan();
+                      },
+                      child: const Text('Grant Media Permission'),
+                    ),
+                  ),
                 if (_status != null)
                   Container(
                     width: double.infinity,

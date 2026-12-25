@@ -15,8 +15,10 @@ object PathSafety {
         "android", "alarms", "audiobooks", "backup", "backups", "camera",
         "dcim", "documents", "download", "downloads", "movies", "music",
         "notifications", "photos", "pictures", "podcasts", "recordings",
-        "recover", "recovery", "ringtones", "twrp", "video", ".stfolder",
-        "asec", "cache", "data", "files", "media", "mnt", "obb", "secure", "shell"
+        "recover", "recovery", "ringtones", "screenshots", "telegram",
+        "twrp", "video", "whatsapp", "instagram", "chatgpt", ".slogan",
+        ".stfolder", "asec", "cache", "data", "files", "media", "mnt",
+        "obb", "secure", "shell"
     )
 
     val BACKUP_DIR_KEYWORDS: Set<String> = setOf(

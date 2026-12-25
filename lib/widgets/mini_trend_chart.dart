@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:flutter/material.dart';
 
 import '../theme/siftix_theme.dart';
@@ -48,7 +50,7 @@ class _MiniTrendPainter extends CustomPainter {
     final barCount = values.length;
     final slotW = size.width / barCount;
     final barW = (slotW * 0.56).clamp(12.0, 26.0);
-    final maxBarH = size.height - 20;
+    final maxBarH = size.height - 26;
 
     final points = <Offset>[];
 
@@ -115,7 +117,8 @@ class _MiniTrendPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, Offset(p.dx - tp.width / 2, (p.dy - 16).clamp(0.0, size.height)));
+      final labelTop = (min(top, p.dy) - tp.height - 4).clamp(0.0, size.height - tp.height);
+      tp.paint(canvas, Offset(p.dx - tp.width / 2, labelTop));
     }
   }
 

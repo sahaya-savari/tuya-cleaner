@@ -327,9 +327,28 @@ class ExclusionRule {
 
   bool matches(String path) {
     if (!enabled) return false;
-    final normalizedRule = pathPrefix.trim().toLowerCase();
-    if (normalizedRule.isEmpty) return false;
-    return path.toLowerCase().contains(normalizedRule);
+    final rawRule = pathPrefix.trim().replaceAll('\\', '/');
+    final rawPath = path.trim().replaceAll('\\', '/');
+    if (rawRule.isEmpty || rawPath.isEmpty) return false;
+    // Reject traversal attempts safely by treating them as protected.
+    if (rawPath.split('/').contains('..')) return true;
+
+    final rule = rawRule.replaceAll(RegExp(r'/+$'), '').toLowerCase();
+    final normPath = rawPath.replaceAll(RegExp(r'/+$'), '').toLowerCase();
+    if (rule.isEmpty || normPath.isEmpty) return false;
+
+    final segments = normPath.split('/').where((s) => s.isNotEmpty).toList();
+    if (rule.startsWith('/')) {
+      // Match absolute prefix OR relative storage suffix (e.g. /Documents matches /storage/emulated/0/Documents/a.pdf)
+      return normPath == rule ||
+          normPath.startsWith('$rule/') ||
+          normPath.contains('$rule/') ||
+          normPath.endsWith(rule);
+    }
+    if (rule.contains('/')) {
+      return normPath.contains('/$rule/') || normPath.endsWith('/$rule');
+    }
+    return segments.contains(rule);
   }
 
   ExclusionRule copyWith({bool? enabled}) {

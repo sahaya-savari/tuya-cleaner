@@ -54,19 +54,23 @@ class FloatingNavBar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            Material(
-              color: SiftixColors.ink,
-              shape: const CircleBorder(),
-              child: InkWell(
-                onTap: onAddPressed,
-                customBorder: const CircleBorder(),
-                child: const SizedBox(
-                  width: 60,
-                  height: 60,
-                  child: Icon(
-                    Icons.add_rounded,
-                    color: SiftixColors.surface,
-                    size: 28,
+            Semantics(
+              button: true,
+              label: 'Quick actions',
+              child: Material(
+                color: SiftixColors.ink,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  onTap: onAddPressed,
+                  customBorder: const CircleBorder(),
+                  child: const SizedBox(
+                    width: 60,
+                    height: 60,
+                    child: Icon(
+                      Icons.add_rounded,
+                      color: SiftixColors.surface,
+                      size: 28,
+                    ),
                   ),
                 ),
               ),

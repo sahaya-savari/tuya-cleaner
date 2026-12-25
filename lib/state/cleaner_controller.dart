@@ -8,15 +8,27 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/storage_repository.dart';
 import '../models/cleaner_modules.dart';
 import '../models/storage_models.dart';
+import '../services/native_storage_bridge.dart';
+import '../theme/siftix_theme.dart';
 
 class CleanerController extends ChangeNotifier {
-  CleanerController({StorageScannerRepository? repository})
-      : _repository = repository ?? SimulatedStorageRepository() {
+  CleanerController({
+    StorageScannerRepository? repository,
+    NativeStorageBridge? bridge,
+  })  : _repository = repository ??
+            (defaultTargetPlatform == TargetPlatform.android
+                ? const RealDeviceRepository()
+                : SimulatedStorageRepository()),
+        _bridge = bridge {
     _devices = _repository.loadInitialDevices();
     _schedules = _repository.loadInitialSchedules();
     _exclusions = List<ExclusionRule>.from(_defaultExclusions);
     _selectedDeviceId = _devices.first.id;
     _restoreState();
+    if (defaultTargetPlatform == TargetPlatform.android &&
+        _repository is RealDeviceRepository) {
+      unawaited(refreshRealDeviceInfo());
+    }
   }
 
   static const _prefsKeySchedules = 'tuya_schedules_v1';
@@ -44,6 +56,69 @@ class CleanerController extends ChangeNotifier {
   ];
 
   final StorageScannerRepository _repository;
+  final NativeStorageBridge? _bridge;
+
+  NativeStorageBridge get _nativeBridge => _bridge ?? NativeStorageBridge();
+
+  String _realDeviceModel = '';
+  bool _shizukuReady = false;
+  bool _shizukuInstalled = false;
+  bool _shizukuRunning = false;
+
+  String get realDeviceModel => _realDeviceModel;
+  bool get shizukuReady => _shizukuReady;
+  bool get shizukuInstalled => _shizukuInstalled;
+  bool get shizukuRunning => _shizukuRunning;
+
+  Future<void> refreshRealDeviceInfo() async {
+    try {
+      final capsRes = await _nativeBridge.getCapabilities();
+      final volsRes = await _nativeBridge.getVolumes();
+      if (capsRes.supported && capsRes.data != null) {
+        final c = capsRes.data!;
+        _realDeviceModel = c.deviceModel.trim();
+        _shizukuInstalled = c.shizukuInstalled;
+        _shizukuRunning = c.shizukuRunning;
+        _shizukuReady = c.shizukuPermissionGranted;
+      }
+      if (volsRes.supported && volsRes.data.isNotEmpty) {
+        final primary = volsRes.data.first;
+        final totalGb =
+            (primary.totalBytes / (1024 * 1024 * 1024)).clamp(1.0, 4096.0);
+        final usedGb =
+            (primary.usedBytes / (1024 * 1024 * 1024)).clamp(0.0, totalGb);
+        final idx = _devices.indexWhere((d) => d.id == 'dev_live_android');
+        final modelLabel = _realDeviceModel.isNotEmpty
+            ? _realDeviceModel
+            : 'This Android Device';
+        final prev = idx >= 0 ? _devices[idx] : _devices.first;
+        final updated = DeviceProfile(
+          id: 'dev_live_android',
+          name: modelLabel,
+          type: DeviceType.androidPhone,
+          totalStorageGb: totalGb,
+          usedStorageGb: usedGb,
+          lastScanLabel: prev.lastScanLabel,
+          reclaimedTotalMb: prev.reclaimedTotalMb,
+          weeklyBars: prev.weeklyBars,
+          trendPercent: prev.trendPercent,
+          items: prev.items,
+        );
+        if (idx >= 0) {
+          _devices = [
+            for (var i = 0; i < _devices.length; i++)
+              i == idx ? updated : _devices[i],
+          ];
+        } else {
+          _devices = [updated];
+        }
+        _selectedDeviceId = 'dev_live_android';
+      }
+      notifyListeners();
+    } catch (_) {
+      // Safe no-op on platforms without native bridge
+    }
+  }
 
   late List<DeviceProfile> _devices;
   late List<ScheduleTask> _schedules;
@@ -51,7 +126,7 @@ class CleanerController extends ChangeNotifier {
   late String _selectedDeviceId;
 
   int _activeTab = 0;
-  int _selectedDayIndex = 3; // Thu
+  int _selectedDayIndex = DateTime.now().weekday - 1;
   String _searchQuery = '';
   CleanupCategoryId? _selectedCategoryFilter;
 
@@ -391,13 +466,15 @@ class CleanerController extends ChangeNotifier {
 
     final liveProfile = DeviceProfile(
       id: liveId,
-      name: 'This Android Device',
+      name: _realDeviceModel.isNotEmpty
+          ? _realDeviceModel
+          : 'This Android Device',
       type: DeviceType.androidPhone,
       totalStorageGb: totalGb,
       usedStorageGb: usedGb,
       lastScanLabel: 'Just now',
       reclaimedTotalMb: reclaimedPrev,
-      weeklyBars: const [0.35, 0.55, 0.42, 0.68, 0.52, 0.74, 0.60, 0.85],
+      weeklyBars: const [0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15],
       trendPercent: 0.0,
       items: liveItems,
     );
@@ -513,8 +590,60 @@ class CleanerController extends ChangeNotifier {
       return;
     }
     _scanPhase = ScanPhase.scanning;
-    _scanProgress = 0.5;
+    _scanProgress = 0.25;
     notifyListeners();
+
+    if (_repository is RealDeviceRepository &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      final activeExclusions = _exclusions
+          .where((e) => e.enabled)
+          .map((e) => e.pathPrefix)
+          .toList();
+      final volsRes = await _nativeBridge.getVolumes();
+      _scanProgress = 0.55;
+      notifyListeners();
+
+      final sweep = await _nativeBridge.runOneTapSweep(
+        exclusions: activeExclusions,
+        customRules: _customRules,
+      );
+      if (sweep != null && volsRes.supported && volsRes.data.isNotEmpty) {
+        final junk = ((sweep['junkItems'] as List<dynamic>?) ?? const [])
+            .whereType<Map>()
+            .map((m) => Map<String, dynamic>.from(m))
+            .toList();
+        final corpses =
+            ((sweep['corpseFolders'] as List<dynamic>?) ?? const [])
+                .whereType<Map>()
+                .map((m) => Map<String, dynamic>.from(m))
+                .toList();
+        final caches = ((sweep['appCaches'] as List<dynamic>?) ?? const [])
+            .whereType<Map>()
+            .map((m) => AppCacheEntry.fromMap(m))
+            .toList();
+        syncWithLiveDevice(
+          volumes: volsRes.data,
+          junkItems: junk,
+          corpseFolders: corpses,
+          appCaches: caches,
+        );
+        _scanPhase = ScanPhase.ready;
+        _scanProgress = 1.0;
+        final mb = currentDevice.reclaimableMb;
+        _lastToastMessage = currentDevice.items.isEmpty
+            ? 'Scan complete — nothing safe to clean right now.'
+            : 'Found ${currentDevice.items.length} items (${formatBytes(mb)})';
+        notifyListeners();
+        return;
+      }
+
+      _scanPhase = ScanPhase.idle;
+      _scanProgress = 0.0;
+      _lastToastMessage =
+          'Could not read device storage. Grant permissions and try again.';
+      notifyListeners();
+      return;
+    }
 
     await Future<void>.delayed(const Duration(milliseconds: 180));
 
@@ -543,13 +672,80 @@ class CleanerController extends ChangeNotifier {
     final selectedItems = currentDevice.items
         .where((i) => !i.cleaned && i.selected && !isPathProtected(i.path))
         .toList();
-    final selectedMb = selectedItems.fold<int>(0, (s, i) => s + i.sizeMb);
-    if (selectedMb <= 0 || _scanPhase == ScanPhase.cleaning) return;
+    if (selectedItems.isEmpty || _scanPhase == ScanPhase.cleaning) return;
 
     _scanPhase = ScanPhase.cleaning;
-    _scanProgress = 0.6;
+    _scanProgress = 0.5;
     notifyListeners();
 
+    if (_repository is RealDeviceRepository &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      final paths = selectedItems
+          .map((i) => i.path)
+          .where((p) => p.isNotEmpty && !p.startsWith('app://'))
+          .toList();
+      if (paths.isEmpty) {
+        _scanPhase = ScanPhase.idle;
+        _scanProgress = 0.0;
+        _lastToastMessage =
+            'Selected items require Settings or Shizuku to clear.';
+        notifyListeners();
+        return;
+      }
+
+      final activeExclusions = _exclusions
+          .where((e) => e.enabled)
+          .map((e) => e.pathPrefix)
+          .toList();
+      final res = await _nativeBridge.deleteFiles(
+        paths: paths,
+        exclusions: activeExclusions,
+      );
+      final deletedSet = res.deletedPaths.toSet();
+      final freedMb = (res.freedBytes / (1024 * 1024)).round();
+
+      final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
+      if (idx != -1 && deletedSet.isNotEmpty) {
+        final updatedItems = _devices[idx].items.map((item) {
+          if (deletedSet.contains(item.path)) {
+            _cleanedItemIds.add(item.id);
+            return item.copyWith(cleaned: true, selected: false);
+          }
+          return item;
+        }).toList();
+        final newUsed = (_devices[idx].usedStorageGb - freedMb / 1024)
+            .clamp(0.0, _devices[idx].totalStorageGb);
+        _devices[idx] = _devices[idx].copyWith(
+          items: updatedItems,
+          usedStorageGb: newUsed,
+          reclaimedTotalMb: _devices[idx].reclaimedTotalMb + freedMb,
+          lastScanLabel: 'Cleaned just now',
+        );
+        recordReport(
+          tool: 'Queue',
+          itemsAffected: res.deletedCount,
+          bytesFreed: res.freedBytes,
+          summary:
+              'Deleted ${res.deletedCount}, failed ${res.failedPaths.length}, skipped ${res.skippedProtected.length}',
+        );
+      }
+
+      _scanPhase = ScanPhase.idle;
+      _scanProgress = 0.0;
+      if (res.deletedCount > 0) {
+        _lastToastMessage =
+            'Deleted ${res.deletedCount} item(s) (${formatExactBytes(res.freedBytes)})'
+            '${res.failedPaths.isNotEmpty ? " · ${res.failedPaths.length} failed" : ""}';
+      } else {
+        _lastToastMessage =
+            'No files deleted (${res.failedPaths.length} blocked or inaccessible).';
+      }
+      await _persistState();
+      notifyListeners();
+      return;
+    }
+
+    final selectedMb = selectedItems.fold<int>(0, (s, i) => s + i.sizeMb);
     await Future<void>.delayed(const Duration(milliseconds: 120));
 
     final idx = _devices.indexWhere((d) => d.id == currentDevice.id);

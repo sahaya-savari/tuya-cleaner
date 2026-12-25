@@ -31,6 +31,7 @@ class _SwiperScreenState extends State<SwiperScreen> {
   int _kept = 0;
   int _trashedBytes = 0;
   bool _loading = false;
+  bool _needsMediaPerm = false;
   String _sortOrder = 'OLDEST_FIRST';
   String _filter = 'ALL';
   String? _status;
@@ -53,6 +54,17 @@ class _SwiperScreenState extends State<SwiperScreen> {
       _loading = true;
       _status = null;
     });
+    final caps = await widget.bridge.getCapabilities();
+    if (caps.supported && caps.data != null && !caps.data!.hasMediaPermission) {
+      if (!mounted) return;
+      setState(() {
+        _items = const [];
+        _loading = false;
+        _needsMediaPerm = true;
+      });
+      return;
+    }
+    _needsMediaPerm = false;
     final res = await widget.bridge.listMediaForSwiper(
       sortOrder: _sortOrder,
       fileTypeFilter: _filter,
@@ -331,13 +343,51 @@ class _SwiperScreenState extends State<SwiperScreen> {
                   ? const Center(child: CircularProgressIndicator())
                   : current == null
                       ? Center(
-                          child: Text(
-                            _items.isEmpty
-                                ? 'No media loaded.'
-                                : 'All done! Kept $_kept · Marked ${_trashedUris.length} for Trash.',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
+                          child: _needsMediaPerm
+                              ? Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.photo_library_outlined,
+                                      size: 40,
+                                      color: SiftixColors.muted,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      'Media permission required',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    const Text(
+                                      'Grant access to review photos and videos.',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: SiftixColors.muted),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(
+                                          backgroundColor: SiftixColors.ink),
+                                      onPressed: () async {
+                                        await widget.bridge
+                                            .requestRuntimePermissions();
+                                        await _loadMedia();
+                                      },
+                                      child: const Text('Grant Permission'),
+                                    ),
+                                  ],
+                                )
+                              : _items.isEmpty
+                                  ? const SizedBox.shrink()
+                                  : Text(
+                                      'All done! Kept $_kept · Marked ${_trashedUris.length} for Trash.',
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium,
+                                    ),
                         )
                       : GestureDetector(
                           onHorizontalDragEnd: (details) {

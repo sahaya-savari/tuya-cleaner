@@ -28,7 +28,7 @@ class _CleanerScreenState extends State<CleanerScreen> {
     return Stack(
       children: [
         ListView(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 180),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 200),
           children: [
             Row(
               children: [
@@ -221,7 +221,50 @@ class _CleanerScreenState extends State<CleanerScreen> {
                     ),
                   ),
                   FilledButton(
-                    onPressed: isCleaning ? null : controller.cleanSelectedItems,
+                    onPressed: isCleaning
+                        ? null
+                        : () async {
+                            final selectedCount = device.items
+                                .where((i) => !i.cleaned && i.selected)
+                                .length;
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                backgroundColor: SiftixColors.surface,
+                                title: Text(
+                                  'Clean $selectedCount selected item(s)?',
+                                  style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700),
+                                ),
+                                content: Text(
+                                  'Selected size: ${formatBytes(selectedMb)}.\n\n'
+                                  'Protected folders are always skipped. Files outside '
+                                  'Android Trash support are removed permanently.',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: SiftixColors.inkSecondary,
+                                  ),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: SiftixColors.orange,
+                                    ),
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    child: const Text('Clean'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirmed == true) {
+                              await controller.cleanSelectedItems();
+                            }
+                          },
                     style: FilledButton.styleFrom(
                       backgroundColor: SiftixColors.orange,
                       foregroundColor: Colors.white,
@@ -366,30 +409,28 @@ class _SelectableItemCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(
+                      item.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: SiftixColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
                     Row(
                       children: [
-                        Flexible(
-                          child: Text(
-                            item.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: SiftixColors.ink,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        if (item.safeToClean)
+                        if (item.safeToClean) ...[
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 6,
-                              vertical: 2,
+                              vertical: 1.5,
                             ),
                             decoration: BoxDecoration(
                               color: SiftixColors.greenSoft,
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(5),
                             ),
                             child: const Text(
                               'SAFE',
@@ -400,17 +441,20 @@ class _SelectableItemCard extends StatelessWidget {
                               ),
                             ),
                           ),
+                          const SizedBox(width: 6),
+                        ],
+                        Expanded(
+                          child: Text(
+                            item.path,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: SiftixColors.mutedLight,
+                            ),
+                          ),
+                        ),
                       ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      item.path,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: SiftixColors.mutedLight,
-                      ),
                     ),
                   ],
                 ),

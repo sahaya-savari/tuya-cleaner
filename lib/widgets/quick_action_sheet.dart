@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../models/storage_models.dart';
+import '../screens/app_control_screen.dart';
+import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 
@@ -52,8 +54,8 @@ Future<void> showQuickActionSheet(
                 icon: Icons.radar_rounded,
                 iconBg: SiftixColors.orangeSoft,
                 iconColor: SiftixColors.orange,
-                title: 'Run Deep Scan',
-                subtitle: 'Check cache, leftovers & duplicates',
+                title: 'Scan Phone',
+                subtitle: 'Check real cache, leftovers & temp files',
                 onTap: () {
                   Navigator.pop(sheetCtx);
                   controller.setTab(0);
@@ -65,8 +67,8 @@ Future<void> showQuickActionSheet(
                 icon: Icons.schedule_rounded,
                 iconBg: SiftixColors.greenSoft,
                 iconColor: SiftixColors.green,
-                title: 'New Auto-Clean Rule',
-                subtitle: 'Schedule automated sweeps on this device',
+                title: 'Auto-Scan Schedule',
+                subtitle: 'Configure periodic background scan reminders',
                 onTap: () {
                   Navigator.pop(sheetCtx);
                   showAddScheduleDialog(context, controller);
@@ -74,14 +76,20 @@ Future<void> showQuickActionSheet(
               ),
               const SizedBox(height: 10),
               _ActionRow(
-                icon: Icons.devices_other_rounded,
+                icon: Icons.apps_rounded,
                 iconBg: SiftixColors.blueSoft,
                 iconColor: SiftixColors.blue,
-                title: 'Pair New Device',
-                subtitle: 'Add another phone, tablet, or SD card',
+                title: 'AppControl',
+                subtitle: 'Inspect installed apps, sizes & APK export',
                 onTap: () {
                   Navigator.pop(sheetCtx);
-                  showAddDeviceDialog(context, controller);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          AppControlScreen(bridge: NativeStorageBridge()),
+                    ),
+                  );
                 },
               ),
             ],

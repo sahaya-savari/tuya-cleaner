@@ -30,17 +30,17 @@ extension CleanerModuleTypeX on CleanerModuleType {
   String get subtitle {
     switch (this) {
       case CleanerModuleType.appCleaner:
-        return 'StorageStatsManager + Shizuku Android/data caches';
+        return 'Find app caches & clear via Shizuku or Settings';
       case CleanerModuleType.deduplicator:
-        return 'Exact SHA-256 + dHash similar photo grouping';
+        return 'Exact copies & visually similar photo groups';
       case CleanerModuleType.corpseFinder:
-        return 'Orphaned Android/data, obb & media (Shizuku ready)';
+        return 'Leftover folders from uninstalled apps';
       case CleanerModuleType.systemCleaner:
-        return 'Temp, logs, OS clutter, empty dirs, APKs & custom rules';
+        return 'Temp files, logs, old APKs & custom rules';
       case CleanerModuleType.storageAnalyzer:
-        return 'Live StatFs volumes, full MediaStore & folder drill-down';
+        return 'Storage usage, media breakdown & large folders';
       case CleanerModuleType.mediaSqueeze:
-        return 'EXIF-safe JPEG/WebP compression + history tracking';
+        return 'Shrink large photos (WebP/HEIC) & videos safely';
     }
   }
 
@@ -79,6 +79,7 @@ class DeviceCapabilities {
     this.accessibilityEnabled = false,
     this.hasMediaPermission = false,
     this.hasNotificationPermission = false,
+    this.deviceModel = '',
     this.safUris = const [],
   });
 
@@ -97,6 +98,7 @@ class DeviceCapabilities {
   final bool accessibilityEnabled;
   final bool hasMediaPermission;
   final bool hasNotificationPermission;
+  final String deviceModel;
   final List<String> safUris;
 
   factory DeviceCapabilities.fromMap(Map<dynamic, dynamic> map) {
@@ -119,6 +121,7 @@ class DeviceCapabilities {
       hasMediaPermission: (map['hasMediaPermission'] as bool?) ?? false,
       hasNotificationPermission:
           (map['hasNotificationPermission'] as bool?) ?? false,
+      deviceModel: (map['deviceModel'] as String?) ?? '',
       safUris: ((map['safUris'] as List<dynamic>?) ?? const [])
           .map((e) => e.toString())
           .toList(),

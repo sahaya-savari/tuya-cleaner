@@ -4,7 +4,6 @@ import '../models/storage_models.dart';
 import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
-import '../widgets/quick_action_sheet.dart';
 
 class DevicesSettingsScreen extends StatelessWidget {
   const DevicesSettingsScreen({super.key, required this.controller});
@@ -17,7 +16,7 @@ class DevicesSettingsScreen extends StatelessWidget {
     final activeId = controller.currentDevice.id;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 110),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 132),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -27,30 +26,19 @@ class DevicesSettingsScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Devices',
+                    'Device & Settings',
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${formatBytes(controller.totalReclaimedAllDevicesMb)} freed across ${devices.length} devices',
+                    controller.totalReclaimedAllDevicesMb > 0
+                        ? '${formatBytes(controller.totalReclaimedAllDevicesMb)} freed on ${controller.currentDevice.name}'
+                        : 'Real device storage & safety preferences',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            FilledButton.icon(
-              onPressed: () => showAddDeviceDialog(context, controller),
-              icon: const Icon(Icons.add_rounded, size: 17),
-              label: const Text('Add'),
-              style: FilledButton.styleFrom(
-                backgroundColor: SiftixColors.ink,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(SiftixRadii.pill),
-                ),
               ),
             ),
           ],
@@ -267,22 +255,6 @@ class DevicesSettingsScreen extends StatelessWidget {
                 ),
                 subtitle: const Text(
                   'Install the newest signed APK directly over Tuya',
-                  style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
-                ),
-              ),
-              const Divider(height: 1, indent: 16, endIndent: 16, color: SiftixColors.divider),
-              ListTile(
-                onTap: controller.resetDemoData,
-                leading: const Icon(
-                  Icons.restart_alt_rounded,
-                  color: SiftixColors.inkSecondary,
-                ),
-                title: const Text(
-                  'Reset Demo Storage Data',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                ),
-                subtitle: const Text(
-                  'Restore initial files across all devices',
                   style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
                 ),
               ),

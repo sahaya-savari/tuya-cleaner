@@ -53,7 +53,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          flutter build apk --release \
+          flutter build apk --release --split-per-abi \
             --build-name="1.0.${{ github.run_number }}" \
             --build-number="${{ github.run_number }}"
 
@@ -74,7 +74,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tuya-android-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-*-release.apk
           retention-days: 30
 
       - name: Publish APK to latest release
@@ -83,8 +83,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v1.0.${{ github.run_number }}"
-          cp build/app/outputs/flutter-apk/app-release.apk Tuya-${TAG}.apk
-          gh release create "$TAG" "Tuya-${TAG}.apk" \
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "Tuya-${TAG}-arm64-v8a.apk"
+          gh release create "$TAG" "Tuya-${TAG}-arm64-v8a.apk" \
             --title "Tuya ${TAG}" \
-            --notes "Permanently signed Android release APK. Future updates install directly over this app." \
+            --notes "Permanently signed Android arm64-v8a release APK (split-per-abi). Future updates install directly over this app." \
             --latest

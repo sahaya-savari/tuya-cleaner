@@ -12,22 +12,30 @@ class ScheduleScreen extends StatelessWidget {
 
   final CleanerController controller;
 
-  static const _days = [
-    (label: 'Mon', date: '21'),
-    (label: 'Tue', date: '22'),
-    (label: 'Wed', date: '23'),
-    (label: 'Thu', date: '24'),
-    (label: 'Fri', date: '25'),
-    (label: 'Sat', date: '26'),
-    (label: 'Sun', date: '27'),
+  static const _monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
   ];
+  static const _dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  List<({String label, String date})> _currentWeekDays() {
+    final now = DateTime.now();
+    final monday = now.subtract(Duration(days: now.weekday - 1));
+    return List.generate(7, (i) {
+      final d = monday.add(Duration(days: i));
+      return (label: _dayLabels[i], date: '${d.day}');
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final tasks = controller.schedulesForSelectedDay;
+    final days = _currentWeekDays();
+    final now = DateTime.now();
+    final monthLabel = '${_monthNames[now.month - 1]} ${now.year}';
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 110),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 132),
       children: [
         // Top Header (matches right screen of reference image)
         Row(
@@ -60,18 +68,18 @@ class ScheduleScreen extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Row(
+            Row(
               children: [
                 Text(
-                  'December 2026',
-                  style: TextStyle(
+                  monthLabel,
+                  style: const TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,
                     color: SiftixColors.ink,
                   ),
                 ),
-                SizedBox(width: 4),
-                Icon(
+                const SizedBox(width: 4),
+                const Icon(
                   Icons.unfold_more_rounded,
                   size: 16,
                   color: SiftixColors.muted,
@@ -100,7 +108,7 @@ class ScheduleScreen extends StatelessWidget {
         // 7-Day Horizontal Strip
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: List.generate(_days.length, (i) {
+          children: List.generate(days.length, (i) {
             final active = controller.selectedDayIndex == i;
             return GestureDetector(
               onTap: () => controller.setSelectedDay(i),
@@ -115,7 +123,7 @@ class ScheduleScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     Text(
-                      _days[i].label,
+                      days[i].label,
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
@@ -126,7 +134,7 @@ class ScheduleScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      _days[i].date,
+                      days[i].date,
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight:
@@ -160,7 +168,7 @@ class ScheduleScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'No auto-cleans on ${_days[controller.selectedDayIndex].label}',
+                  'No auto-cleans on ${days[controller.selectedDayIndex].label}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),

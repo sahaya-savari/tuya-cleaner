@@ -28,6 +28,7 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
   bool _replaceOriginal = false;
   double _quality = 80;
   bool _loading = true;
+  bool _needsMediaPerm = false;
   bool _running = false;
   String? _status;
   int _doneCount = 0;
@@ -50,6 +51,19 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
       _selected.clear();
       _status = null;
     });
+
+    final caps = await widget.bridge.getCapabilities();
+    if (caps.supported && caps.data != null && !caps.data!.hasMediaPermission) {
+      if (!mounted) return;
+      setState(() {
+        _candidates = const [];
+        _loading = false;
+        _needsMediaPerm = true;
+        _status = 'Grant media permission to find large photos and videos.';
+      });
+      return;
+    }
+    _needsMediaPerm = false;
 
     if (_videoMode) {
       final res = await widget.bridge.listLargeVideos(exclusions: _exclusions);
@@ -241,6 +255,19 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                       ? null
                       : (v) => setState(() => _replaceOriginal = v),
                 ),
+                if (_needsMediaPerm)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                          backgroundColor: SiftixColors.ink),
+                      onPressed: () async {
+                        await widget.bridge.requestRuntimePermissions();
+                        await _loadCandidates();
+                      },
+                      child: const Text('Grant Media Permission'),
+                    ),
+                  ),
                 if (_status != null)
                   Container(
                     width: double.infinity,

@@ -42,6 +42,8 @@ class _ModulesPanelState extends State<ModulesPanel> {
   List<Map<String, dynamic>> _systemJunk = [];
   List<Map<String, dynamic>> _safItems = [];
   final Set<String> _selectedPaths = {};
+  final Set<String> _selectedSafUris = {};
+  bool _capsExpanded = true;
 
   bool _includeThumbnails = false;
   bool _includeTrashed = false;
@@ -63,7 +65,17 @@ class _ModulesPanelState extends State<ModulesPanel> {
   Future<void> _refreshCapabilities() async {
     final res = await _bridge.getCapabilities();
     if (!mounted || !res.supported) return;
-    setState(() => _caps = res.data);
+    setState(() {
+      _caps = res.data;
+      final c = res.data;
+      if (c != null &&
+          c.hasMediaPermission &&
+          c.hasNotificationPermission &&
+          c.hasUsageAccess &&
+          (c.shizukuPermissionGranted || !c.shizukuInstalled)) {
+        _capsExpanded = false;
+      }
+    });
   }
 
   Future<void> _trimAllCaches() async {
@@ -77,7 +89,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
         content: const Text(
-          'Runs Android\'s `pm trim-caches 99999G` command through Shizuku (no root). '
+          'Runs Android\'s pm trim-caches 99999G command through Shizuku (no root). '
           '99999G is a free-space target asking Android to trim eligible app caches.\n\n'
           '• Does not normally remove app logins or databases.\n'
           '• May clear temporary offline content (apps may re-download it).\n'
@@ -450,18 +462,101 @@ class _ModulesPanelState extends State<ModulesPanel> {
     });
   }
 
+  void _toggleSafUri(String uri) {
+    setState(() {
+      if (_selectedSafUris.contains(uri)) {
+        _selectedSafUris.remove(uri);
+      } else {
+        _selectedSafUris.add(uri);
+      }
+    });
+  }
+
+  Future<void> _confirmAndDeleteSafSelected() async {
+    if (_selectedSafUris.isEmpty) return;
+    final targets = _safItems
+        .where((f) => _selectedSafUris.contains('${f['uri']}'))
+        .toList();
+    if (targets.isEmpty) return;
+    final preview = targets.take(8).map((f) => '• ${f['name']}').join('\n');
+    final extra = targets.length > 8 ? '\n…and ${targets.length - 8} more' : '';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: SiftixColors.surface,
+        title: Text(
+          'Delete ${targets.length} SAF file(s)?',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+        content: Text(
+          'Selected SAF files will be deleted permanently (cannot use Android Trash):\n\n'
+          '$preview$extra',
+          style: const TextStyle(fontSize: 12, color: SiftixColors.inkSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: SiftixColors.orange),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final deleted = <String>[];
+    final failed = <String>[];
+    for (final f in targets) {
+      final uri = '${f['uri']}';
+      final name = '${f['name']}';
+      final docId = '${f['docId'] ?? name}';
+      if (widget.controller.isPathProtected(name) ||
+          widget.controller.isPathProtected(docId)) {
+        failed.add('$name (protected)');
+        continue;
+      }
+      final ok = await _bridge.deleteSafUri(uri);
+      if (ok) {
+        deleted.add(uri);
+      } else {
+        failed.add(name);
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _safItems.removeWhere((e) => deleted.contains('${e['uri']}'));
+      _selectedSafUris.removeAll(deleted);
+      _statusMessage = failed.isEmpty
+          ? 'Deleted ${deleted.length} file(s) via SAF.'
+          : 'Deleted ${deleted.length}, failed ${failed.length}: ${failed.take(3).join(", ")}';
+    });
+  }
+
+  String _shizukuLabel(DeviceCapabilities c) {
+    if (!c.shizukuInstalled) return 'Shizuku: Not installed';
+    if (!c.shizukuRunning) return 'Shizuku: Installed (stopped)';
+    if (!c.shizukuPermissionGranted) return 'Shizuku: Running — Authorize';
+    if (c.shizukuServiceBound) return 'Shizuku: Connected (no root)';
+    return 'Shizuku: Authorized (no root)';
+  }
+
   @override
   Widget build(BuildContext context) {
     final caps = _caps;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Backend & Shizuku Capability Strip
+        // Backend & Shizuku Capability Strip (collapsible)
         if (caps != null)
           Container(
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
             decoration: BoxDecoration(
               color: SiftixColors.surface,
               borderRadius: BorderRadius.circular(14),
@@ -470,13 +565,30 @@ class _ModulesPanelState extends State<ModulesPanel> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Android ${caps.release} · ${caps.shizukuPermissionGranted ? "Shizuku Active (no root)" : (caps.shizukuRunning ? "Shizuku Running — grant access" : "Standard Mode")}',
-                  style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: SiftixColors.ink),
+                InkWell(
+                  onTap: () => setState(() => _capsExpanded = !_capsExpanded),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Android ${caps.release} · ${_shizukuLabel(caps)}',
+                          style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: SiftixColors.ink),
+                        ),
+                      ),
+                      Icon(
+                        _capsExpanded
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        size: 18,
+                        color: SiftixColors.muted,
+                      ),
+                    ],
+                  ),
                 ),
+                if (_capsExpanded) ...[
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
@@ -494,11 +606,20 @@ class _ModulesPanelState extends State<ModulesPanel> {
                       ),
                     if (caps.shizukuRunning && !caps.shizukuPermissionGranted)
                       ActionChip(
-                        label: const Text('Grant Shizuku',
+                        label: const Text('Authorize Shizuku',
                             style: TextStyle(fontSize: 11)),
                         onPressed: () async {
                           await _bridge.requestShizukuPermission();
                           await _refreshCapabilities();
+                        },
+                      ),
+                    if (caps.shizukuInstalled && !caps.shizukuRunning)
+                      ActionChip(
+                        label: const Text('Shizuku: Stopped',
+                            style: TextStyle(fontSize: 11)),
+                        onPressed: () {
+                          setState(() => _statusMessage =
+                              'Open the Shizuku app and start it (Wireless Debugging) to unlock Android/data caches & Trim Caches.');
                         },
                       ),
                     if (!caps.hasUsageAccess)
@@ -566,15 +687,21 @@ class _ModulesPanelState extends State<ModulesPanel> {
                                   color: SiftixColors.inkSecondary),
                             ),
                             actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx, false),
-                                child: const Text('Cancel'),
-                              ),
-                              FilledButton(
-                                style: FilledButton.styleFrom(
-                                    backgroundColor: SiftixColors.ink),
-                                onPressed: () => Navigator.pop(ctx, true),
-                                child: const Text('Open Settings'),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  FilledButton(
+                                    style: FilledButton.styleFrom(
+                                        backgroundColor: SiftixColors.ink),
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    child: const Text('Open Settings'),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -591,6 +718,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
                         )),
                   ],
                 ),
+                ],
               ],
             ),
           ),
@@ -639,66 +767,65 @@ class _ModulesPanelState extends State<ModulesPanel> {
         ),
         const SizedBox(height: 10),
 
-        // Quick Tools Strip (All formerly Pro features — 100% free!)
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              _QuickToolChip(
-                icon: Icons.swipe_rounded,
-                label: 'Swiper',
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => SwiperScreen(
-                      controller: widget.controller,
-                      bridge: _bridge,
-                    ),
+        // Quick Tools Grid (All formerly Pro features — 100% free, zero clipping!)
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _QuickToolChip(
+              icon: Icons.swipe_rounded,
+              label: 'Swiper',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SwiperScreen(
+                    controller: widget.controller,
+                    bridge: _bridge,
                   ),
                 ),
               ),
-              _QuickToolChip(
-                icon: Icons.tune_rounded,
-                label: 'AppControl',
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => AppControlScreen(bridge: _bridge),
-                  ),
+            ),
+            _QuickToolChip(
+              icon: Icons.tune_rounded,
+              label: 'AppControl',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AppControlScreen(bridge: _bridge),
                 ),
               ),
-              _QuickToolChip(
-                icon: Icons.rule_rounded,
-                label: 'Custom Rules',
-                onTap: () => showCustomRulesSheet(context, widget.controller),
-              ),
-              _QuickToolChip(
-                icon: Icons.chat_bubble_outline_rounded,
-                label: 'App Media',
-                onTap: _scanMessengerJunk,
-              ),
-              _QuickToolChip(
-                icon: Icons.photo_library_outlined,
-                label: 'Similar Photos',
-                onTap: _scanSimilarPhotos,
-              ),
-              _QuickToolChip(
-                icon: Icons.history_rounded,
-                label: 'Reports',
-                onTap: () => showReportsSheet(context, widget.controller),
-              ),
-              _QuickToolChip(
-                icon: Icons.download_rounded,
-                label: 'Export',
-                onTap: _exportBackup,
-              ),
-              _QuickToolChip(
-                icon: Icons.upload_rounded,
-                label: 'Import',
-                onTap: _importBackup,
-              ),
-            ],
-          ),
+            ),
+            _QuickToolChip(
+              icon: Icons.rule_rounded,
+              label: 'Custom Rules',
+              onTap: () => showCustomRulesSheet(context, widget.controller),
+            ),
+            _QuickToolChip(
+              icon: Icons.chat_bubble_outline_rounded,
+              label: 'App Media',
+              onTap: _scanMessengerJunk,
+            ),
+            _QuickToolChip(
+              icon: Icons.photo_library_outlined,
+              label: 'Similar Photos',
+              onTap: _scanSimilarPhotos,
+            ),
+            _QuickToolChip(
+              icon: Icons.history_rounded,
+              label: 'Reports',
+              onTap: () => showReportsSheet(context, widget.controller),
+            ),
+            _QuickToolChip(
+              icon: Icons.download_rounded,
+              label: 'Export',
+              onTap: _exportBackup,
+            ),
+            _QuickToolChip(
+              icon: Icons.upload_rounded,
+              label: 'Import',
+              onTap: _importBackup,
+            ),
+          ],
         ),
         const SizedBox(height: 10),
 
@@ -893,11 +1020,47 @@ class _ModulesPanelState extends State<ModulesPanel> {
           Text('Media Breakdown',
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),
-          ..._breakdown.map((b) => _SimpleResultRow(
-                title: b.category,
-                subtitle: '${b.count} files',
-                trailing: formatExactBytes(b.totalBytes),
-              )),
+          if (caps != null && !caps.hasMediaPermission)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: SiftixColors.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: SiftixColors.orange),
+              ),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Media permission required to count photos, videos, audio, and documents.',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: SiftixColors.ink,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      minimumSize: const Size(0, 34),
+                    ),
+                    onPressed: () async {
+                      await _bridge.requestRuntimePermissions();
+                      await _refreshCapabilities();
+                      await _runModule(CleanerModuleType.storageAnalyzer);
+                    },
+                    child: const Text('Grant', style: TextStyle(fontSize: 11.5)),
+                  ),
+                ],
+              ),
+            )
+          else
+            ..._breakdown.map((b) => _SimpleResultRow(
+                  title: b.category,
+                  subtitle: '${b.count} files',
+                  trailing: formatExactBytes(b.totalBytes),
+                )),
         ],
         if (_dirEntries.isNotEmpty) ...[
           const SizedBox(height: 10),
@@ -999,8 +1162,25 @@ class _ModulesPanelState extends State<ModulesPanel> {
         ],
         if (_safItems.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text('SAF Folder Files',
-              style: Theme.of(context).textTheme.titleMedium),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('SAF Folder Files',
+                  style: Theme.of(context).textTheme.titleMedium),
+              if (_selectedSafUris.isNotEmpty)
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: SiftixColors.orange,
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  onPressed: _confirmAndDeleteSafSelected,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 15),
+                  label: Text('Delete (${_selectedSafUris.length})',
+                      style: const TextStyle(fontSize: 11.5)),
+                ),
+            ],
+          ),
           const SizedBox(height: 6),
           ..._safItems.take(20).map((f) {
             final uri = '${f['uri']}';
@@ -1009,16 +1189,8 @@ class _ModulesPanelState extends State<ModulesPanel> {
               subtitle: '${f['mimeType'] ?? ''}',
               trailing:
                   formatExactBytes((f['sizeBytes'] as num?)?.toInt() ?? 0),
-              onTap: () async {
-                final ok = await _bridge.deleteSafUri(uri);
-                if (!mounted) return;
-                if (ok) {
-                  setState(() {
-                    _safItems.removeWhere((e) => e['uri'] == uri);
-                    _statusMessage = 'Deleted ${f['name']} via SAF.';
-                  });
-                }
-              },
+              selected: _selectedSafUris.contains(uri),
+              onTap: () => _toggleSafUri(uri),
             );
           }),
         ],

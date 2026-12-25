@@ -55,7 +55,11 @@ class _AppControlScreenState extends State<AppControlScreen> {
       case 'used':
         list.sort((a, b) => b.lastTimeUsedMs.compareTo(a.lastTimeUsedMs));
       default:
-        list.sort((a, b) => b.totalBytes.compareTo(a.totalBytes));
+        list.sort((a, b) {
+          final sa = a.totalBytes > 0 ? a.totalBytes : a.apkSizeBytes;
+          final sb = b.totalBytes > 0 ? b.totalBytes : b.apkSizeBytes;
+          return sb.compareTo(sa);
+        });
     }
     return list;
   }
@@ -154,7 +158,7 @@ class _AppControlScreenState extends State<AppControlScreen> {
         backgroundColor: SiftixColors.canvas,
         surfaceTintColor: Colors.transparent,
         title: Text(
-          'AppControl (${apps.length})',
+          _loading ? 'AppControl' : 'AppControl (${apps.length})',
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         actions: [

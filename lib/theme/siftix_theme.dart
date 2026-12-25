@@ -5,7 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 const String kAppName = 'Tuya';
 
 class SiftixColors {
-  static const Color canvas = Color(0xFFF3F2EE);
+  static const Color canvas = Color(0xFFF4F3EF);
   static const Color surface = Color(0xFFFFFFFF);
   static const Color surfaceSoft = Color(0xFFF8F7F4);
   static const Color surfaceMuted = Color(0xFFEAE8E3);

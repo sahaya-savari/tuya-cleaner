@@ -502,6 +502,7 @@ class StorageBridge(
         base["accessibilityEnabled"] = CacheClearAccessibilityService.isServiceEnabled(context)
         base["hasMediaPermission"] = hasMediaPermission()
         base["hasNotificationPermission"] = hasNotificationPermission()
+        base["deviceModel"] = Build.MODEL ?: "Android Device"
         return base
     }
 
@@ -766,8 +767,9 @@ class StorageBridge(
             }
         }
 
-        if (includeEmptyDirs) {
-            // Check deepest directories first; protect standard Android & sync folders.
+        if (includeEmptyDirs && PrivilegedOps.hasAllFilesAccess()) {
+            // Only scan empty directories when All-Files Access is granted so Scoped Storage
+            // never hides media files and causes false-positive empty folders.
             for (dir in visitedDirs.asReversed()) {
                 if (PathSafety.isProtectedStandardDir(dir)) continue
                 if (PathSafety.isExcluded(dir.absolutePath, exclusions)) continue
@@ -1292,9 +1294,13 @@ class StorageBridge(
                     // Protected package
                 }
             }
+            val apkSize = try { File(appInfo.sourceDir).length() } catch (_: Exception) { 0L }
+            // On Android 15+, getArchivedPackage() returns non-null for normal installed apps on
+            // some OEM builds (e.g. ColorOS/Oplus). Check for an actually missing base APK / archived
+            // flag instead to avoid false-positive ARCHIVED badges and slow per-app IPC.
             val isArchived = if (Build.VERSION.SDK_INT >= 35) {
-                try {
-                    pm.getArchivedPackage(info.packageName) != null
+                apkSize == 0L && try {
+                    appInfo.sourceDir.isNullOrBlank() || !File(appInfo.sourceDir).exists()
                 } catch (_: Throwable) {
                     false
                 }
@@ -1312,11 +1318,17 @@ class StorageBridge(
                     "dataBytes" to dataBytes,
                     "cacheBytes" to cacheBytes,
                     "lastTimeUsedMs" to (usageMap[info.packageName] ?: 0L),
-                    "apkSizeBytes" to try { File(appInfo.sourceDir).length() } catch (_: Exception) { 0L }
+                    "apkSizeBytes" to apkSize
                 )
             )
         }
-        return out.sortedWith(compareBy<Map<String, Any>> { it["isSystem"] as Boolean }.thenByDescending { (it["appBytes"] as Long) + (it["dataBytes"] as Long) })
+        return out.sortedWith(
+            compareBy<Map<String, Any>> { it["isSystem"] as Boolean }
+                .thenByDescending {
+                    val total = (it["appBytes"] as Long) + (it["dataBytes"] as Long)
+                    if (total > 0L) total else (it["apkSizeBytes"] as Long)
+                }
+        )
     }
 
     /**
@@ -1582,7 +1594,7 @@ class StorageBridge(
                 tempOut
             }
         } else {
-            val copyTarget = File(parent, "${source.nameWithoutExtension}_squeezed.$ext")
+            val copyTarget = uniqueOutputFile(parent, "${source.nameWithoutExtension}_squeezed", ext)
             if (tempOut.renameTo(copyTarget)) copyTarget else tempOut
         }
 
@@ -1708,7 +1720,7 @@ class StorageBridge(
                     replaced
                 } else tempOut
             } else {
-                val copyTarget = File(parent, "${source.nameWithoutExtension}_squeezed.mp4")
+                val copyTarget = uniqueOutputFile(parent, "${source.nameWithoutExtension}_squeezed", "mp4")
                 if (tempOut.renameTo(copyTarget)) copyTarget else tempOut
             }
 
@@ -1757,6 +1769,16 @@ class StorageBridge(
             }
         }
         return out.sortedByDescending { (it["sizeBytes"] as Long) }
+    }
+
+    private fun uniqueOutputFile(parent: File, baseName: String, ext: String): File {
+        var candidate = File(parent, "$baseName.$ext")
+        var counter = 1
+        while (candidate.exists() && counter < 10_000) {
+            candidate = File(parent, "${baseName}_$counter.$ext")
+            counter++
+        }
+        return candidate
     }
 
     private fun copyExifMetadata(src: File, dst: File) {
