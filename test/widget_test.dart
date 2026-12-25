@@ -67,7 +67,7 @@ void main() {
     final initialCount = controller.filteredItems.length;
 
     controller.addExclusionRule(
-      pathPrefix: 'chrome',
+      pathPrefix: '/Android/data/com.android.chrome/cache',
       note: 'Keep browser cache',
     );
     expect(controller.isPathProtected('/Android/data/com.android.chrome/cache'), true);
