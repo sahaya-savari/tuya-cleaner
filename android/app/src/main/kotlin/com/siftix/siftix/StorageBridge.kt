@@ -286,7 +286,21 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
                 if (!dir.isDirectory) continue
                 if (isExcluded(dir.absolutePath, exclusions)) continue
                 val name = dir.name
-                if (name.contains(".") && !installed.contains(name)) {
+                // Only package-shaped folder names are candidates. A dot alone
+                // is not evidence that a folder belongs to an uninstalled app.
+                val lowerName = name.lowercase()
+                val keeperNames = setOf(
+                    ".thumbnails", "lost.dir", "dcim", "download", "downloads",
+                    "documents", "pictures", "movies", "music", "android",
+                    "backup", "backups", "recovery", "twrp"
+                )
+                val looksLikePackageName =
+                    Regex("^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+$")
+                        .matches(name)
+                val isKeeper = lowerName in keeperNames ||
+                    lowerName.startsWith("backup.") ||
+                    lowerName.startsWith("recovery.")
+                if (looksLikePackageName && !isKeeper && !installed.contains(name)) {
                     found.add(
                         mapOf(
                             "name" to name,
@@ -543,11 +557,61 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
     }
 
     private fun isExcluded(path: String, exclusions: List<String>): Boolean {
-        val lower = path.lowercase()
-        return exclusions.any { rule ->
-            val r = rule.trim().lowercase()
-            r.isNotEmpty() && lower.contains(r)
+        val rawPath = path.replace('\\', '/')
+        if (rawPath.split('/').any { it == "." || it == ".." }) return true
+
+        val candidateFile = File(path)
+        if (!candidateFile.isAbsolute) return true
+        val lexicalPath = candidateFile.absoluteFile.path
+            .trimEnd(File.separatorChar)
+            .ifEmpty { File.separator }
+        val candidate = try {
+            candidateFile.canonicalPath
+                .trimEnd(File.separatorChar)
+                .ifEmpty { File.separator }
+        } catch (_: Exception) {
+            return true
         }
+
+        // A lexical/canonical mismatch indicates a symlink or path traversal.
+        // Skip it rather than inspecting through it.
+        if (candidate != lexicalPath) return true
+
+        val candidateSegments = candidate.split(File.separator)
+            .filter { it.isNotEmpty() }
+
+        for (rawRule in exclusions) {
+            val rule = rawRule.trim().replace('\\', '/')
+            if (rule.isEmpty()) continue
+            val ruleSegmentsRaw = rule.split('/').filter { it.isNotEmpty() }
+            if (ruleSegmentsRaw.any { it == "." || it == ".." }) return true
+
+            if (File(rawRule.trim().replace('/', File.separatorChar)).isAbsolute) {
+                val protected = try {
+                    File(rawRule.trim()).canonicalPath
+                        .trimEnd(File.separatorChar)
+                        .ifEmpty { File.separator }
+                } catch (_: Exception) {
+                    return true
+                }
+                if (protected == File.separator ||
+                    candidate == protected ||
+                    candidate.startsWith(protected + File.separator)
+                ) {
+                    return true
+                }
+            } else {
+                if (ruleSegmentsRaw.isNotEmpty() &&
+                    candidateSegments.windowed(
+                        size = ruleSegmentsRaw.size,
+                        partialWindows = false
+                    ).any { it == ruleSegmentsRaw }
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     private fun openUsageAccessSettings() {

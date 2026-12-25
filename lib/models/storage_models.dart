@@ -312,6 +312,12 @@ class DeviceProfile {
   }
 }
 
+/// Identifies whether a candidate is within a protected path.
+///
+/// Matching is path-component aware: protecting /Documents does not protect
+/// /Documents-old, and protecting /WhatsApp/Databases does not protect a
+/// sibling with a similar substring. Filesystem canonicalisation and symlink
+/// checks remain the responsibility of the native Android boundary.
 class ExclusionRule {
   const ExclusionRule({
     required this.id,
@@ -325,11 +331,57 @@ class ExclusionRule {
   final String note;
   final bool enabled;
 
+  static String _normalizePath(String value) {
+    var path = value.trim().replaceAll('\\', '/');
+    path = path.replaceAll(RegExp(r'/+'), '/');
+    if (path.length > 1 && path.endsWith('/')) {
+      path = path.substring(0, path.length - 1);
+    }
+    return path;
+  }
+
+  static bool _hasTraversalSegment(String path) {
+    return path.split('/').any((segment) => segment == '.' || segment == '..');
+  }
+
+  static bool _containsSegments(List<String> candidate, List<String> rule) {
+    if (rule.isEmpty || rule.length > candidate.length) return false;
+    for (var start = 0; start <= candidate.length - rule.length; start++) {
+      var matches = true;
+      for (var offset = 0; offset < rule.length; offset++) {
+        if (candidate[start + offset] != rule[offset]) {
+          matches = false;
+          break;
+        }
+      }
+      if (matches) return true;
+    }
+    return false;
+  }
+
   bool matches(String path) {
     if (!enabled) return false;
-    final normalizedRule = pathPrefix.trim().toLowerCase();
-    if (normalizedRule.isEmpty) return false;
-    return path.toLowerCase().contains(normalizedRule);
+    final candidate = _normalizePath(path);
+    final protected = _normalizePath(pathPrefix);
+    if (candidate.isEmpty || protected.isEmpty) return false;
+
+    // Reject ambiguous traversal paths. The native boundary also resolves
+    // canonical paths and skips symlinks before scanning or deleting.
+    if (_hasTraversalSegment(candidate) || _hasTraversalSegment(protected)) {
+      return true;
+    }
+
+    if (protected.startsWith('/')) {
+      if (protected == '/') return candidate.startsWith('/');
+      return candidate == protected || candidate.startsWith('$protected/');
+    }
+
+    // Relative rules are exact path-segment matchers, not substring filters.
+    final candidateSegments =
+        candidate.split('/').where((segment) => segment.isNotEmpty).toList();
+    final ruleSegments =
+        protected.split('/').where((segment) => segment.isNotEmpty).toList();
+    return _containsSegments(candidateSegments, ruleSegments);
   }
 
   ExclusionRule copyWith({bool? enabled}) {
