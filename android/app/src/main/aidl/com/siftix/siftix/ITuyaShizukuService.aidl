@@ -21,7 +21,7 @@ interface ITuyaShizukuService {
     String scanOrphanedAndroidDirs(String installedPackagesJson, String exclusionsJson);
 
     /**
-     * Deletes verified paths under /storage/*/Android/{data,obb,media}/ only.
+     * Deletes verified paths under storage Android data, obb, or media roots only.
      * Safety guard: inside Android/data/<pkg>/..., only permits deleting the `cache` subdir
      * (never deletes an installed app's `files/` or `databases/`), and refuses protected prefixes.
      * Returns JSON {deletedPaths: [...], failedPaths: [...], freedBytes: long}.
@@ -33,7 +33,7 @@ interface ITuyaShizukuService {
 
     /**
      * Runs Android's built-in `pm trim-caches 99999G` with argument array (no root, no shell injection)
-     * to silently clear internal caches of background apps without touching user data/logins.
+     * to ask PackageManager to trim app caches toward the requested free-space target.
      */
     boolean trimAllCaches();
 }
