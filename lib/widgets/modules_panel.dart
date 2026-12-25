@@ -68,6 +68,37 @@ class _ModulesPanelState extends State<ModulesPanel> {
 
   Future<void> _trimAllCaches() async {
     if (_runningOneTap || _runningModule != null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: SiftixColors.surface,
+        title: const Text(
+          'Trim internal app caches?',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+        content: const Text(
+          'Runs Android\'s `pm trim-caches 99999G` command through Shizuku (no root). '
+          '99999G is a free-space target asking Android to trim eligible app caches.\n\n'
+          '• Does not normally remove app logins or databases.\n'
+          '• May clear temporary offline content (apps may re-download it).\n'
+          '• Does not guarantee foreground apps are skipped.',
+          style: TextStyle(fontSize: 12.5, color: SiftixColors.inkSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: SiftixColors.ink),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Trim Caches'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
     setState(() {
       _runningOneTap = true;
       _statusMessage = 'Trimming internal app caches via Shizuku...';
@@ -281,16 +312,26 @@ class _ModulesPanelState extends State<ModulesPanel> {
 
   Future<void> _confirmAndDeleteSelected() async {
     if (_selectedPaths.isEmpty) return;
-    final count = _selectedPaths.length;
+    final targets = _selectedPaths.toList()..sort();
+    final hasAndroidRestricted = targets.any(
+      (p) => p.contains('/Android/data/') || p.contains('/Android/obb/'),
+    );
+    final previewLines = targets.take(6).map((p) => '• $p').join('\n');
+    final extraCount = targets.length > 6 ? '\n…and ${targets.length - 6} more' : '';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: SiftixColors.surface,
-        title: Text('Delete $count selected item(s)?',
+        title: Text('Permanently delete ${targets.length} item(s)?',
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        content: const Text(
-          'Protected Paths and symlinks are automatically skipped. This removes the selected files permanently.',
-          style: TextStyle(fontSize: 12.5, color: SiftixColors.inkSecondary),
+        content: SingleChildScrollView(
+          child: Text(
+            '${hasAndroidRestricted ? "⚠ Includes Android/data or Android/obb paths (Shizuku deletion is PERMANENT and cannot use Android Trash). Installed apps' non-cache data is blocked automatically.\n\n" : ""}'
+            'Protected Paths and symlinks are always skipped. Selected paths:\n'
+            '$previewLines$extraCount',
+            style: const TextStyle(
+                fontSize: 12, color: SiftixColors.inkSecondary),
+          ),
         ),
         actions: [
           TextButton(
@@ -300,14 +341,12 @@ class _ModulesPanelState extends State<ModulesPanel> {
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: SiftixColors.orange),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: const Text('Delete Permanently'),
           ),
         ],
       ),
     );
     if (confirmed != true) return;
-
-    final targets = _selectedPaths.toList();
     final res = await _bridge.deleteFiles(
       paths: targets,
       exclusions: _activeExclusions,
@@ -506,7 +545,44 @@ class _ModulesPanelState extends State<ModulesPanel> {
                             : 'Cache Helper (ACS)',
                         style: const TextStyle(fontSize: 11),
                       ),
-                      onPressed: _bridge.openAccessibilitySettings,
+                      onPressed: () async {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            backgroundColor: SiftixColors.surface,
+                            title: const Text(
+                              'Optional Accessibility Helper',
+                              style: TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.w700),
+                            ),
+                            content: const Text(
+                              'This optional helper only taps "Storage" and "Clear cache" '
+                              'when you manually trigger it. It never reads or sends screen text.\n\n'
+                              'Note: Prefer Shizuku "Trim Caches" when available. Accessibility '
+                              'services are intended primarily for accessibility tools and require '
+                              'special justification for Google Play submissions.',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: SiftixColors.inkSecondary),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text('Cancel'),
+                              ),
+                              FilledButton(
+                                style: FilledButton.styleFrom(
+                                    backgroundColor: SiftixColors.ink),
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text('Open Settings'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (ok == true) {
+                          _bridge.openAccessibilitySettings();
+                        }
+                      },
                     ),
                     ...caps.safUris.map((uri) => ActionChip(
                           label: const Text('Scan SAF',

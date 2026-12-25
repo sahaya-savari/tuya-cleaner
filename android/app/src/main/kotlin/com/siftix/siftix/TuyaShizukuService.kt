@@ -135,9 +135,14 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
         return result.toString()
     }
 
-    override fun deleteAndroidPaths(pathsJson: String, exclusionsJson: String): String {
+    override fun deleteAndroidPaths(
+        pathsJson: String,
+        exclusionsJson: String,
+        installedPackagesJson: String
+    ): String {
         val paths = parseStringList(pathsJson)
         val exclusions = parseStringList(exclusionsJson)
+        val installed = parseStringList(installedPackagesJson).toSet()
         val deleted = JSONArray()
         val failed = JSONArray()
         var freedBytes = 0L
@@ -155,6 +160,20 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
             if (PathSafety.isExcluded(file.absolutePath, exclusions)) {
                 failed.put(raw)
                 continue
+            }
+            // Extra safety guard: never delete non-cache files/folders of an INSTALLED app!
+            val normLower = normalize(file.absolutePath).lowercase()
+            val pkgMatch = Regex("/android/(?:data|obb|media)/([^/]+)").find(normLower)?.groupValues?.get(1)
+            if (pkgMatch != null) {
+                if (PathSafety.isProtectedCorpseName(pkgMatch)) {
+                    failed.put(raw)
+                    continue
+                }
+                val isCacheTarget = file.name == "cache" && file.parentFile?.parentFile?.name == "data"
+                if (installed.contains(pkgMatch) && !isCacheTarget) {
+                    failed.put(raw)
+                    continue
+                }
             }
             val size = if (file.isDirectory) safeDirSize(file) else file.length().coerceAtLeast(0L)
             val ok = try {

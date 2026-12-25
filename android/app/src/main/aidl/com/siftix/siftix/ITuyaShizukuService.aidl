@@ -22,9 +22,11 @@ interface ITuyaShizukuService {
 
     /**
      * Deletes verified paths under /storage/*/Android/{data,obb,media}/ only.
+     * Safety guard: inside Android/data/<pkg>/..., only permits deleting the `cache` subdir
+     * (never deletes an installed app's `files/` or `databases/`), and refuses protected prefixes.
      * Returns JSON {deletedPaths: [...], failedPaths: [...], freedBytes: long}.
      */
-    String deleteAndroidPaths(String pathsJson, String exclusionsJson);
+    String deleteAndroidPaths(String pathsJson, String exclusionsJson, String installedPackagesJson);
 
     /** Force-stops an app using Runtime.exec with argument array (no shell interpolation). */
     boolean forceStopPackage(String packageName);

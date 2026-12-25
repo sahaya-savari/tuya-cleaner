@@ -1348,7 +1348,7 @@ class StorageBridge(
             "needsShizuku" to false,
             "freedBytes" to freed,
             "message" to if (ok) {
-                "Internal app caches trimmed safely (active foreground apps skipped)."
+                "Cache trim command finished. Temporary caches were requested to be trimmed; offline cached media may re-download."
             } else {
                 "pm trim-caches was rejected by this Android build."
             }
@@ -2118,10 +2118,23 @@ class StorageBridge(
             val service = shizukuOps.ensureService()
             if (service != null) {
                 try {
+                    val installedPkgs = loadInstalledVersionCodes().keys.toMutableSet()
+                    try {
+                        val um = context.getSystemService(Context.USER_SERVICE) as UserManager
+                        val la = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+                        for (profile in um.userProfiles) {
+                            for (actInfo in la.getActivityList(null, profile)) {
+                                installedPkgs.add(actInfo.applicationInfo.packageName)
+                            }
+                        }
+                    } catch (_: Throwable) {
+                        // Non-fatal
+                    }
                     val resp = JSONObject(
                         service.deleteAndroidPaths(
                             JSONArray(shizukuQueue).toString(),
-                            JSONArray(exclusions).toString()
+                            JSONArray(exclusions).toString(),
+                            JSONArray(installedPkgs.toList()).toString()
                         )
                     )
                     val dArr = resp.optJSONArray("deletedPaths")

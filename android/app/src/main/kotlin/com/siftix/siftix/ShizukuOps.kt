@@ -25,7 +25,7 @@ class ShizukuOps(private val context: Context) {
             .daemon(false)
             .processNameSuffix("tuya_shizuku")
             .debuggable(false)
-            .version(2)
+            .version(3)
     }
 
     private val connection = object : ServiceConnection {
