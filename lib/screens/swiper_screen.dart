@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -25,6 +26,7 @@ class _SwiperScreenState extends State<SwiperScreen> {
   List<SwiperCandidate> _items = const [];
   final List<String> _trashedUris = [];
   final List<bool> _history = []; // true = trashed, false = kept
+  final Map<String, Uint8List?> _videoThumbs = {};
   int _index = 0;
   int _kept = 0;
   int _trashedBytes = 0;
@@ -143,9 +145,87 @@ class _SwiperScreenState extends State<SwiperScreen> {
     }
   }
 
+  Future<void> _showSavedSessions() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: SiftixColors.canvas,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return ListenableBuilder(
+          listenable: widget.controller,
+          builder: (_, _) {
+            final sessions = widget.controller.swiperSessions;
+            return Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Saved Swiper Sessions',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  if (sessions.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 20),
+                      child: Text(
+                        'No saved sessions yet.',
+                        style: TextStyle(color: SiftixColors.muted),
+                      ),
+                    )
+                  else
+                    ...sessions.take(10).map((s) => ListTile(
+                          dense: true,
+                          title: Text(s.label,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600)),
+                          subtitle: Text(
+                              '${s.currentIndex}/${s.totalItems} · kept ${s.keptCount} · trash ${s.trashedCount}'),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            setState(() {
+                              _sessionId = s.id;
+                              _index = s.currentIndex.clamp(0, _items.length);
+                              _kept = s.keptCount;
+                              _trashedUris
+                                ..clear()
+                                ..addAll(s.trashedUris);
+                              _status = 'Resumed session (${s.currentIndex}/${s.totalItems}).';
+                            });
+                          },
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline_rounded,
+                                size: 18),
+                            onPressed: () =>
+                                widget.controller.removeSwiperSession(s.id),
+                          ),
+                        )),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _ensureVideoThumb(String path) async {
+    if (_videoThumbs.containsKey(path)) return;
+    _videoThumbs[path] = null;
+    final bytes = await widget.bridge.getVideoThumbnail(path);
+    if (!mounted) return;
+    setState(() => _videoThumbs[path] = bytes);
+  }
+
   @override
   Widget build(BuildContext context) {
     final current = _index < _items.length ? _items[_index] : null;
+    if (current != null && current.isVideo) {
+      _ensureVideoThumb(current.path);
+    }
     return Scaffold(
       backgroundColor: SiftixColors.canvas,
       appBar: AppBar(
@@ -156,6 +236,11 @@ class _SwiperScreenState extends State<SwiperScreen> {
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Saved sessions',
+            icon: const Icon(Icons.bookmarks_outlined),
+            onPressed: _showSavedSessions,
+          ),
           if (_history.isNotEmpty)
             IconButton(
               tooltip: 'Undo',
@@ -282,13 +367,19 @@ class _SwiperScreenState extends State<SwiperScreen> {
                                       width: double.infinity,
                                       color: SiftixColors.surfaceSoft,
                                       child: current.isVideo
-                                          ? const Center(
-                                              child: Icon(
-                                                Icons.videocam_rounded,
-                                                size: 64,
-                                                color: SiftixColors.inkSecondary,
-                                              ),
-                                            )
+                                          ? (_videoThumbs[current.path] != null
+                                              ? Image.memory(
+                                                  _videoThumbs[current.path]!,
+                                                  fit: BoxFit.contain,
+                                                )
+                                              : const Center(
+                                                  child: Icon(
+                                                    Icons.videocam_rounded,
+                                                    size: 64,
+                                                    color: SiftixColors
+                                                        .inkSecondary,
+                                                  ),
+                                                ))
                                           : Image.file(
                                               File(current.path),
                                               fit: BoxFit.contain,

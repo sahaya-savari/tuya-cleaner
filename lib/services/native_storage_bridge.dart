@@ -613,6 +613,108 @@ class NativeStorageBridge {
     } catch (_) {}
   }
 
+  Future<Map<String, bool>> requestRuntimePermissions() async {
+    try {
+      final raw = await _channel
+          .invokeMethod<Map<dynamic, dynamic>>('requestRuntimePermissions');
+      if (raw == null) return const {};
+      return raw.map((k, v) => MapEntry(k.toString(), v == true));
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<NativeScanResult<List<MediaCandidate>>> listLargeVideos({
+    int minSizeBytes = 5 * 1024 * 1024,
+    List<String> exclusions = const [],
+  }) async {
+    try {
+      final raw = await _channel.invokeMethod<List<dynamic>>(
+        'listLargeVideos',
+        {'minSizeBytes': minSizeBytes, 'exclusions': exclusions},
+      );
+      final items = (raw ?? const [])
+          .whereType<Map<dynamic, dynamic>>()
+          .map(MediaCandidate.fromMap)
+          .toList();
+      return NativeScanResult(data: items);
+    } on MissingPluginException {
+      return const NativeScanResult(data: [], supported: false);
+    } catch (e) {
+      return NativeScanResult(data: const [], message: e.toString());
+    }
+  }
+
+  Future<Uint8List?> getVideoThumbnail(String path) async {
+    try {
+      return await _channel
+          .invokeMethod<Uint8List>('getVideoThumbnail', {'path': path});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> deleteSafUri(String uri) async {
+    try {
+      return (await _channel
+              .invokeMethod<bool>('deleteSafUri', {'uri': uri})) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> trashMediaByPaths(List<String> paths) async {
+    try {
+      return (await _channel
+              .invokeMethod<bool>('trashMediaByPaths', {'paths': paths})) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> syncSchedulerConfig({
+    required List<String> exclusions,
+    required List<CustomCleanerRule> customRules,
+  }) async {
+    try {
+      return (await _channel.invokeMethod<bool>(
+            'syncSchedulerConfig',
+            {
+              'exclusions': exclusions,
+              'customRules': customRules.map((r) => r.toMap()).toList(),
+            },
+          )) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<SchedulerStatus> getSchedulerStatus() async {
+    try {
+      final raw = await _channel
+          .invokeMethod<Map<dynamic, dynamic>>('getSchedulerStatus');
+      if (raw == null) return const SchedulerStatus();
+      return SchedulerStatus.fromMap(raw);
+    } catch (_) {
+      return const SchedulerStatus();
+    }
+  }
+
+  Future<bool> armBatchClearCache(List<String> packages) async {
+    try {
+      return (await _channel.invokeMethod<bool>(
+            'armBatchClearCache',
+            {'packages': packages},
+          )) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> refreshWidget() async {
     try {
       await _channel.invokeMethod<bool>('refreshWidget');

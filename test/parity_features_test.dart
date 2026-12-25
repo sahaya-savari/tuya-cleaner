@@ -113,4 +113,100 @@ void main() {
     );
     expect(controller.spaceSnapshots.length, 1);
   });
+
+  test('DuplicateGroup policies always keep at least one copy', () {
+    const group = DuplicateGroup(
+      hash: '112233',
+      sizeBytes: 4096,
+      paths: [
+        '/storage/emulated/0/Download/very_long_duplicate_name.jpg',
+        '/storage/emulated/0/DCIM/Camera/a.jpg',
+        '/storage/emulated/0/Backup/b.jpg',
+      ],
+    );
+    expect(group.pickKeepIndex(policy: 'keep_oldest'), 0);
+    expect(group.pickKeepIndex(policy: 'keep_newest'), 2);
+    expect(group.pickKeepIndex(policy: 'keep_shortest'), 1);
+    expect(
+      group.pickKeepIndex(policy: 'preferred_folder', preferredFolder: 'DCIM'),
+      1,
+    );
+    for (final p in [
+      'keep_oldest',
+      'keep_newest',
+      'keep_shortest',
+      'preferred_folder'
+    ]) {
+      expect(
+        group.safeAutoSelectPaths(policy: p, preferredFolder: 'DCIM').length,
+        group.paths.length - 1,
+      );
+    }
+  });
+
+  test('CleanerController syncWithLiveDevice updates active device & items',
+      () {
+    final controller = CleanerController();
+    controller.syncWithLiveDevice(
+      volumes: const [
+        StorageVolumeInfo(
+          name: 'Internal Storage',
+          path: '/storage/emulated/0',
+          totalBytes: 128 * 1024 * 1024 * 1024,
+          usedBytes: 64 * 1024 * 1024 * 1024,
+          freeBytes: 64 * 1024 * 1024 * 1024,
+          isRemovable: false,
+        ),
+      ],
+      junkItems: const [
+        {
+          'name': 'cache.tmp',
+          'path': '/storage/emulated/0/cache.tmp',
+          'sizeBytes': 5 * 1024 * 1024,
+          'rule': 'temp_files',
+          'safe': true,
+        }
+      ],
+      corpseFolders: const [],
+      appCaches: const [],
+    );
+    expect(controller.currentDevice.id, 'dev_live_android');
+    expect(controller.currentDevice.items.length, 1);
+    expect(controller.spaceSnapshots.isNotEmpty, true);
+  });
+
+  test('isMediaFilePath and SchedulerStatus parsing', () {
+    expect(isMediaFilePath('/DCIM/photo.JPG'), true);
+    expect(isMediaFilePath('/Movies/clip.mp4'), true);
+    expect(isMediaFilePath('/Download/app.apk'), false);
+    final st = SchedulerStatus.fromMap({
+      'enabled': true,
+      'jobPending': true,
+      'intervalHours': 12,
+      'requireCharging': false,
+      'lastRunMs': 1000,
+      'lastCount': 5,
+      'lastBytes': 2048,
+    });
+    expect(st.enabled, true);
+    expect(st.intervalHours, 12);
+    expect(st.lastCount, 5);
+  });
+
+  test('New NativeStorageBridge methods degrade cleanly without plugin',
+      () async {
+    final bridge = NativeStorageBridge();
+    expect(await bridge.requestRuntimePermissions(), isEmpty);
+    expect((await bridge.listLargeVideos()).supported, false);
+    expect(await bridge.getVideoThumbnail('/x.mp4'), isNull);
+    expect(await bridge.deleteSafUri('content://doc/1'), false);
+    expect(await bridge.trashMediaByPaths(const ['/a.jpg']), false);
+    expect(
+      await bridge.syncSchedulerConfig(
+          exclusions: const [], customRules: const []),
+      false,
+    );
+    expect((await bridge.getSchedulerStatus()).enabled, false);
+    expect(await bridge.armBatchClearCache(const ['com.example.app']), false);
+  });
 }

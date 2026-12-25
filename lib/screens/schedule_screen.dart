@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../models/cleaner_modules.dart';
 import '../models/storage_models.dart';
+import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 import '../widgets/quick_action_sheet.dart';
@@ -50,7 +52,9 @@ class ScheduleScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
+        _LiveSchedulerStatusCard(controller: controller),
+        const SizedBox(height: 14),
 
         // Month selector + Device chip
         Row(
@@ -218,6 +222,89 @@ class ScheduleScreen extends StatelessWidget {
             );
           }),
       ],
+    );
+  }
+}
+
+class _LiveSchedulerStatusCard extends StatefulWidget {
+  const _LiveSchedulerStatusCard({required this.controller});
+
+  final CleanerController controller;
+
+  @override
+  State<_LiveSchedulerStatusCard> createState() =>
+      _LiveSchedulerStatusCardState();
+}
+
+class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
+  final _bridge = NativeStorageBridge();
+  SchedulerStatus? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final s = await _bridge.getSchedulerStatus();
+    if (!mounted) return;
+    setState(() => _status = s);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = _status;
+    final lastText = (st != null && st.lastRunMs > 0)
+        ? 'Last run found ${st.lastCount} item(s) (${formatExactBytes(st.lastBytes)})'
+        : 'No background scan completed yet';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: SiftixColors.surface,
+        borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
+        border: Border.all(color: SiftixColors.border),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.schedule_rounded,
+              color: SiftixColors.ink, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  st?.enabled == true
+                      ? 'Auto-Scan ON (every ${st?.intervalHours ?? 24}h${st?.requireCharging == true ? ", charging" : ""})'
+                      : 'Auto-Scan OFF',
+                  style: const TextStyle(
+                      fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  lastText,
+                  style:
+                      const TextStyle(fontSize: 11, color: SiftixColors.muted),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              final excl = widget.controller.exclusions
+                  .where((e) => e.enabled)
+                  .map((e) => e.pathPrefix)
+                  .toList();
+              await _bridge.syncSchedulerConfig(
+                exclusions: excl,
+                customRules: widget.controller.customRules,
+              );
+              await _load();
+            },
+            child: const Text('Sync', style: TextStyle(fontSize: 11.5)),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1,16 +1,19 @@
 package com.siftix.siftix
 
+import android.Manifest
 import android.app.Activity
 import android.app.usage.StorageStatsManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -18,10 +21,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.StatFs
+import android.os.UserManager
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.heifwriter.HeifWriter
 import androidx.media3.common.MediaItem
@@ -34,6 +40,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -84,6 +91,7 @@ class StorageBridge(
     private var pendingImportResult: MethodChannel.Result? = null
     private var pendingExportApkFile: File? = null
     private var pendingExportApkResult: MethodChannel.Result? = null
+    private var pendingPermsResult: MethodChannel.Result? = null
 
     fun dispose() {
         shizukuOps.unbind()
@@ -205,6 +213,36 @@ class StorageBridge(
             "refreshWidget" -> {
                 TuyaHomeWidgetProvider.updateAll(context)
                 result.success(true)
+            }
+            "requestRuntimePermissions" -> requestRuntimePermissions(result)
+            "listLargeVideos" -> {
+                val minBytes = (call.argument<Number>("minSizeBytes") ?: (5L * 1024L * 1024L)).toLong()
+                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                runAsync(result) { listLargeVideos(minBytes, exclusions) }
+            }
+            "getVideoThumbnail" -> {
+                val path = call.argument<String>("path") ?: ""
+                runAsync(result) { getVideoThumbnail(path) }
+            }
+            "deleteSafUri" -> {
+                val uriStr = call.argument<String>("uri") ?: ""
+                runAsync(result) { deleteSafUri(uriStr) }
+            }
+            "trashMediaByPaths" -> {
+                val paths = call.argument<List<String>>("paths") ?: emptyList()
+                trashMediaByPaths(paths, result)
+            }
+            "syncSchedulerConfig" -> {
+                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                val customRules = call.argument<List<Map<String, Any>>>("customRules") ?: emptyList()
+                ScheduledSweepJobService.syncConfig(context, exclusions, customRules)
+                result.success(true)
+            }
+            "getSchedulerStatus" -> result.success(ScheduledSweepJobService.getStatus(context))
+            "armBatchClearCache" -> {
+                val packages = call.argument<List<String>>("packages") ?: emptyList()
+                val started = CacheClearAccessibilityService.armBatch(context, packages)
+                result.success(started)
             }
             "deleteFiles" -> {
                 val paths = call.argument<List<String>>("paths") ?: emptyList()
@@ -389,6 +427,70 @@ class StorageBridge(
         context.startActivity(intent)
     }
 
+    fun handleRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ): Boolean {
+        if (requestCode != REQ_RUNTIME_PERMS) return false
+        val cb = pendingPermsResult ?: return false
+        pendingPermsResult = null
+        val summary = mutableMapOf<String, Boolean>()
+        for (i in permissions.indices) {
+            summary[permissions[i]] = grantResults.getOrNull(i) == PackageManager.PERMISSION_GRANTED
+        }
+        cb.success(summary)
+        return true
+    }
+
+    private fun requestRuntimePermissions(result: MethodChannel.Result) {
+        val act = activity
+        if (act == null) {
+            result.success(emptyMap<String, Boolean>())
+            return
+        }
+        val toRequest = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            toRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+            toRequest.add(Manifest.permission.READ_MEDIA_IMAGES)
+            toRequest.add(Manifest.permission.READ_MEDIA_VIDEO)
+            toRequest.add(Manifest.permission.READ_MEDIA_AUDIO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                toRequest.add(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            }
+        } else {
+            toRequest.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        val missing = toRequest.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            result.success(toRequest.associateWith { true })
+            return
+        }
+        pendingPermsResult = result
+        ActivityCompat.requestPermissions(act, missing.toTypedArray(), REQ_RUNTIME_PERMS)
+    }
+
+    private fun hasMediaPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun hasNotificationPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
     private fun getCapabilities(): Map<String, Any> {
         val base = PrivilegedOps.getCapabilitiesMap(context).toMutableMap()
         val shz = shizukuOps.statusMap()
@@ -397,6 +499,8 @@ class StorageBridge(
         base["shizukuServiceBound"] = shz["serviceBound"] ?: false
         base["uninstallWatcherEnabled"] = UninstallWatcherReceiver.isEnabled(context)
         base["accessibilityEnabled"] = CacheClearAccessibilityService.isServiceEnabled(context)
+        base["hasMediaPermission"] = hasMediaPermission()
+        base["hasNotificationPermission"] = hasNotificationPermission()
         return base
     }
 
@@ -861,7 +965,19 @@ class StorageBridge(
     // 4. CorpseFinder: Strict package regex + Shizuku Android/data & obb
     // -------------------------------------------------------------------------
     private fun scanCorpseFolders(exclusions: List<String>): Map<String, Any> {
-        val installed = loadInstalledVersionCodes().keys
+        val installed = loadInstalledVersionCodes().keys.toMutableSet()
+        // Include packages visible in other/work profiles so they aren't falsely flagged.
+        try {
+            val um = context.getSystemService(Context.USER_SERVICE) as UserManager
+            val la = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+            for (profile in um.userProfiles) {
+                for (actInfo in la.getActivityList(null, profile)) {
+                    installed.add(actInfo.applicationInfo.packageName)
+                }
+            }
+        } catch (_: Throwable) {
+            // Non-fatal on restricted multi-user configs
+        }
         val foundByPath = linkedMapOf<String, Map<String, Any>>()
         var restricted = false
         var shizukuUsed = false
@@ -914,6 +1030,7 @@ class StorageBridge(
                 val name = dir.name
                 // Strict package regex prevents false positives on dotfiles/user folders.
                 if (!PathSafety.isLikelyPackageName(name)) continue
+                if (PathSafety.isProtectedCorpseName(name)) continue
                 if (installed.contains(name)) continue
                 val canon = PathSafety.normalizePath(dir.absolutePath)
                 if (foundByPath.containsKey(canon) || PathSafety.isExcluded(canon, exclusions)) continue
@@ -1699,6 +1816,124 @@ class StorageBridge(
         return out
     }
 
+    private fun listLargeVideos(minSizeBytes: Long, exclusions: List<String>): List<Map<String, Any>> {
+        val out = mutableListOf<Map<String, Any>>()
+        val uri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val proj = arrayOf(
+            MediaStore.MediaColumns.DATA,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED
+        )
+        try {
+            context.contentResolver.query(uri, proj, null, null, "${MediaStore.MediaColumns.SIZE} DESC")?.use { c ->
+                val dataIdx = c.getColumnIndex(MediaStore.MediaColumns.DATA)
+                val nameIdx = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                val modIdx = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                while (c.moveToNext() && out.size < 40) {
+                    val path = (if (dataIdx >= 0) c.getString(dataIdx) else null) ?: continue
+                    val size = if (sizeIdx >= 0) c.getLong(sizeIdx) else 0L
+                    if (size < minSizeBytes || PathSafety.isExcluded(path, exclusions)) continue
+                    val file = File(path)
+                    if (!file.isFile || PathSafety.isSymlink(file)) continue
+                    out.add(
+                        mapOf(
+                            "name" to ((if (nameIdx >= 0) c.getString(nameIdx) else null) ?: file.name),
+                            "path" to path,
+                            "sizeBytes" to size,
+                            "modifiedMs" to ((if (modIdx >= 0) c.getLong(modIdx) else 0L) * 1000L),
+                            "isVideo" to true
+                        )
+                    )
+                }
+            }
+        } catch (_: SecurityException) {
+            return emptyList()
+        }
+        return out
+    }
+
+    private fun getVideoThumbnail(path: String): ByteArray? {
+        val file = File(path)
+        if (!file.isFile || PathSafety.isSymlink(file)) return null
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                retriever.getScaledFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 480)
+            } else {
+                retriever.getFrameAtTime(0L)
+            } ?: return null
+            val baos = ByteArrayOutputStream()
+            frame.compress(Bitmap.CompressFormat.JPEG, 75, baos)
+            frame.recycle()
+            baos.toByteArray()
+        } catch (_: Throwable) {
+            null
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Throwable) {
+                // Ignore release error
+            }
+        }
+    }
+
+    private fun deleteSafUri(uriStr: String): Boolean {
+        if (uriStr.isBlank()) return false
+        return try {
+            DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(uriStr))
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun trashMediaByPaths(paths: List<String>, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            result.success(false)
+            return
+        }
+        val mediaPaths = paths.filter { PathSafety.isMediaFile(it) }
+        if (mediaPaths.isEmpty()) {
+            result.success(false)
+            return
+        }
+        executor.execute {
+            val uris = mutableListOf<Uri>()
+            val filesUri = MediaStore.Files.getContentUri("external")
+            for (path in mediaPaths) {
+                try {
+                    context.contentResolver.query(
+                        filesUri,
+                        arrayOf(MediaStore.MediaColumns._ID),
+                        "${MediaStore.MediaColumns.DATA} = ?",
+                        arrayOf(path),
+                        null
+                    )?.use { c ->
+                        if (c.moveToFirst()) {
+                            val id = c.getLong(0)
+                            uris.add(Uri.withAppendedPath(filesUri, id.toString()))
+                        }
+                    }
+                } catch (_: SecurityException) {
+                    // Ignore unreadable entry
+                }
+            }
+            mainHandler.post {
+                val act = activity
+                if (uris.isEmpty() || act == null) {
+                    result.success(false)
+                } else {
+                    pendingTrash = result
+                    val pi = MediaStore.createTrashRequest(context.contentResolver, uris, true)
+                    @Suppress("DEPRECATION")
+                    act.startIntentSenderForResult(pi.intentSender, REQ_TRASH_MEDIA, null, 0, 0, 0)
+                }
+            }
+        }
+    }
+
     private fun trashMedia(uriStrings: List<String>, result: MethodChannel.Result) {
         val uris = uriStrings.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
         if (uris.isEmpty()) {
@@ -2006,5 +2241,6 @@ class StorageBridge(
         private const val REQ_EXPORT_BACKUP = 5103
         private const val REQ_IMPORT_BACKUP = 5104
         private const val REQ_EXPORT_APK = 5105
+        private const val REQ_RUNTIME_PERMS = 5106
     }
 }

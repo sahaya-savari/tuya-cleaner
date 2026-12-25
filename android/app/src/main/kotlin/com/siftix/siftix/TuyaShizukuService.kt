@@ -117,6 +117,7 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
                 if (!child.isDirectory || isSymlink(child)) continue
                 val name = child.name
                 if (!PathSafety.isLikelyPackageName(name)) continue
+                if (PathSafety.isProtectedCorpseName(name)) continue
                 if (installed.contains(name)) continue
                 val canon = normalize(child.absolutePath)
                 if (!seenPaths.add(canon)) continue

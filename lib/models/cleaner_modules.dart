@@ -77,6 +77,8 @@ class DeviceCapabilities {
     this.rootBinaryPresent = false,
     this.uninstallWatcherEnabled = false,
     this.accessibilityEnabled = false,
+    this.hasMediaPermission = false,
+    this.hasNotificationPermission = false,
     this.safUris = const [],
   });
 
@@ -93,6 +95,8 @@ class DeviceCapabilities {
   final bool rootBinaryPresent;
   final bool uninstallWatcherEnabled;
   final bool accessibilityEnabled;
+  final bool hasMediaPermission;
+  final bool hasNotificationPermission;
   final List<String> safUris;
 
   factory DeviceCapabilities.fromMap(Map<dynamic, dynamic> map) {
@@ -112,6 +116,9 @@ class DeviceCapabilities {
       uninstallWatcherEnabled:
           (map['uninstallWatcherEnabled'] as bool?) ?? false,
       accessibilityEnabled: (map['accessibilityEnabled'] as bool?) ?? false,
+      hasMediaPermission: (map['hasMediaPermission'] as bool?) ?? false,
+      hasNotificationPermission:
+          (map['hasNotificationPermission'] as bool?) ?? false,
       safUris: ((map['safUris'] as List<dynamic>?) ?? const [])
           .map((e) => e.toString())
           .toList(),
@@ -214,11 +221,51 @@ class DuplicateGroup {
   int get reclaimableBytes =>
       paths.length > 1 ? sizeBytes * (paths.length - 1) : 0;
 
-  /// Hard safety invariant: always preserves at least one copy (index 0).
-  List<String> safeAutoSelectPaths({bool keepNewest = false}) {
+  /// Hard safety invariant: always preserves at least one copy.
+  List<String> safeAutoSelectPaths({
+    bool keepNewest = false,
+    String policy = 'keep_oldest',
+    String preferredFolder = '',
+  }) {
     if (paths.length <= 1) return const [];
     if (isSimilar) return const []; // Similar photos always require manual review.
-    return keepNewest ? paths.sublist(0, paths.length - 1) : paths.sublist(1);
+    final keepIndex = pickKeepIndex(
+      keepNewest: keepNewest,
+      policy: policy,
+      preferredFolder: preferredFolder,
+    );
+    return [
+      for (var i = 0; i < paths.length; i++)
+        if (i != keepIndex) paths[i],
+    ];
+  }
+
+  int pickKeepIndex({
+    bool keepNewest = false,
+    String policy = 'keep_oldest',
+    String preferredFolder = '',
+  }) {
+    if (paths.isEmpty) return 0;
+    final effective = keepNewest ? 'keep_newest' : policy;
+    switch (effective) {
+      case 'keep_newest':
+        return paths.length - 1;
+      case 'keep_shortest':
+        var best = 0;
+        for (var i = 1; i < paths.length; i++) {
+          if (paths[i].length < paths[best].length) best = i;
+        }
+        return best;
+      case 'preferred_folder':
+        final needle = preferredFolder.trim().toLowerCase();
+        if (needle.isNotEmpty) {
+          final idx = paths.indexWhere((p) => p.toLowerCase().contains(needle));
+          if (idx >= 0) return idx;
+        }
+        return 0;
+      default:
+        return 0;
+    }
   }
 
   factory DuplicateGroup.fromMap(Map<dynamic, dynamic> map) {
@@ -576,6 +623,74 @@ class SpaceSnapshot {
       totalBytes: (json['totalBytes'] as num?)?.toInt() ?? 0,
     );
   }
+}
+
+class SchedulerStatus {
+  const SchedulerStatus({
+    this.enabled = false,
+    this.jobPending = false,
+    this.intervalHours = 24,
+    this.requireCharging = true,
+    this.lastRunMs = 0,
+    this.lastCount = 0,
+    this.lastBytes = 0,
+  });
+
+  final bool enabled;
+  final bool jobPending;
+  final int intervalHours;
+  final bool requireCharging;
+  final int lastRunMs;
+  final int lastCount;
+  final int lastBytes;
+
+  factory SchedulerStatus.fromMap(Map<dynamic, dynamic> map) {
+    return SchedulerStatus(
+      enabled: (map['enabled'] as bool?) ?? false,
+      jobPending: (map['jobPending'] as bool?) ?? false,
+      intervalHours: (map['intervalHours'] as num?)?.toInt() ?? 24,
+      requireCharging: (map['requireCharging'] as bool?) ?? true,
+      lastRunMs: (map['lastRunMs'] as num?)?.toInt() ?? 0,
+      lastCount: (map['lastCount'] as num?)?.toInt() ?? 0,
+      lastBytes: (map['lastBytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class MediaCandidate {
+  const MediaCandidate({
+    required this.name,
+    required this.path,
+    required this.sizeBytes,
+    this.modifiedMs = 0,
+    this.isVideo = false,
+  });
+
+  final String name;
+  final String path;
+  final int sizeBytes;
+  final int modifiedMs;
+  final bool isVideo;
+
+  factory MediaCandidate.fromMap(Map<dynamic, dynamic> map) {
+    return MediaCandidate(
+      name: (map['name'] as String?) ?? '',
+      path: (map['path'] as String?) ?? '',
+      sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? 0,
+      modifiedMs: (map['modifiedMs'] as num?)?.toInt() ?? 0,
+      isVideo: (map['isVideo'] as bool?) ?? false,
+    );
+  }
+}
+
+bool isMediaFilePath(String path) {
+  final lower = path.toLowerCase();
+  const exts = [
+    '.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.gif', '.bmp', '.avif',
+    '.mp4', '.mkv', '.mov', '.webm', '.avi', '.3gp',
+    '.mp3', '.m4a', '.wav', '.flac', '.ogg', '.opus', '.aac',
+  ];
+  return exts.any(lower.endsWith);
 }
 
 String formatExactBytes(int bytes) {

@@ -297,6 +297,126 @@ class CleanerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Replaces/inserts a live Android device profile powered by real native scans
+  /// so HomeScreen and the Cleaner Queue tab display actual device data.
+  void syncWithLiveDevice({
+    required List<StorageVolumeInfo> volumes,
+    required List<Map<String, dynamic>> junkItems,
+    required List<Map<String, dynamic>> corpseFolders,
+    required List<AppCacheEntry> appCaches,
+    List<DuplicateGroup> duplicateGroups = const [],
+  }) {
+    if (volumes.isEmpty) return;
+    final primary = volumes.first;
+    final liveItems = <CleanupItem>[];
+
+    for (final item in junkItems) {
+      final path = (item['path'] as String?) ?? '';
+      if (path.isEmpty) continue;
+      final sizeBytes = (item['sizeBytes'] as num?)?.toInt() ?? 0;
+      liveItems.add(
+        CleanupItem(
+          id: 'live_j_${path.hashCode}',
+          category: CleanupCategoryId.residuals,
+          name: (item['name'] as String?) ?? 'Junk item',
+          path: path,
+          sizeMb: (sizeBytes / (1024 * 1024)).round().clamp(0, 999999),
+          safeToClean: (item['safe'] as bool?) ?? false,
+          lastModified: '${item['rule'] ?? 'junk'}',
+          selected: (item['safe'] as bool?) ?? false,
+        ),
+      );
+    }
+
+    for (final folder in corpseFolders) {
+      final path = (folder['path'] as String?) ?? '';
+      if (path.isEmpty) continue;
+      final sizeBytes = (folder['sizeBytes'] as num?)?.toInt() ?? 0;
+      liveItems.add(
+        CleanupItem(
+          id: 'live_c_${path.hashCode}',
+          category: CleanupCategoryId.corpses,
+          name: (folder['name'] as String?) ?? 'Orphaned folder',
+          path: path,
+          sizeMb: (sizeBytes / (1024 * 1024)).round().clamp(0, 999999),
+          safeToClean: false,
+          lastModified: '${folder['source'] ?? 'leftover'}',
+          selected: false,
+        ),
+      );
+    }
+
+    for (final cache in appCaches) {
+      if (cache.cacheBytes <= 0) continue;
+      final targetPath = cache.cleanablePath.isNotEmpty
+          ? cache.cleanablePath
+          : 'app://${cache.packageName}';
+      liveItems.add(
+        CleanupItem(
+          id: 'live_a_${cache.packageName}',
+          category: CleanupCategoryId.cache,
+          name: '${cache.appLabel} cache',
+          path: targetPath,
+          sizeMb: (cache.cacheBytes / (1024 * 1024)).round().clamp(0, 999999),
+          safeToClean: cache.canCleanDirectly,
+          lastModified: cache.canCleanDirectly ? 'Shizuku' : 'Manual settings',
+          selected: cache.canCleanDirectly,
+        ),
+      );
+    }
+
+    for (final group in duplicateGroups) {
+      for (final dupPath in group.safeAutoSelectPaths()) {
+        liveItems.add(
+          CleanupItem(
+            id: 'live_d_${dupPath.hashCode}',
+            category: CleanupCategoryId.duplicates,
+            name: 'Duplicate (${group.hash})',
+            path: dupPath,
+            sizeMb: (group.sizeBytes / (1024 * 1024)).round().clamp(0, 999999),
+            safeToClean: !group.isSimilar,
+            lastModified: group.isSimilar ? 'Similar — review' : 'Exact copy',
+            selected: false,
+          ),
+        );
+      }
+    }
+
+    final liveId = 'dev_live_android';
+    final totalGb = (primary.totalBytes / (1024 * 1024 * 1024)).clamp(1.0, 4096.0);
+    final usedGb = (primary.usedBytes / (1024 * 1024 * 1024)).clamp(0.0, totalGb);
+    final existingIdx = _devices.indexWhere((d) => d.id == liveId);
+    final reclaimedPrev =
+        existingIdx >= 0 ? _devices[existingIdx].reclaimedTotalMb : 0;
+
+    final liveProfile = DeviceProfile(
+      id: liveId,
+      name: 'This Android Device',
+      type: DeviceType.androidPhone,
+      totalStorageGb: totalGb,
+      usedStorageGb: usedGb,
+      lastScanLabel: 'Just now',
+      reclaimedTotalMb: reclaimedPrev,
+      weeklyBars: const [0.35, 0.55, 0.42, 0.68, 0.52, 0.74, 0.60, 0.85],
+      trendPercent: 0.0,
+      items: liveItems,
+    );
+
+    if (existingIdx >= 0) {
+      _devices = [
+        for (var i = 0; i < _devices.length; i++)
+          i == existingIdx ? liveProfile : _devices[i],
+      ];
+    } else {
+      _devices = [liveProfile, ..._devices];
+    }
+    _selectedDeviceId = liveId;
+    recordSpaceSnapshot(
+      freeBytes: primary.freeBytes,
+      totalBytes: primary.totalBytes,
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // Backup / Restore (JSON export & import — 100% free in Tuya)
   // ---------------------------------------------------------------------------

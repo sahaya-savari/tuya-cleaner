@@ -213,9 +213,18 @@ class DevicesSettingsScreen extends StatelessWidget {
             children: [
               SwitchListTile(
                 value: controller.autoCleanEnabled,
-                onChanged: (value) {
+                onChanged: (value) async {
                   controller.toggleAutoClean(value);
-                  NativeStorageBridge().scheduleSweep(
+                  final bridge = NativeStorageBridge();
+                  final excl = controller.exclusions
+                      .where((e) => e.enabled)
+                      .map((e) => e.pathPrefix)
+                      .toList();
+                  await bridge.syncSchedulerConfig(
+                    exclusions: excl,
+                    customRules: controller.customRules,
+                  );
+                  await bridge.scheduleSweep(
                     enabled: value,
                     intervalHours: 24,
                     requireCharging: true,

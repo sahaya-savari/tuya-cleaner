@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../models/cleaner_modules.dart';
 import '../screens/app_control_screen.dart';
+import '../screens/deduplicator_screen.dart';
+import '../screens/media_squeeze_screen.dart';
 import '../screens/swiper_screen.dart';
 import '../screens/tools_sheets.dart';
 import '../services/native_storage_bridge.dart';
@@ -38,6 +40,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
   List<DuplicateGroup> _similarPhotos = const [];
   List<Map<String, dynamic>> _corpseFolders = [];
   List<Map<String, dynamic>> _systemJunk = [];
+  List<Map<String, dynamic>> _safItems = [];
   final Set<String> _selectedPaths = {};
 
   bool _includeThumbnails = false;
@@ -74,6 +77,8 @@ class _ModulesPanelState extends State<ModulesPanel> {
       exclusions: _activeExclusions,
       customRules: widget.controller.customRules,
     );
+    final vols = await _bridge.getVolumes();
+    final dups = await _bridge.scanDuplicates(exclusions: _activeExclusions);
     if (!mounted) return;
     if (!res.supported) {
       setState(() {
@@ -100,6 +105,24 @@ class _ModulesPanelState extends State<ModulesPanel> {
     final cacheBytes = (data['appCacheBytes'] as num?)?.toInt() ?? 0;
     final total = junkBytes + corpseBytes + cacheBytes;
 
+    // Populate HomeScreen and Queue tab with real live device data!
+    if (vols.data.isNotEmpty) {
+      widget.controller.syncWithLiveDevice(
+        volumes: vols.data,
+        junkItems: junkItems,
+        corpseFolders: corpses,
+        appCaches: caches,
+        duplicateGroups: dups.data,
+      );
+      _bridge.refreshWidget();
+    }
+
+    // Also keep native scheduler synced with user's live exclusions & custom rules.
+    _bridge.syncSchedulerConfig(
+      exclusions: _activeExclusions,
+      customRules: widget.controller.customRules,
+    );
+
     // Auto-select only safe junk items by default.
     for (final item in junkItems) {
       if ((item['safe'] as bool?) == true) {
@@ -109,12 +132,14 @@ class _ModulesPanelState extends State<ModulesPanel> {
     }
 
     setState(() {
+      _volumes = vols.data;
+      _duplicates = dups.data;
       _systemJunk = junkItems;
       _corpseFolders = corpses;
       _appCaches = caches;
       _runningOneTap = false;
       _statusMessage =
-          'One-Tap found ${formatExactBytes(total)} (${junkItems.length} junk, ${corpses.length} leftovers, ${caches.length} app caches${res.shizukuUsed ? ", Shizuku active" : ""}).';
+          'One-Tap synced ${formatExactBytes(total)} (${junkItems.length} junk, ${corpses.length} leftovers, ${caches.length} caches, ${dups.data.length} dup groups${res.shizukuUsed ? ", Shizuku active" : ""}) to Home & Queue.';
     });
   }
 
@@ -161,18 +186,16 @@ class _ModulesPanelState extends State<ModulesPanel> {
                   : 'Run on Android device to inspect live app caches.');
         });
       case CleanerModuleType.deduplicator:
-        final res = await _bridge.scanDuplicates(exclusions: _activeExclusions);
-        if (!mounted) return;
-        // Auto-select duplicates using hard keep-at-least-1 invariant.
-        for (final group in res.data) {
-          _selectedPaths.addAll(group.safeAutoSelectPaths());
-        }
-        setState(() {
-          _duplicates = res.data;
-          _statusMessage = res.supported
-              ? 'Found ${res.data.length} exact duplicate group(s). 1 copy always kept safe.'
-              : 'Run on Android device to hash files.';
-        });
+        if (!mounted) break;
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => DeduplicatorScreen(
+              controller: widget.controller,
+              bridge: _bridge,
+            ),
+          ),
+        );
       case CleanerModuleType.corpseFinder:
         final res =
             await _bridge.scanCorpseFolders(exclusions: _activeExclusions);
@@ -201,8 +224,16 @@ class _ModulesPanelState extends State<ModulesPanel> {
               : 'Run on Android device to scan system junk rules.';
         });
       case CleanerModuleType.mediaSqueeze:
-        if (!mounted) return;
-        _showSqueezeDialog();
+        if (!mounted) break;
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => MediaSqueezeScreen(
+              controller: widget.controller,
+              bridge: _bridge,
+            ),
+          ),
+        );
     }
 
     if (mounted) {
@@ -306,142 +337,42 @@ class _ModulesPanelState extends State<ModulesPanel> {
     });
   }
 
-  Future<void> _showSqueezeDialog() async {
-    final pathCtrl = TextEditingController();
-    var useWebP = true;
-    var useHeic = false;
-    var isVideo = false;
-    var replaceOriginal = false;
-    var quality = 80.0;
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: SiftixColors.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              title: const Text(
-                'Media Squeeze',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: pathCtrl,
-                    decoration: InputDecoration(
-                      labelText: isVideo
-                          ? 'Video path on device'
-                          : 'Image path on device',
-                      hintText: isVideo
-                          ? '/storage/emulated/0/DCIM/Camera/clip.mp4'
-                          : '/storage/emulated/0/DCIM/Camera/photo.jpg',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: isVideo,
-                    activeThumbColor: SiftixColors.ink,
-                    title: const Text('Video mode (Media3 Transformer)',
-                        style: TextStyle(fontSize: 12.5)),
-                    onChanged: (v) => setDialogState(() => isVideo = v),
-                  ),
-                  if (!isVideo) ...[
-                    Text('Quality: ${quality.round()}%'),
-                    Slider(
-                      value: quality,
-                      min: 40,
-                      max: 92,
-                      activeColor: SiftixColors.ink,
-                      onChanged: (v) => setDialogState(() => quality = v),
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: useHeic,
-                      activeThumbColor: SiftixColors.ink,
-                      title: const Text('Output HEIC (HeifWriter)',
-                          style: TextStyle(fontSize: 12.5)),
-                      onChanged: (v) => setDialogState(() {
-                        useHeic = v;
-                        if (v) useWebP = false;
-                      }),
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: useWebP,
-                      activeThumbColor: SiftixColors.ink,
-                      title: const Text('Output WebP',
-                          style: TextStyle(fontSize: 12.5)),
-                      onChanged: (v) => setDialogState(() {
-                        useWebP = v;
-                        if (v) useHeic = false;
-                      }),
-                    ),
-                  ],
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: replaceOriginal,
-                    activeThumbColor: SiftixColors.orange,
-                    title: const Text('Replace original (keeps EXIF)',
-                        style: TextStyle(fontSize: 12.5)),
-                    onChanged: (v) =>
-                        setDialogState(() => replaceOriginal = v),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogCtx),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  style:
-                      FilledButton.styleFrom(backgroundColor: SiftixColors.ink),
-                  onPressed: () async {
-                    final path = pathCtrl.text.trim();
-                    Navigator.pop(dialogCtx);
-                    if (path.isEmpty) return;
-                    final res = isVideo
-                        ? await _bridge.squeezeVideo(
-                            path: path,
-                            replaceOriginal: replaceOriginal,
-                          )
-                        : await _bridge.squeezeImage(
-                            path: path,
-                            quality: quality.round(),
-                            useWebP: useWebP,
-                            useHeic: useHeic,
-                            replaceOriginal: replaceOriginal,
-                          );
-                    if (!mounted) return;
-                    if (res.success) {
-                      widget.controller.recordReport(
-                        tool: isVideo ? 'Video Squeeze' : 'Media Squeeze',
-                        itemsAffected: 1,
-                        bytesFreed: res.savedBytes,
-                        summary: 'Compressed $path',
-                      );
-                    }
-                    setState(() {
-                      _statusMessage = res.success
-                          ? 'Saved ${formatExactBytes(res.savedBytes)} → ${res.outputPath}'
-                          : (res.reason ?? 'Compression skipped.');
-                    });
-                  },
-                  child: const Text('Compress'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+  Future<void> _scanSafUri(String uri) async {
+    setState(() => _statusMessage = 'Scanning SAF folder...');
+    final res = await _bridge.scanSafFolder(
+      treeUri: uri,
+      exclusions: _activeExclusions,
     );
+    if (!mounted) return;
+    setState(() {
+      _safItems = res.data;
+      _statusMessage = 'Found ${res.data.length} file(s) inside granted SAF folder.';
+    });
+  }
+
+  Future<void> _trashSelectedMedia() async {
+    final media = _selectedPaths.where(isMediaFilePath).toList();
+    if (media.isEmpty) {
+      setState(() => _statusMessage = 'No media files among selected items.');
+      return;
+    }
+    final ok = await _bridge.trashMediaByPaths(media);
+    if (!mounted) return;
+    if (ok) {
+      widget.controller.recordReport(
+        tool: 'Trash',
+        itemsAffected: media.length,
+        bytesFreed: 0,
+        summary: 'Moved ${media.length} media file(s) to Android Trash',
+      );
+      setState(() {
+        _selectedPaths.removeAll(media);
+        _systemJunk.removeWhere((e) => media.contains(e['path']));
+        _statusMessage = 'Moved ${media.length} file(s) to Trash (30-day recovery).';
+      });
+    } else {
+      setState(() => _statusMessage = 'Trash cancelled or unsupported.');
+    }
   }
 
   void _togglePath(String path) {
@@ -486,6 +417,16 @@ class _ModulesPanelState extends State<ModulesPanel> {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
+                    if (!caps.hasMediaPermission ||
+                        !caps.hasNotificationPermission)
+                      ActionChip(
+                        label: const Text('Grant Permissions',
+                            style: TextStyle(fontSize: 11)),
+                        onPressed: () async {
+                          await _bridge.requestRuntimePermissions();
+                          await _refreshCapabilities();
+                        },
+                      ),
                     if (caps.shizukuRunning && !caps.shizukuPermissionGranted)
                       ActionChip(
                         label: const Text('Grant Shizuku',
@@ -541,6 +482,11 @@ class _ModulesPanelState extends State<ModulesPanel> {
                       ),
                       onPressed: _bridge.openAccessibilitySettings,
                     ),
+                    ...caps.safUris.map((uri) => ActionChip(
+                          label: const Text('Scan SAF',
+                              style: TextStyle(fontSize: 11)),
+                          onPressed: () => _scanSafUri(uri),
+                        )),
                   ],
                 ),
               ],
@@ -707,13 +653,30 @@ class _ModulesPanelState extends State<ModulesPanel> {
           Container(
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 10),
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: SiftixColors.orange,
-              ),
-              onPressed: _confirmAndDeleteSelected,
-              icon: const Icon(Icons.delete_outline_rounded, size: 18),
-              label: Text('Delete ${_selectedPaths.length} selected item(s)'),
+            child: Row(
+              children: [
+                if (_selectedPaths.any(isMediaFilePath)) ...[
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _trashSelectedMedia,
+                      icon: const Icon(Icons.restore_from_trash_rounded,
+                          size: 17),
+                      label: const Text('Trash Media'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: SiftixColors.orange,
+                    ),
+                    onPressed: _confirmAndDeleteSelected,
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: Text('Delete (${_selectedPaths.length})'),
+                  ),
+                ),
+              ],
             ),
           ),
 
@@ -828,7 +791,25 @@ class _ModulesPanelState extends State<ModulesPanel> {
         ],
         if (_appCaches.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text('Top App Caches', style: Theme.of(context).textTheme.titleMedium),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Top App Caches',
+                  style: Theme.of(context).textTheme.titleMedium),
+              if (caps?.accessibilityEnabled == true)
+                TextButton(
+                  onPressed: () {
+                    final pkgs = _appCaches
+                        .take(10)
+                        .map((a) => a.packageName)
+                        .toList();
+                    _bridge.armBatchClearCache(pkgs);
+                  },
+                  child: const Text('Batch Clear (ACS)',
+                      style: TextStyle(fontSize: 11.5)),
+                ),
+            ],
+          ),
           const SizedBox(height: 6),
           ..._appCaches.take(15).map((a) => _SimpleResultRow(
                 title: a.appLabel,
@@ -892,6 +873,31 @@ class _ModulesPanelState extends State<ModulesPanel> {
                   formatExactBytes((f['sizeBytes'] as num?)?.toInt() ?? 0),
               selected: _selectedPaths.contains(p),
               onTap: () => _togglePath(p),
+            );
+          }),
+        ],
+        if (_safItems.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text('SAF Folder Files',
+              style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          ..._safItems.take(20).map((f) {
+            final uri = '${f['uri']}';
+            return _SimpleResultRow(
+              title: '${f['name']}',
+              subtitle: '${f['mimeType'] ?? ''}',
+              trailing:
+                  formatExactBytes((f['sizeBytes'] as num?)?.toInt() ?? 0),
+              onTap: () async {
+                final ok = await _bridge.deleteSafUri(uri);
+                if (!mounted) return;
+                if (ok) {
+                  setState(() {
+                    _safItems.removeWhere((e) => e['uri'] == uri);
+                    _statusMessage = 'Deleted ${f['name']} via SAF.';
+                  });
+                }
+              },
             );
           }),
         ],

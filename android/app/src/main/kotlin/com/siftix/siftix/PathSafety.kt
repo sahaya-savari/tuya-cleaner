@@ -24,15 +24,43 @@ object PathSafety {
     )
 
     /**
-     * Strict Android package-name pattern (e.g. com.example.app).
-     * Prevents CorpseFinder from ever matching dotfiles like ".thumbnails"
-     * or arbitrary user folders like "photos.2026".
+     * Clean-room allowlist of OS/vendor/shared namespaces that CorpseFinder
+     * must never flag as orphaned even if package visibility differs across profiles.
      */
+    val PROTECTED_CORPSE_PREFIXES: Set<String> = setOf(
+        "android.",
+        "com.android.",
+        "com.google.android.gms",
+        "com.google.android.gsf",
+        "com.samsung.android.",
+        "com.sec.android.",
+        "com.miui.system",
+        "com.miui.core",
+        "com.qualcomm.",
+        "com.mediatek."
+    )
+
+    val MEDIA_EXTENSIONS: Set<String> = setOf(
+        "jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp", "avif",
+        "mp4", "mkv", "mov", "webm", "avi", "3gp",
+        "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac"
+    )
+
     private val PACKAGE_NAME_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$")
 
     fun isLikelyPackageName(name: String): Boolean {
         if (name.startsWith(".") || name.endsWith(".")) return false
         return PACKAGE_NAME_REGEX.matches(name)
+    }
+
+    fun isProtectedCorpseName(pkgName: String): Boolean {
+        val lower = pkgName.lowercase()
+        return PROTECTED_CORPSE_PREFIXES.any { lower == it.trimEnd('.') || lower.startsWith(it) }
+    }
+
+    fun isMediaFile(path: String): Boolean {
+        val ext = File(path).extension.lowercase()
+        return ext in MEDIA_EXTENSIONS
     }
 
     fun normalizePath(rawPath: String): String {
@@ -55,7 +83,6 @@ object PathSafety {
                 canon != abs
             }
         } catch (_: Exception) {
-            // Fail closed: treat unreadable link targets as unsafe
             true
         }
     }
@@ -70,12 +97,6 @@ object PathSafety {
         return segments.any { it in BACKUP_DIR_KEYWORDS }
     }
 
-    /**
-     * Matches canonicalized paths against user exclusions:
-     * - Full/prefix paths (starting with '/'): segment-safe prefix match.
-     * - Plain keywords: case-insensitive path-segment match (or exact substring
-     *   only when the rule itself contains '/').
-     */
     fun isExcluded(rawPath: String, exclusions: List<String>): Boolean {
         if (exclusions.isEmpty()) return false
         val normalized = normalizePath(rawPath).lowercase()
@@ -97,9 +118,6 @@ object PathSafety {
         return false
     }
 
-    /**
-     * Rejects paths containing parent traversal segments or targeting root/system areas.
-     */
     fun isSafeDeletionTarget(file: File, allowedRoots: List<String>, exclusions: List<String>): Boolean {
         val raw = file.path
         if (raw.contains("..")) return false
@@ -118,9 +136,6 @@ object PathSafety {
         return true
     }
 
-    /**
-     * Iterative directory size calculation with symlink & depth protection.
-     */
     fun safeDirSize(dir: File, maxDepth: Int = 8, maxFiles: Int = 20_000): Long {
         if (!dir.isDirectory || isSymlink(dir)) return 0L
         var total = 0L
