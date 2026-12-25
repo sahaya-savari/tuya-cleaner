@@ -98,5 +98,19 @@ void main() {
         false);
     expect(await bridge.trashMedia(const ['content://media/1']), false);
     expect(await bridge.scheduleSweep(enabled: true), false);
+    expect((await bridge.scanMessengerJunk(exclusions: const [])).supported,
+        false);
+    expect(await bridge.setUninstallWatcherEnabled(true), false);
+    expect(await bridge.armClearCacheForApp('com.example.app'), false);
+    expect((await bridge.squeezeVideo(path: '/x.mp4')).success, false);
+  });
+
+  test('CleanerController records space snapshots', () {
+    final controller = CleanerController();
+    controller.recordSpaceSnapshot(
+      freeBytes: 32 * 1024 * 1024 * 1024,
+      totalBytes: 128 * 1024 * 1024 * 1024,
+    );
+    expect(controller.spaceSnapshots.length, 1);
   });
 }

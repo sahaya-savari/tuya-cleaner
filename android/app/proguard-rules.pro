@@ -4,3 +4,6 @@
 -keep class com.siftix.siftix.ITuyaShizukuService { *; }
 -keep class com.siftix.siftix.ITuyaShizukuService$Stub { *; }
 -keep class com.siftix.siftix.ScheduledSweepJobService { *; }
+-keep class com.siftix.siftix.UninstallWatcherReceiver { *; }
+-keep class com.siftix.siftix.TuyaHomeWidgetProvider { *; }
+-keep class com.siftix.siftix.CacheClearAccessibilityService { *; }

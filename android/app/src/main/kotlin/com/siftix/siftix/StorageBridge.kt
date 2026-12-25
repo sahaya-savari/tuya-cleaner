@@ -23,6 +23,13 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.heifwriter.HeifWriter
+import androidx.media3.common.MediaItem
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
@@ -34,7 +41,10 @@ import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Independent FOSS storage cleaner bridge with full SD Maid SE Free & Pro-equivalent
@@ -161,11 +171,40 @@ class StorageBridge(
                 val quality = call.argument<Int>("quality") ?: 80
                 val maxDimension = call.argument<Int>("maxDimension") ?: 1920
                 val useWebP = call.argument<Boolean>("useWebP") ?: true
+                val useHeic = call.argument<Boolean>("useHeic") ?: false
                 val replaceOriginal = call.argument<Boolean>("replaceOriginal") ?: false
                 val minSavingsPercent = call.argument<Int>("minSavingsPercent") ?: 10
                 runAsync(result) {
-                    squeezeImage(path, quality, maxDimension, useWebP, replaceOriginal, minSavingsPercent)
+                    squeezeImage(path, quality, maxDimension, useWebP, useHeic, replaceOriginal, minSavingsPercent)
                 }
+            }
+            "squeezeVideo" -> {
+                val path = call.argument<String>("path") ?: ""
+                val replaceOriginal = call.argument<Boolean>("replaceOriginal") ?: false
+                val minSavingsPercent = call.argument<Int>("minSavingsPercent") ?: 10
+                squeezeVideo(path, replaceOriginal, minSavingsPercent, result)
+            }
+            "scanMessengerJunk" -> {
+                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                runAsync(result) { scanMessengerJunk(exclusions) }
+            }
+            "setUninstallWatcherEnabled" -> {
+                val enabled = call.argument<Boolean>("enabled") ?: false
+                UninstallWatcherReceiver.setEnabled(context, enabled)
+                result.success(UninstallWatcherReceiver.isEnabled(context))
+            }
+            "armClearCacheForApp" -> {
+                val pkg = call.argument<String>("packageName") ?: ""
+                val acsActive = CacheClearAccessibilityService.armAndOpenAppInfo(context, pkg)
+                result.success(acsActive)
+            }
+            "openAccessibilitySettings" -> {
+                startSettingsIntent(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                result.success(true)
+            }
+            "refreshWidget" -> {
+                TuyaHomeWidgetProvider.updateAll(context)
+                result.success(true)
             }
             "deleteFiles" -> {
                 val paths = call.argument<List<String>>("paths") ?: emptyList()
@@ -356,6 +395,8 @@ class StorageBridge(
         base["shizukuRunning"] = shz["running"] ?: false
         base["shizukuPermissionGranted"] = shz["permissionGranted"] ?: false
         base["shizukuServiceBound"] = shz["serviceBound"] ?: false
+        base["uninstallWatcherEnabled"] = UninstallWatcherReceiver.isEnabled(context)
+        base["accessibilityEnabled"] = CacheClearAccessibilityService.isServiceEnabled(context)
         return base
     }
 
@@ -1281,6 +1322,7 @@ class StorageBridge(
         quality: Int,
         maxDimension: Int,
         useWebP: Boolean,
+        useHeic: Boolean,
         replaceOriginal: Boolean,
         minSavingsPercent: Int
     ): Map<String, Any> {
@@ -1310,20 +1352,51 @@ class StorageBridge(
             BitmapFactory.Options().apply { inSampleSize = sampleSize }
         ) ?: return mapOf("success" to false, "reason" to "Could not decode image")
 
-        val ext = if (useWebP) "webp" else "jpg"
+        val useHeicSafe = useHeic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        val ext = when {
+            useHeicSafe -> "heic"
+            useWebP -> "webp"
+            else -> "jpg"
+        }
         val parent = source.parentFile ?: context.cacheDir
         val tempOut = File(parent, ".tuya_sq_${System.nanoTime()}.$ext")
-        val format = if (useWebP) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY
-            else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
-        } else {
-            Bitmap.CompressFormat.JPEG
-        }
+        val clampedQuality = quality.coerceIn(30, 95)
 
         try {
-            FileOutputStream(tempOut).use { out ->
-                bitmap.compress(format, quality.coerceIn(30, 95), out)
+            if (useHeicSafe) {
+                val writer = HeifWriter.Builder(
+                    tempOut.absolutePath,
+                    bitmap.width,
+                    bitmap.height,
+                    HeifWriter.INPUT_MODE_BITMAP
+                )
+                    .setQuality(clampedQuality)
+                    .setMaxImages(1)
+                    .build()
+                writer.use {
+                    it.start()
+                    it.addBitmap(bitmap)
+                    it.stop(10_000L)
+                }
+            } else {
+                val format = if (useWebP) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY
+                    else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
+                } else {
+                    Bitmap.CompressFormat.JPEG
+                }
+                FileOutputStream(tempOut).use { out ->
+                    bitmap.compress(format, clampedQuality, out)
+                }
             }
+        } catch (e: Throwable) {
+            tempOut.delete()
+            return mapOf(
+                "success" to false,
+                "reason" to (e.message ?: "Encoding failed"),
+                "originalBytes" to originalBytes,
+                "compressedBytes" to 0L
+            )
         } finally {
             bitmap.recycle()
         }
@@ -1374,6 +1447,162 @@ class StorageBridge(
             "savedBytes" to (originalBytes - finalTarget.length()).coerceAtLeast(0L),
             "outputPath" to finalTarget.absolutePath
         )
+    }
+
+    /**
+     * Media3 Transformer video transcoding (H.264/HEVC MP4).
+     * Runs Transformer.start on mainHandler Looper as required by Media3.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun squeezeVideo(
+        path: String,
+        replaceOriginal: Boolean,
+        minSavingsPercent: Int,
+        result: MethodChannel.Result
+    ) {
+        val source = File(path)
+        if (!source.isFile || PathSafety.isSymlink(source) || !source.canRead()) {
+            result.success(mapOf("success" to false, "reason" to "Video file not accessible"))
+            return
+        }
+        val originalBytes = source.length()
+        val parent = source.parentFile ?: context.cacheDir
+        val tempOut = File(parent, ".tuya_vid_${System.nanoTime()}.mp4")
+
+        executor.execute {
+            val sourceHash = sha256Full(source)
+            if (sourceHash != null && squeezeHistoryPrefs.contains(sourceHash)) {
+                mainHandler.post {
+                    result.success(
+                        mapOf(
+                            "success" to false,
+                            "reason" to "Video already compressed previously",
+                            "originalBytes" to originalBytes,
+                            "compressedBytes" to originalBytes
+                        )
+                    )
+                }
+                return@execute
+            }
+
+            val latch = CountDownLatch(1)
+            val errRef = AtomicReference<String?>(null)
+            mainHandler.post {
+                try {
+                    val transformer = Transformer.Builder(context)
+                        .addListener(object : Transformer.Listener {
+                            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                                latch.countDown()
+                            }
+
+                            override fun onError(
+                                composition: Composition,
+                                exportResult: ExportResult,
+                                exportException: ExportException
+                            ) {
+                                errRef.set(exportException.message ?: "Video export failed")
+                                latch.countDown()
+                            }
+                        })
+                        .build()
+                    val mediaItem = MediaItem.fromUri(Uri.fromFile(source))
+                    val edited = EditedMediaItem.Builder(mediaItem).build()
+                    transformer.start(edited, tempOut.absolutePath)
+                } catch (e: Throwable) {
+                    errRef.set(e.message ?: "Could not start video transformer")
+                    latch.countDown()
+                }
+            }
+
+            val finished = latch.await(180L, TimeUnit.SECONDS)
+            if (!finished || errRef.get() != null) {
+                tempOut.delete()
+                mainHandler.post {
+                    result.success(
+                        mapOf(
+                            "success" to false,
+                            "reason" to (errRef.get() ?: "Video compression timed out"),
+                            "originalBytes" to originalBytes,
+                            "compressedBytes" to 0L
+                        )
+                    )
+                }
+                return@execute
+            }
+
+            val compressedBytes = tempOut.length()
+            val minRequired = originalBytes - (originalBytes * minSavingsPercent.coerceIn(1, 90) / 100L)
+            if (compressedBytes == 0L || compressedBytes >= minRequired) {
+                tempOut.delete()
+                mainHandler.post {
+                    result.success(
+                        mapOf(
+                            "success" to false,
+                            "reason" to "Video savings below ${minSavingsPercent}% threshold",
+                            "originalBytes" to originalBytes,
+                            "compressedBytes" to compressedBytes
+                        )
+                    )
+                }
+                return@execute
+            }
+
+            val finalTarget = if (replaceOriginal && source.canWrite()) {
+                val replaced = File(parent, "${source.nameWithoutExtension}.mp4")
+                if (tempOut.renameTo(replaced)) {
+                    if (replaced.canonicalPath != source.canonicalPath) source.delete()
+                    replaced
+                } else tempOut
+            } else {
+                val copyTarget = File(parent, "${source.nameWithoutExtension}_squeezed.mp4")
+                if (tempOut.renameTo(copyTarget)) copyTarget else tempOut
+            }
+
+            sha256Full(finalTarget)?.let { squeezeHistoryPrefs.edit().putString(it, "video_compressed").apply() }
+            sourceHash?.let { squeezeHistoryPrefs.edit().putString(it, "video_processed").apply() }
+
+            mainHandler.post {
+                result.success(
+                    mapOf(
+                        "success" to true,
+                        "originalBytes" to originalBytes,
+                        "compressedBytes" to finalTarget.length(),
+                        "savedBytes" to (originalBytes - finalTarget.length()).coerceAtLeast(0L),
+                        "outputPath" to finalTarget.absolutePath
+                    )
+                )
+            }
+        }
+    }
+
+    /**
+     * Clean-room expendable Android/media messenger rules (user-accessible only).
+     * NEVER touches Databases/, Backups/, or received personal chats/photos.
+     */
+    private fun scanMessengerJunk(exclusions: List<String>): List<Map<String, Any>> {
+        val root = Environment.getExternalStorageDirectory()
+        val candidateSubpaths = listOf(
+            "Android/media/com.whatsapp/WhatsApp/Media/.Statuses" to "WhatsApp cached statuses",
+            "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/Sent" to "WhatsApp sent images",
+            "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video/Sent" to "WhatsApp sent videos",
+            "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Audio/Sent" to "WhatsApp sent audio",
+            "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Documents/Sent" to "WhatsApp sent documents",
+            "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses" to "WA Business cached statuses",
+            "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Images/Sent" to "WA Business sent images",
+            "Android/media/org.telegram.messenger/Telegram/Telegram Images" to "Telegram cached images",
+            "Android/media/org.telegram.messenger/Telegram/Telegram Video" to "Telegram cached videos"
+        )
+        val out = mutableListOf<Map<String, Any>>()
+        for ((rel, label) in candidateSubpaths) {
+            val dir = File(root, rel)
+            if (!dir.isDirectory || PathSafety.isSymlink(dir)) continue
+            if (PathSafety.isExcluded(dir.absolutePath, exclusions)) continue
+            val size = PathSafety.safeDirSize(dir)
+            if (size > 0L) {
+                out.add(junkEntry(label, dir.absolutePath, size, "app_media_cache", false))
+            }
+        }
+        return out.sortedByDescending { (it["sizeBytes"] as Long) }
     }
 
     private fun copyExifMetadata(src: File, dst: File) {

@@ -28,6 +28,7 @@ class CleanerController extends ChangeNotifier {
   static const _prefsKeyCustomRules = 'tuya_custom_rules_v1';
   static const _prefsKeyReports = 'tuya_reports_v1';
   static const _prefsKeySwiperSessions = 'tuya_swiper_sessions_v1';
+  static const _prefsKeySpaceSnapshots = 'tuya_space_snapshots_v1';
 
   static const List<ExclusionRule> _defaultExclusions = [
     ExclusionRule(
@@ -63,6 +64,7 @@ class CleanerController extends ChangeNotifier {
   List<CustomCleanerRule> _customRules = [];
   List<CleaningReport> _reports = [];
   List<SwiperSessionRecord> _swiperSessions = [];
+  List<SpaceSnapshot> _spaceSnapshots = [];
 
   // Getters
   int get activeTab => _activeTab;
@@ -81,6 +83,8 @@ class CleanerController extends ChangeNotifier {
   List<CleaningReport> get reports => List.unmodifiable(_reports);
   List<SwiperSessionRecord> get swiperSessions =>
       List.unmodifiable(_swiperSessions);
+  List<SpaceSnapshot> get spaceSnapshots =>
+      List.unmodifiable(_spaceSnapshots);
 
   DeviceProfile get currentDevice => _devices.firstWhere(
         (d) => d.id == _selectedDeviceId,
@@ -277,6 +281,18 @@ class CleanerController extends ChangeNotifier {
   void removeSwiperSession(String sessionId) {
     _swiperSessions =
         _swiperSessions.where((s) => s.id != sessionId).toList();
+    _persistState();
+    notifyListeners();
+  }
+
+  void recordSpaceSnapshot({required int freeBytes, required int totalBytes}) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final snap = SpaceSnapshot(
+      recordedAtMs: now,
+      freeBytes: freeBytes,
+      totalBytes: totalBytes,
+    );
+    _spaceSnapshots = [snap, ..._spaceSnapshots].take(60).toList();
     _persistState();
     notifyListeners();
   }
@@ -630,6 +646,14 @@ class CleanerController extends ChangeNotifier {
             .map((e) => SwiperSessionRecord.fromJson(e as Map<String, dynamic>))
             .toList();
       }
+
+      final savedSnapshots = prefs.getString(_prefsKeySpaceSnapshots);
+      if (savedSnapshots != null && savedSnapshots.isNotEmpty) {
+        final decoded = jsonDecode(savedSnapshots) as List<dynamic>;
+        _spaceSnapshots = decoded
+            .map((e) => SpaceSnapshot.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
       notifyListeners();
     } catch (_) {
       // Ignore corrupt preferences in demo mode
@@ -662,6 +686,10 @@ class CleanerController extends ChangeNotifier {
       await prefs.setString(
         _prefsKeySwiperSessions,
         jsonEncode(_swiperSessions.map((s) => s.toJson()).toList()),
+      );
+      await prefs.setString(
+        _prefsKeySpaceSnapshots,
+        jsonEncode(_spaceSnapshots.map((s) => s.toJson()).toList()),
       );
     } catch (_) {
       // Non-fatal persistence failure

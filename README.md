@@ -12,7 +12,12 @@ Includes **100% free equivalents** of every major cleaner capability — with op
 - **Storage Analyzer** — Live `StatFs` volumes, full `MediaStore` breakdown (Images, Videos, Audio, Documents, APKs, Other), and folder size drill-down.
 - **AppControl** — Installed/system app inventory, Android 15+ archived badge, APK export via SAF/`FileProvider`, uninstall intents, and Shizuku force-stop (fallback to App Info).
 - **Swiper** — Unlimited persistent swipe-to-trash media triage sessions using reversible `MediaStore.createTrashRequest()` (30-day recovery) with Undo.
-- **Media Squeeze** — JPEG/WebP compression with `ExifInterface` metadata preservation, SHA-256 compression history (prevents double-compression), savings threshold check, and optional atomic replace.
+- **Media Squeeze** — JPEG/WebP/**HEIC (`HeifWriter`)** image compression with `ExifInterface` metadata preservation, SHA-256 history, atomic replace, AND **video transcoding (`Media3 Transformer`)**.
+- **Uninstall Watcher** — Optional `PACKAGE_FULLY_REMOVED` receiver notifying you when an app leaves files behind.
+- **Home Screen Widget & Dynamic App Shortcuts** — Live free-space widget + One-Tap Sweep, Swiper, and AppControl launcher shortcuts.
+- **Optional Accessibility Cache Helper** — Strictly opt-in helper that taps *Clear cache* inside App Info → Storage (never touches Clear storage/data).
+- **Space History Tracker** — Persists local free-space snapshots over time.
+- **App Media Cache Rules** — Clean-room `Android/media` rules for WhatsApp/Telegram sent & status caches (never touches chat databases or backups).
 - **Scheduler** — Persisted background scan notifier via Android `JobScheduler` (never silently deletes user data).
 - **Protected Paths (Exclusions)** — Canonicalized path/segment safety checks enforced before every scan and deletion, plus symlink & traversal guards.
 - **Reports & Backup/Restore** — Local cleaning history and free JSON export/import of exclusions, custom rules, schedules, and swiper sessions via SAF.

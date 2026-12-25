@@ -132,6 +132,14 @@ class _ModulesPanelState extends State<ModulesPanel> {
         final media = await _bridge.getStorageBreakdown();
         final dirs =
             await _bridge.listDirectoryEntries(exclusions: _activeExclusions);
+        if (vols.data.isNotEmpty) {
+          final primary = vols.data.first;
+          widget.controller.recordSpaceSnapshot(
+            freeBytes: primary.freeBytes,
+            totalBytes: primary.totalBytes,
+          );
+          _bridge.refreshWidget();
+        }
         if (!mounted) return;
         setState(() {
           _volumes = vols.data;
@@ -286,9 +294,23 @@ class _ModulesPanelState extends State<ModulesPanel> {
     });
   }
 
+  Future<void> _scanMessengerJunk() async {
+    setState(() => _statusMessage = 'Scanning Android/media app caches...');
+    final res = await _bridge.scanMessengerJunk(exclusions: _activeExclusions);
+    if (!mounted) return;
+    setState(() {
+      _systemJunk = res.data;
+      _statusMessage = res.supported
+          ? 'Found ${res.data.length} expendable app-media folder(s) (chats/databases untouched).'
+          : 'Run on Android device to scan Android/media caches.';
+    });
+  }
+
   Future<void> _showSqueezeDialog() async {
     final pathCtrl = TextEditingController();
     var useWebP = true;
+    var useHeic = false;
+    var isVideo = false;
     var replaceOriginal = false;
     var quality = 80.0;
 
@@ -312,34 +334,62 @@ class _ModulesPanelState extends State<ModulesPanel> {
                 children: [
                   TextField(
                     controller: pathCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Image path on device',
-                      hintText: '/storage/emulated/0/DCIM/Camera/photo.jpg',
+                    decoration: InputDecoration(
+                      labelText: isVideo
+                          ? 'Video path on device'
+                          : 'Image path on device',
+                      hintText: isVideo
+                          ? '/storage/emulated/0/DCIM/Camera/clip.mp4'
+                          : '/storage/emulated/0/DCIM/Camera/photo.jpg',
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Text('Quality: ${quality.round()}%'),
-                  Slider(
-                    value: quality,
-                    min: 40,
-                    max: 92,
-                    activeColor: SiftixColors.ink,
-                    onChanged: (v) => setDialogState(() => quality = v),
-                  ),
+                  const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    value: useWebP,
+                    value: isVideo,
                     activeThumbColor: SiftixColors.ink,
-                    title: const Text('Output WebP',
-                        style: TextStyle(fontSize: 13)),
-                    onChanged: (v) => setDialogState(() => useWebP = v),
+                    title: const Text('Video mode (Media3 Transformer)',
+                        style: TextStyle(fontSize: 12.5)),
+                    onChanged: (v) => setDialogState(() => isVideo = v),
                   ),
+                  if (!isVideo) ...[
+                    Text('Quality: ${quality.round()}%'),
+                    Slider(
+                      value: quality,
+                      min: 40,
+                      max: 92,
+                      activeColor: SiftixColors.ink,
+                      onChanged: (v) => setDialogState(() => quality = v),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: useHeic,
+                      activeThumbColor: SiftixColors.ink,
+                      title: const Text('Output HEIC (HeifWriter)',
+                          style: TextStyle(fontSize: 12.5)),
+                      onChanged: (v) => setDialogState(() {
+                        useHeic = v;
+                        if (v) useWebP = false;
+                      }),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: useWebP,
+                      activeThumbColor: SiftixColors.ink,
+                      title: const Text('Output WebP',
+                          style: TextStyle(fontSize: 12.5)),
+                      onChanged: (v) => setDialogState(() {
+                        useWebP = v;
+                        if (v) useHeic = false;
+                      }),
+                    ),
+                  ],
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: replaceOriginal,
                     activeThumbColor: SiftixColors.orange,
                     title: const Text('Replace original (keeps EXIF)',
-                        style: TextStyle(fontSize: 13)),
+                        style: TextStyle(fontSize: 12.5)),
                     onChanged: (v) =>
                         setDialogState(() => replaceOriginal = v),
                   ),
@@ -357,16 +407,22 @@ class _ModulesPanelState extends State<ModulesPanel> {
                     final path = pathCtrl.text.trim();
                     Navigator.pop(dialogCtx);
                     if (path.isEmpty) return;
-                    final res = await _bridge.squeezeImage(
-                      path: path,
-                      quality: quality.round(),
-                      useWebP: useWebP,
-                      replaceOriginal: replaceOriginal,
-                    );
+                    final res = isVideo
+                        ? await _bridge.squeezeVideo(
+                            path: path,
+                            replaceOriginal: replaceOriginal,
+                          )
+                        : await _bridge.squeezeImage(
+                            path: path,
+                            quality: quality.round(),
+                            useWebP: useWebP,
+                            useHeic: useHeic,
+                            replaceOriginal: replaceOriginal,
+                          );
                     if (!mounted) return;
                     if (res.success) {
                       widget.controller.recordReport(
-                        tool: 'Media Squeeze',
+                        tool: isVideo ? 'Video Squeeze' : 'Media Squeeze',
                         itemsAffected: 1,
                         bytesFreed: res.savedBytes,
                         summary: 'Compressed $path',
@@ -463,6 +519,28 @@ class _ModulesPanelState extends State<ModulesPanel> {
                         }
                       },
                     ),
+                    ActionChip(
+                      label: Text(
+                        caps.uninstallWatcherEnabled
+                            ? 'Uninstall Watcher: ON'
+                            : 'Uninstall Watcher: OFF',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      onPressed: () async {
+                        await _bridge.setUninstallWatcherEnabled(
+                            !caps.uninstallWatcherEnabled);
+                        await _refreshCapabilities();
+                      },
+                    ),
+                    ActionChip(
+                      label: Text(
+                        caps.accessibilityEnabled
+                            ? 'Cache Helper (ACS): ON'
+                            : 'Cache Helper (ACS)',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      onPressed: _bridge.openAccessibilitySettings,
+                    ),
                   ],
                 ),
               ],
@@ -526,6 +604,11 @@ class _ModulesPanelState extends State<ModulesPanel> {
                 icon: Icons.rule_rounded,
                 label: 'Custom Rules',
                 onTap: () => showCustomRulesSheet(context, widget.controller),
+              ),
+              _QuickToolChip(
+                icon: Icons.chat_bubble_outline_rounded,
+                label: 'App Media',
+                onTap: _scanMessengerJunk,
               ),
               _QuickToolChip(
                 icon: Icons.photo_library_outlined,
@@ -757,7 +840,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
                     _selectedPaths.contains(a.cleanablePath),
                 onTap: () => a.canCleanDirectly
                     ? _togglePath(a.cleanablePath)
-                    : _bridge.openAppSettings(a.packageName),
+                    : _bridge.armClearCacheForApp(a.packageName),
               )),
         ],
         if (_duplicates.isNotEmpty) ...[

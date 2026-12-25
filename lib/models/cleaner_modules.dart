@@ -75,6 +75,8 @@ class DeviceCapabilities {
     this.shizukuPermissionGranted = false,
     this.shizukuServiceBound = false,
     this.rootBinaryPresent = false,
+    this.uninstallWatcherEnabled = false,
+    this.accessibilityEnabled = false,
     this.safUris = const [],
   });
 
@@ -89,6 +91,8 @@ class DeviceCapabilities {
   final bool shizukuPermissionGranted;
   final bool shizukuServiceBound;
   final bool rootBinaryPresent;
+  final bool uninstallWatcherEnabled;
+  final bool accessibilityEnabled;
   final List<String> safUris;
 
   factory DeviceCapabilities.fromMap(Map<dynamic, dynamic> map) {
@@ -105,6 +109,9 @@ class DeviceCapabilities {
           (map['shizukuPermissionGranted'] as bool?) ?? false,
       shizukuServiceBound: (map['shizukuServiceBound'] as bool?) ?? false,
       rootBinaryPresent: (map['rootBinaryPresent'] as bool?) ?? false,
+      uninstallWatcherEnabled:
+          (map['uninstallWatcherEnabled'] as bool?) ?? false,
+      accessibilityEnabled: (map['accessibilityEnabled'] as bool?) ?? false,
       safUris: ((map['safUris'] as List<dynamic>?) ?? const [])
           .map((e) => e.toString())
           .toList(),
@@ -541,6 +548,32 @@ class CleaningReport {
       itemsAffected: (json['itemsAffected'] as num?)?.toInt() ?? 0,
       bytesFreed: (json['bytesFreed'] as num?)?.toInt() ?? 0,
       summary: (json['summary'] as String?) ?? '',
+    );
+  }
+}
+
+class SpaceSnapshot {
+  const SpaceSnapshot({
+    required this.recordedAtMs,
+    required this.freeBytes,
+    required this.totalBytes,
+  });
+
+  final int recordedAtMs;
+  final int freeBytes;
+  final int totalBytes;
+
+  Map<String, dynamic> toJson() => {
+        'recordedAtMs': recordedAtMs,
+        'freeBytes': freeBytes,
+        'totalBytes': totalBytes,
+      };
+
+  factory SpaceSnapshot.fromJson(Map<String, dynamic> json) {
+    return SpaceSnapshot(
+      recordedAtMs: (json['recordedAtMs'] as num?)?.toInt() ?? 0,
+      freeBytes: (json['freeBytes'] as num?)?.toInt() ?? 0,
+      totalBytes: (json['totalBytes'] as num?)?.toInt() ?? 0,
     );
   }
 }

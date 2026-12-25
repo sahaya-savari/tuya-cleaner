@@ -29,7 +29,7 @@ android {
 
     defaultConfig {
         applicationId = "com.siftix.siftix"
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(flutter.minSdkVersion, 28)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -75,6 +75,11 @@ flutter {
 
 dependencies {
     val shizukuVersion = "13.1.5"
+    val media3Version = "1.11.2"
     implementation("dev.rikka.shizuku:api:$shizukuVersion")
     implementation("dev.rikka.shizuku:provider:$shizukuVersion")
+    implementation("androidx.media3:media3-transformer:$media3Version")
+    implementation("androidx.media3:media3-effect:$media3Version")
+    implementation("androidx.media3:media3-common:$media3Version")
+    implementation("androidx.heifwriter:heifwriter:1.2.0")
 }

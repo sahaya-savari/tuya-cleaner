@@ -347,6 +347,7 @@ class NativeStorageBridge {
     int quality = 80,
     int maxDimension = 1920,
     bool useWebP = true,
+    bool useHeic = false,
     bool replaceOriginal = false,
     int minSavingsPercent = 10,
   }) async {
@@ -358,6 +359,7 @@ class NativeStorageBridge {
           'quality': quality,
           'maxDimension': maxDimension,
           'useWebP': useWebP,
+          'useHeic': useHeic,
           'replaceOriginal': replaceOriginal,
           'minSavingsPercent': minSavingsPercent,
         },
@@ -519,6 +521,102 @@ class NativeStorageBridge {
     } catch (e) {
       return NativeScanResult(data: const {}, message: e.toString());
     }
+  }
+
+  Future<SqueezeResult> squeezeVideo({
+    required String path,
+    bool replaceOriginal = false,
+    int minSavingsPercent = 10,
+  }) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'squeezeVideo',
+        {
+          'path': path,
+          'replaceOriginal': replaceOriginal,
+          'minSavingsPercent': minSavingsPercent,
+        },
+      );
+      if (raw == null) {
+        return const SqueezeResult(
+          success: false,
+          originalBytes: 0,
+          compressedBytes: 0,
+          reason: 'Empty response from video compressor.',
+        );
+      }
+      return SqueezeResult.fromMap(raw);
+    } on MissingPluginException {
+      return const SqueezeResult(
+        success: false,
+        originalBytes: 0,
+        compressedBytes: 0,
+        reason: 'Available on Android device builds.',
+      );
+    } catch (e) {
+      return SqueezeResult(
+        success: false,
+        originalBytes: 0,
+        compressedBytes: 0,
+        reason: e.toString(),
+      );
+    }
+  }
+
+  Future<NativeScanResult<List<Map<String, dynamic>>>> scanMessengerJunk({
+    required List<String> exclusions,
+  }) async {
+    try {
+      final raw = await _channel.invokeMethod<List<dynamic>>(
+        'scanMessengerJunk',
+        {'exclusions': exclusions},
+      );
+      final items = (raw ?? const [])
+          .whereType<Map<dynamic, dynamic>>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      return NativeScanResult(data: items);
+    } on MissingPluginException {
+      return const NativeScanResult(data: [], supported: false);
+    } catch (e) {
+      return NativeScanResult(data: const [], message: e.toString());
+    }
+  }
+
+  Future<bool> setUninstallWatcherEnabled(bool enabled) async {
+    try {
+      return (await _channel.invokeMethod<bool>(
+            'setUninstallWatcherEnabled',
+            {'enabled': enabled},
+          )) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> armClearCacheForApp(String packageName) async {
+    try {
+      return (await _channel.invokeMethod<bool>(
+            'armClearCacheForApp',
+            {'packageName': packageName},
+          )) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> openAccessibilitySettings() async {
+    try {
+      await _channel.invokeMethod<bool>('openAccessibilitySettings');
+    } catch (_) {}
+  }
+
+  Future<void> refreshWidget() async {
+    try {
+      await _channel.invokeMethod<bool>('refreshWidget');
+    } catch (_) {}
   }
 
   Future<void> openUsageAccessSettings() async {
