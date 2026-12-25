@@ -112,10 +112,6 @@ class CleanerController extends ChangeNotifier {
       .where((i) => !i.cleaned && !isPathProtected(i.path) && i.category == category)
       .fold(0, (sum, i) => sum + i.sizeMb);
 
-  int categoryCount(CleanupCategoryId category) => currentDevice.items
-      .where((i) => !i.cleaned && !isPathProtected(i.path) && i.category == category)
-      .length;
-
   void clearToast() {
     _lastToastMessage = null;
   }

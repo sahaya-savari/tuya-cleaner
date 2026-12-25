@@ -3,7 +3,6 @@ import 'package:google_fonts/google_fonts.dart';
 
 /// Single constant so the display name can be changed globally in one edit.
 const String kAppName = 'Tuya';
-const String kAppTagline = 'Clean storage across every device';
 
 class SiftixColors {
   static const Color canvas = Color(0xFFF3F2EE);

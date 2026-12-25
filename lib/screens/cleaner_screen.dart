@@ -3,14 +3,23 @@ import 'package:flutter/material.dart';
 import '../models/storage_models.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
+import '../widgets/modules_panel.dart';
 
-class CleanerScreen extends StatelessWidget {
+class CleanerScreen extends StatefulWidget {
   const CleanerScreen({super.key, required this.controller});
 
   final CleanerController controller;
 
   @override
+  State<CleanerScreen> createState() => _CleanerScreenState();
+}
+
+class _CleanerScreenState extends State<CleanerScreen> {
+  bool _showModules = false;
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     final device = controller.currentDevice;
     final items = controller.filteredItems;
     final selectedMb = device.selectedMb;
@@ -39,104 +48,138 @@ class CleanerScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                TextButton(
-                  onPressed: controller.selectAllSafeItems,
-                  style: TextButton.styleFrom(
-                    backgroundColor: SiftixColors.surface,
-                    foregroundColor: SiftixColors.ink,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                if (!_showModules)
+                  TextButton(
+                    onPressed: controller.selectAllSafeItems,
+                    style: TextButton.styleFrom(
+                      backgroundColor: SiftixColors.surface,
+                      foregroundColor: SiftixColors.ink,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                      ),
+                    ),
+                    child: const Text(
+                      'Select safe',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                   ),
-                  child: const Text(
-                    'Select safe',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
-            // Category Filter Pills
-            SizedBox(
-              height: 36,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
+            // Instant Queue / Tools switcher (zero animation overhead)
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: SiftixColors.surface,
+                borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                border: Border.all(color: SiftixColors.border),
+              ),
+              child: Row(
                 children: [
-                  _FilterChipPill(
-                    label: 'All',
-                    selected: controller.selectedCategoryFilter == null,
-                    onTap: () => controller.setCategoryFilter(null),
+                  Expanded(
+                    child: _ModeTabButton(
+                      label: 'Queue',
+                      selected: !_showModules,
+                      onTap: () => setState(() => _showModules = false),
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                  ...CleanupCategoryId.values.map(
-                    (cat) => Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: _FilterChipPill(
-                        label: cat.title,
-                        selected: controller.selectedCategoryFilter == cat,
-                        onTap: () => controller.setCategoryFilter(cat),
-                      ),
+                  Expanded(
+                    child: _ModeTabButton(
+                      label: 'Modules (6)',
+                      selected: _showModules,
+                      onTap: () => setState(() => _showModules = true),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
 
-            if (items.isEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 20),
-                decoration: BoxDecoration(
-                  color: SiftixColors.surface,
-                  borderRadius: BorderRadius.circular(SiftixRadii.card),
-                  boxShadow: SiftixShadows.card,
-                ),
-                child: Column(
+            if (_showModules)
+              ModulesPanel(controller: controller)
+            else ...[
+              // Category Filter Pills
+              SizedBox(
+                height: 36,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
                   children: [
-                    Container(
-                      width: 52,
-                      height: 52,
-                      decoration: const BoxDecoration(
-                        color: SiftixColors.greenSoft,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.verified_rounded,
-                        color: SiftixColors.green,
-                        size: 28,
-                      ),
+                    _FilterChipPill(
+                      label: 'All',
+                      selected: controller.selectedCategoryFilter == null,
+                      onTap: () => controller.setCategoryFilter(null),
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'No clutter here',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Everything in this category looks spotless.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                      textAlign: TextAlign.center,
+                    const SizedBox(width: 8),
+                    ...CleanupCategoryId.values.map(
+                      (cat) => Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: _FilterChipPill(
+                          label: cat.title,
+                          selected: controller.selectedCategoryFilter == cat,
+                          onTap: () => controller.setCategoryFilter(cat),
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              )
-            else
-              ...items.map(
-                (item) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _SelectableItemCard(
-                    item: item,
-                    onToggle: () => controller.toggleItemSelection(item.id),
+              ),
+              const SizedBox(height: 16),
+
+              if (items.isEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 20),
+                  decoration: BoxDecoration(
+                    color: SiftixColors.surface,
+                    borderRadius: BorderRadius.circular(SiftixRadii.card),
+                    boxShadow: SiftixShadows.card,
+                  ),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: const BoxDecoration(
+                          color: SiftixColors.greenSoft,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.verified_rounded,
+                          color: SiftixColors.green,
+                          size: 28,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'No clutter here',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Everything in this category looks spotless.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                )
+              else
+                ...items.map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _SelectableItemCard(
+                      item: item,
+                      onToggle: () => controller.toggleItemSelection(item.id),
+                    ),
                   ),
                 ),
-              ),
+            ],
           ],
         ),
 
         // Sticky Clean Selected Bar above Floating Nav
-        if (selectedMb > 0 || isCleaning)
+        if (!_showModules && (selectedMb > 0 || isCleaning))
           Positioned(
             left: 20,
             right: 20,
@@ -200,6 +243,42 @@ class CleanerScreen extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _ModeTabButton extends StatelessWidget {
+  const _ModeTabButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? SiftixColors.ink : Colors.transparent,
+      borderRadius: BorderRadius.circular(SiftixRadii.pill),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(SiftixRadii.pill),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: selected ? Colors.white : SiftixColors.inkSecondary,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
