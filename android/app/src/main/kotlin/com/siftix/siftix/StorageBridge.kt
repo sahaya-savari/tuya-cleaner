@@ -547,7 +547,7 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
     }
 
     private fun isExcluded(path: String, exclusions: List<String>): Boolean {
-        val rawPath = path.replace('\\\\', '/')
+        val rawPath = path.replace('\\', '/')
         if (rawPath.split('/').any { it == "." || it == ".." }) return true
 
         val candidateFile = File(path)
@@ -570,7 +570,7 @@ class StorageBridge(private val context: Context) : MethodChannel.MethodCallHand
             .filter { it.isNotEmpty() }
 
         for (rawRule in exclusions) {
-            val rule = rawRule.trim().replace('\\\\', '/')
+            val rule = rawRule.trim().replace('\\', '/')
             if (rule.isEmpty()) continue
             val ruleSegmentsRaw = rule.split('/').filter { it.isNotEmpty() }
             if (ruleSegmentsRaw.any { it == "." || it == ".." }) return true
