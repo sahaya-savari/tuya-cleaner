@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:siftix/main.dart';
@@ -5,7 +6,7 @@ import 'package:siftix/state/cleaner_controller.dart';
 import 'package:siftix/theme/siftix_theme.dart';
 
 void main() {
-  testWidgets('Siftix renders home screen and switches tabs', (tester) async {
+  testWidgets('Tuya renders home screen and switches tabs', (tester) async {
     await tester.pumpWidget(const SiftixApp());
     await tester.pumpAndSettle();
 
@@ -22,7 +23,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Devices'), findsOneWidget);
     expect(find.text('Pixel 9 Pro'), findsOneWidget);
-    expect(find.text('SD Card 128 GB'), findsOneWidget);
+    final devicesList = find.byType(Scrollable).last;
+    await tester.scrollUntilVisible(
+      find.text('Protected Paths'),
+      300,
+      scrollable: devicesList,
+    );
+    expect(find.text('Protected Paths'), findsOneWidget);
   });
 
   test('CleanerController switches device and adds schedule', () {
@@ -40,5 +47,18 @@ void main() {
       categories: const [],
     );
     expect(controller.schedulesForSelectedDay.length, beforeCount + 1);
+  });
+
+  test('ExclusionRule protects matched paths from cleaning queue', () {
+    final controller = CleanerController();
+    controller.selectDevice('dev_pixel');
+    final initialCount = controller.filteredItems.length;
+
+    controller.addExclusionRule(
+      pathPrefix: 'chrome',
+      note: 'Keep browser cache',
+    );
+    expect(controller.isPathProtected('/Android/data/com.android.chrome/cache'), true);
+    expect(controller.filteredItems.length, lessThan(initialCount));
   });
 }

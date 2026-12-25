@@ -311,3 +311,49 @@ class DeviceProfile {
     );
   }
 }
+
+class ExclusionRule {
+  const ExclusionRule({
+    required this.id,
+    required this.pathPrefix,
+    required this.note,
+    this.enabled = true,
+  });
+
+  final String id;
+  final String pathPrefix;
+  final String note;
+  final bool enabled;
+
+  bool matches(String path) {
+    if (!enabled) return false;
+    final normalizedRule = pathPrefix.trim().toLowerCase();
+    if (normalizedRule.isEmpty) return false;
+    return path.toLowerCase().contains(normalizedRule);
+  }
+
+  ExclusionRule copyWith({bool? enabled}) {
+    return ExclusionRule(
+      id: id,
+      pathPrefix: pathPrefix,
+      note: note,
+      enabled: enabled ?? this.enabled,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'pathPrefix': pathPrefix,
+        'note': note,
+        'enabled': enabled,
+      };
+
+  factory ExclusionRule.fromJson(Map<String, dynamic> json) {
+    return ExclusionRule(
+      id: json['id'] as String,
+      pathPrefix: json['pathPrefix'] as String,
+      note: (json['note'] as String?) ?? '',
+      enabled: (json['enabled'] as bool?) ?? true,
+    );
+  }
+}

@@ -100,8 +100,7 @@ class ScheduleScreen extends StatelessWidget {
             final active = controller.selectedDayIndex == i;
             return GestureDetector(
               onTap: () => controller.setSelectedDay(i),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
+              child: Container(
                 width: 44,
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
@@ -375,12 +374,8 @@ class _TimelineTaskCard extends StatelessWidget {
                   ),
                 ],
               ),
-              AnimatedCrossFade(
-                duration: const Duration(milliseconds: 220),
-                crossFadeState: task.expanded
-                    ? CrossFadeState.showFirst
-                    : CrossFadeState.showSecond,
-                firstChild: Container(
+              if (task.expanded)
+                Container(
                   width: double.infinity,
                   margin: const EdgeInsets.only(top: 12, left: 13),
                   padding: const EdgeInsets.all(11),
@@ -398,8 +393,6 @@ class _TimelineTaskCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                secondChild: const SizedBox.shrink(),
-              ),
             ],
           ),
         ),

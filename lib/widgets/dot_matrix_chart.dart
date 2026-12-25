@@ -22,19 +22,13 @@ class DotMatrixChart extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(
-            child: TweenAnimationBuilder<double>(
-              duration: const Duration(milliseconds: 520),
-              curve: Curves.easeOutCubic,
-              tween: Tween<double>(begin: 0.7, end: 1.0),
-              builder: (context, progress, _) {
-                return CustomPaint(
-                  painter: _DotMatrixPainter(
-                    bars: bars,
-                    scale: progress,
-                    highlightScanning: scanning,
-                  ),
-                );
-              },
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _DotMatrixPainter(
+                  bars: bars,
+                  highlightScanning: scanning,
+                ),
+              ),
             ),
           ),
           Positioned(
@@ -80,12 +74,10 @@ class DotMatrixChart extends StatelessWidget {
 class _DotMatrixPainter extends CustomPainter {
   _DotMatrixPainter({
     required this.bars,
-    required this.scale,
     required this.highlightScanning,
   });
 
   final List<double> bars;
-  final double scale;
   final bool highlightScanning;
 
   @override
@@ -110,7 +102,7 @@ class _DotMatrixPainter extends CustomPainter {
       ..style = PaintingStyle.fill;
 
     for (var col = 0; col < columns; col++) {
-      final value = (bars[col] * scale).clamp(0.0, 1.0);
+      final value = bars[col].clamp(0.0, 1.0);
       final activeRows = (value * rows).round().clamp(1, rows);
 
       for (var row = 0; row < rows; row++) {
@@ -131,7 +123,6 @@ class _DotMatrixPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DotMatrixPainter oldDelegate) {
     return oldDelegate.bars != bars ||
-        oldDelegate.scale != scale ||
         oldDelegate.highlightScanning != highlightScanning;
   }
 }

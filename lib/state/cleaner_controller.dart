@@ -13,20 +13,36 @@ class CleanerController extends ChangeNotifier {
       : _repository = repository ?? SimulatedStorageRepository() {
     _devices = _repository.loadInitialDevices();
     _schedules = _repository.loadInitialSchedules();
+    _exclusions = List<ExclusionRule>.from(_defaultExclusions);
     _selectedDeviceId = _devices.first.id;
     _restoreState();
   }
 
-  static const _prefsKeySchedules = 'siftix_schedules_v1';
-  static const _prefsKeySelectedDevice = 'siftix_selected_device_v1';
-  static const _prefsKeyAutoClean = 'siftix_auto_clean_v1';
-  static const _prefsKeySafeMode = 'siftix_safe_mode_v1';
-  static const _prefsKeyCleanedIds = 'siftix_cleaned_ids_v1';
+  static const _prefsKeySchedules = 'tuya_schedules_v1';
+  static const _prefsKeySelectedDevice = 'tuya_selected_device_v1';
+  static const _prefsKeyAutoClean = 'tuya_auto_clean_v1';
+  static const _prefsKeySafeMode = 'tuya_safe_mode_v1';
+  static const _prefsKeyCleanedIds = 'tuya_cleaned_ids_v1';
+  static const _prefsKeyExclusions = 'tuya_exclusions_v1';
+
+  static const List<ExclusionRule> _defaultExclusions = [
+    ExclusionRule(
+      id: 'ex_whatsapp',
+      pathPrefix: '/WhatsApp/Databases',
+      note: 'Protect local chat backups',
+    ),
+    ExclusionRule(
+      id: 'ex_docs',
+      pathPrefix: '/Documents',
+      note: 'Never auto-clean personal documents',
+    ),
+  ];
 
   final StorageScannerRepository _repository;
 
   late List<DeviceProfile> _devices;
   late List<ScheduleTask> _schedules;
+  late List<ExclusionRule> _exclusions;
   late String _selectedDeviceId;
 
   int _activeTab = 0;
@@ -53,16 +69,20 @@ class CleanerController extends ChangeNotifier {
   bool get safeModeEnabled => _safeModeEnabled;
 
   List<DeviceProfile> get devices => List.unmodifiable(_devices);
+  List<ExclusionRule> get exclusions => List.unmodifiable(_exclusions);
 
   DeviceProfile get currentDevice => _devices.firstWhere(
         (d) => d.id == _selectedDeviceId,
         orElse: () => _devices.first,
       );
 
+  bool isPathProtected(String path) =>
+      _exclusions.any((rule) => rule.matches(path));
+
   List<CleanupItem> get filteredItems {
     final query = _searchQuery.trim().toLowerCase();
     return currentDevice.items.where((item) {
-      if (item.cleaned) return false;
+      if (item.cleaned || isPathProtected(item.path)) return false;
       if (_selectedCategoryFilter != null &&
           item.category != _selectedCategoryFilter) {
         return false;
@@ -89,11 +109,11 @@ class CleanerController extends ChangeNotifier {
       _devices.fold(0, (sum, d) => sum + d.reclaimedTotalMb);
 
   int categorySizeMb(CleanupCategoryId category) => currentDevice.items
-      .where((i) => !i.cleaned && i.category == category)
+      .where((i) => !i.cleaned && !isPathProtected(i.path) && i.category == category)
       .fold(0, (sum, i) => sum + i.sizeMb);
 
   int categoryCount(CleanupCategoryId category) => currentDevice.items
-      .where((i) => !i.cleaned && i.category == category)
+      .where((i) => !i.cleaned && !isPathProtected(i.path) && i.category == category)
       .length;
 
   void clearToast() {
@@ -144,11 +164,51 @@ class CleanerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void addExclusionRule({required String pathPrefix, String note = ''}) {
+    final trimmed = pathPrefix.trim();
+    if (trimmed.isEmpty) return;
+    final rule = ExclusionRule(
+      id: 'ex_${DateTime.now().millisecondsSinceEpoch}',
+      pathPrefix: trimmed,
+      note: note.trim().isEmpty ? 'Protected by user' : note.trim(),
+    );
+    _exclusions = [..._exclusions, rule];
+
+    // Unselect any currently matched items across all devices.
+    _devices = _devices.map((device) {
+      final updated = device.items.map((item) {
+        if (!item.cleaned && rule.matches(item.path)) {
+          return item.copyWith(selected: false);
+        }
+        return item;
+      }).toList();
+      return device.copyWith(items: updated);
+    }).toList();
+
+    _lastToastMessage = 'Protected "$trimmed"';
+    _persistState();
+    notifyListeners();
+  }
+
+  void toggleExclusionRule(String ruleId) {
+    _exclusions = _exclusions
+        .map((r) => r.id == ruleId ? r.copyWith(enabled: !r.enabled) : r)
+        .toList();
+    _persistState();
+    notifyListeners();
+  }
+
+  void removeExclusionRule(String ruleId) {
+    _exclusions = _exclusions.where((r) => r.id != ruleId).toList();
+    _persistState();
+    notifyListeners();
+  }
+
   void toggleItemSelection(String itemId) {
     final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
     if (idx == -1) return;
     final updatedItems = _devices[idx].items.map((item) {
-      if (item.id == itemId) {
+      if (item.id == itemId && !isPathProtected(item.path)) {
         return item.copyWith(selected: !item.selected);
       }
       return item;
@@ -162,8 +222,8 @@ class CleanerController extends ChangeNotifier {
     if (idx == -1) return;
     final updatedItems = _devices[idx]
         .items
-        .map((item) => item.cleaned
-            ? item
+        .map((item) => item.cleaned || isPathProtected(item.path)
+            ? item.copyWith(selected: false)
             : item.copyWith(selected: item.safeToClean))
         .toList();
     _devices[idx] = _devices[idx].copyWith(items: updatedItems);
@@ -175,15 +235,10 @@ class CleanerController extends ChangeNotifier {
       return;
     }
     _scanPhase = ScanPhase.scanning;
-    _scanProgress = 0.0;
+    _scanProgress = 0.5;
     notifyListeners();
 
-    const steps = 14;
-    for (var i = 1; i <= steps; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 95));
-      _scanProgress = i / steps;
-      notifyListeners();
-    }
+    await Future<void>.delayed(const Duration(milliseconds: 180));
 
     final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
     if (idx != -1) {
@@ -199,29 +254,30 @@ class CleanerController extends ChangeNotifier {
     }
 
     _scanPhase = ScanPhase.ready;
+    _scanProgress = 1.0;
+    final mb = currentDevice.reclaimableMb;
     _lastToastMessage =
-        'Found ${currentDevice.reclaimableMb >= 1024 ? "${(currentDevice.reclaimableMb / 1024).toStringAsFixed(2)} GB" : "${currentDevice.reclaimableMb} MB"} reclaimable on ${currentDevice.name}';
+        'Found ${mb >= 1024 ? "${(mb / 1024).toStringAsFixed(2)} GB" : "$mb MB"} reclaimable on ${currentDevice.name}';
     notifyListeners();
   }
 
   Future<void> cleanSelectedItems() async {
-    final selectedMb = currentDevice.selectedMb;
+    final selectedItems = currentDevice.items
+        .where((i) => !i.cleaned && i.selected && !isPathProtected(i.path))
+        .toList();
+    final selectedMb = selectedItems.fold<int>(0, (s, i) => s + i.sizeMb);
     if (selectedMb <= 0 || _scanPhase == ScanPhase.cleaning) return;
 
     _scanPhase = ScanPhase.cleaning;
-    _scanProgress = 0.0;
+    _scanProgress = 0.6;
     notifyListeners();
 
-    for (var i = 1; i <= 10; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 70));
-      _scanProgress = i / 10;
-      notifyListeners();
-    }
+    await Future<void>.delayed(const Duration(milliseconds: 120));
 
     final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
     if (idx != -1) {
       final updatedItems = _devices[idx].items.map((item) {
-        if (!item.cleaned && item.selected) {
+        if (!item.cleaned && item.selected && !isPathProtected(item.path)) {
           _cleanedItemIds.add(item.id);
           return item.copyWith(cleaned: true, selected: false);
         }
@@ -229,8 +285,8 @@ class CleanerController extends ChangeNotifier {
       }).toList();
 
       final reclaimedGb = selectedMb / 1024;
-      final newUsed =
-          (_devices[idx].usedStorageGb - reclaimedGb).clamp(0.0, _devices[idx].totalStorageGb);
+      final newUsed = (_devices[idx].usedStorageGb - reclaimedGb)
+          .clamp(0.0, _devices[idx].totalStorageGb);
 
       _devices[idx] = _devices[idx].copyWith(
         items: updatedItems,
@@ -357,6 +413,7 @@ class CleanerController extends ChangeNotifier {
   Future<void> resetDemoData() async {
     _devices = _repository.loadInitialDevices();
     _schedules = _repository.loadInitialSchedules();
+    _exclusions = List<ExclusionRule>.from(_defaultExclusions);
     _selectedDeviceId = _devices.first.id;
     _cleanedItemIds.clear();
     _selectedCategoryFilter = null;
@@ -377,6 +434,14 @@ class CleanerController extends ChangeNotifier {
       }
       _autoCleanEnabled = prefs.getBool(_prefsKeyAutoClean) ?? true;
       _safeModeEnabled = prefs.getBool(_prefsKeySafeMode) ?? true;
+
+      final savedExclusions = prefs.getString(_prefsKeyExclusions);
+      if (savedExclusions != null && savedExclusions.isNotEmpty) {
+        final decoded = jsonDecode(savedExclusions) as List<dynamic>;
+        _exclusions = decoded
+            .map((e) => ExclusionRule.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
 
       final savedCleaned = prefs.getStringList(_prefsKeyCleanedIds);
       if (savedCleaned != null && savedCleaned.isNotEmpty) {
@@ -412,6 +477,10 @@ class CleanerController extends ChangeNotifier {
       await prefs.setBool(_prefsKeyAutoClean, _autoCleanEnabled);
       await prefs.setBool(_prefsKeySafeMode, _safeModeEnabled);
       await prefs.setStringList(_prefsKeyCleanedIds, _cleanedItemIds.toList());
+      await prefs.setString(
+        _prefsKeyExclusions,
+        jsonEncode(_exclusions.map((e) => e.toJson()).toList()),
+      );
       await prefs.setString(
         _prefsKeySchedules,
         jsonEncode(_schedules.map((s) => s.toJson()).toList()),

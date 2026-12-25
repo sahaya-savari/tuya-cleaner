@@ -122,11 +122,9 @@ class _SiftixShell extends StatelessWidget {
                   bottom: false,
                   child: Stack(
                     children: [
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 240),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        child: pages[controller.activeTab],
+                      IndexedStack(
+                        index: controller.activeTab,
+                        children: pages,
                       ),
                       // Subtle bottom fade behind floating navigation pill
                       Positioned(

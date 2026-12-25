@@ -257,7 +257,161 @@ class DevicesSettingsScreen extends StatelessWidget {
           ),
           ),
         ),
+        const SizedBox(height: 18),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Protected Paths',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            TextButton.icon(
+              onPressed: () => _showAddExclusionDialog(context, controller),
+              icon: const Icon(Icons.add_rounded, size: 17),
+              label: const Text('Add'),
+              style: TextButton.styleFrom(
+                foregroundColor: SiftixColors.ink,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(SiftixRadii.card),
+            boxShadow: SiftixShadows.card,
+          ),
+          child: Material(
+            color: SiftixColors.surface,
+            borderRadius: BorderRadius.circular(SiftixRadii.card),
+            clipBehavior: Clip.antiAlias,
+            child: controller.exclusions.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'No excluded folders yet. Tap Add to protect a path.',
+                      style: TextStyle(fontSize: 12.5, color: SiftixColors.muted),
+                    ),
+                  )
+                : Column(
+                    children: List.generate(controller.exclusions.length, (i) {
+                      final rule = controller.exclusions[i];
+                      return Column(
+                        children: [
+                          if (i > 0)
+                            const Divider(
+                              height: 1,
+                              indent: 16,
+                              endIndent: 16,
+                              color: SiftixColors.divider,
+                            ),
+                          ListTile(
+                            contentPadding:
+                                const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                            title: Text(
+                              rule.pathPrefix,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: SiftixColors.ink,
+                              ),
+                            ),
+                            subtitle: Text(
+                              rule.note,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: SiftixColors.muted,
+                              ),
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Switch(
+                                  value: rule.enabled,
+                                  activeThumbColor: SiftixColors.ink,
+                                  onChanged: (_) =>
+                                      controller.toggleExclusionRule(rule.id),
+                                ),
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 18,
+                                    color: SiftixColors.muted,
+                                  ),
+                                  onPressed: () =>
+                                      controller.removeExclusionRule(rule.id),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    }),
+                  ),
+          ),
+        ),
       ],
+    );
+  }
+
+  Future<void> _showAddExclusionDialog(
+    BuildContext context,
+    CleanerController controller,
+  ) {
+    final pathCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    return showDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          backgroundColor: SiftixColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            'Protect Path',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: pathCtrl,
+                decoration: const InputDecoration(
+                  hintText: '/DCIM/Camera',
+                  labelText: 'Folder or path keyword',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: noteCtrl,
+                decoration: const InputDecoration(
+                  hintText: 'Keep original photos safe',
+                  labelText: 'Note (optional)',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: SiftixColors.ink),
+              onPressed: () {
+                controller.addExclusionRule(
+                  pathPrefix: pathCtrl.text,
+                  note: noteCtrl.text,
+                );
+                Navigator.pop(dialogCtx);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
     );
   }
 }

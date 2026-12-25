@@ -349,8 +349,7 @@ class _SelectableItemCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
+                  Container(
                     width: 22,
                     height: 22,
                     decoration: BoxDecoration(
