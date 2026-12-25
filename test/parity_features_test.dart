@@ -208,5 +208,6 @@ void main() {
     );
     expect((await bridge.getSchedulerStatus()).enabled, false);
     expect(await bridge.armBatchClearCache(const ['com.example.app']), false);
+    expect((await bridge.trimAllCaches())['ok'], false);
   });
 }

@@ -244,6 +244,7 @@ class StorageBridge(
                 val started = CacheClearAccessibilityService.armBatch(context, packages)
                 result.success(started)
             }
+            "trimAllCaches" -> runAsync(result) { trimAllCaches() }
             "deleteFiles" -> {
                 val paths = call.argument<List<String>>("paths") ?: emptyList()
                 val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
@@ -1316,6 +1317,42 @@ class StorageBridge(
             )
         }
         return out.sortedWith(compareBy<Map<String, Any>> { it["isSystem"] as Boolean }.thenByDescending { (it["appBytes"] as Long) + (it["dataBytes"] as Long) })
+    }
+
+    /**
+     * Silently trims internal app caches via Shizuku (`pm trim-caches 99999G`) without root.
+     * Measures StatFs free bytes before/after to report actual space reclaimed.
+     */
+    private fun trimAllCaches(): Map<String, Any> {
+        val service = shizukuOps.ensureService()
+            ?: return mapOf(
+                "ok" to false,
+                "needsShizuku" to true,
+                "freedBytes" to 0L,
+                "message" to "Start and authorize Shizuku to trim internal app caches without root."
+            )
+        val primaryPath = Environment.getExternalStorageDirectory().absolutePath
+        val beforeFree = try { StatFs(primaryPath).availableBytes } catch (_: Exception) { 0L }
+        val ok = try {
+            service.trimAllCaches()
+        } catch (_: Throwable) {
+            false
+        }
+        val afterFree = try { StatFs(primaryPath).availableBytes } catch (_: Exception) { beforeFree }
+        val freed = (afterFree - beforeFree).coerceAtLeast(0L)
+        if (ok) {
+            TuyaHomeWidgetProvider.updateAll(context)
+        }
+        return mapOf(
+            "ok" to ok,
+            "needsShizuku" to false,
+            "freedBytes" to freed,
+            "message" to if (ok) {
+                "Internal app caches trimmed safely (active foreground apps skipped)."
+            } else {
+                "pm trim-caches was rejected by this Android build."
+            }
+        )
     }
 
     private fun forceStopApp(packageName: String): Map<String, Any> {

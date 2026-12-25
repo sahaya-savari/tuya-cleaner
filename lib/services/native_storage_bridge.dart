@@ -715,6 +715,26 @@ class NativeStorageBridge {
     }
   }
 
+  /// Silently clears internal app caches via Shizuku (`pm trim-caches 99999G`) without root.
+  Future<Map<String, dynamic>> trimAllCaches() async {
+    try {
+      final raw =
+          await _channel.invokeMethod<Map<dynamic, dynamic>>('trimAllCaches');
+      if (raw == null) {
+        return {'ok': false, 'freedBytes': 0, 'message': 'Empty response'};
+      }
+      return Map<String, dynamic>.from(raw);
+    } on MissingPluginException {
+      return {
+        'ok': false,
+        'freedBytes': 0,
+        'message': 'Available on Android builds with Shizuku.',
+      };
+    } catch (e) {
+      return {'ok': false, 'freedBytes': 0, 'message': e.toString()};
+    }
+  }
+
   Future<void> refreshWidget() async {
     try {
       await _channel.invokeMethod<bool>('refreshWidget');

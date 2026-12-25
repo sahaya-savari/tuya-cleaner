@@ -66,6 +66,32 @@ class _ModulesPanelState extends State<ModulesPanel> {
     setState(() => _caps = res.data);
   }
 
+  Future<void> _trimAllCaches() async {
+    if (_runningOneTap || _runningModule != null) return;
+    setState(() {
+      _runningOneTap = true;
+      _statusMessage = 'Trimming internal app caches via Shizuku...';
+    });
+    final res = await _bridge.trimAllCaches();
+    if (!mounted) return;
+    final ok = res['ok'] == true;
+    final freed = (res['freedBytes'] as num?)?.toInt() ?? 0;
+    if (ok) {
+      widget.controller.recordReport(
+        tool: 'Shizuku Trim Caches',
+        itemsAffected: 1,
+        bytesFreed: freed,
+        summary: '${res['message'] ?? 'Trimmed internal app caches.'}',
+      );
+    }
+    setState(() {
+      _runningOneTap = false;
+      _statusMessage = ok
+          ? 'Trimmed caches — freed ${formatExactBytes(freed)} (no root).'
+          : '${res['message'] ?? 'Could not trim caches.'}';
+    });
+  }
+
   Future<void> _runOneTap() async {
     if (_runningOneTap || _runningModule != null) return;
     setState(() {
@@ -493,28 +519,47 @@ class _ModulesPanelState extends State<ModulesPanel> {
             ),
           ),
 
-        // One-Tap Sweep CTA (free in Tuya)
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: SiftixColors.ink,
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(SiftixRadii.pill),
+        // One-Tap Sweep + Silent Shizuku Cache Trim (100% free, no root)
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: SiftixColors.ink,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                  ),
+                ),
+                onPressed: _runningOneTap ? null : _runOneTap,
+                icon: _runningOneTap
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.bolt_rounded, size: 18),
+                label:
+                    Text(_runningOneTap ? 'Working...' : 'One-Tap Sweep'),
               ),
             ),
-            onPressed: _runningOneTap ? null : _runOneTap,
-            icon: _runningOneTap
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
-                : const Icon(Icons.bolt_rounded, size: 18),
-            label: Text(_runningOneTap ? 'Scanning...' : 'One-Tap Sweep'),
-          ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: SiftixColors.ink,
+                side: const BorderSide(color: SiftixColors.border),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                ),
+              ),
+              onPressed: _runningOneTap ? null : _trimAllCaches,
+              icon: const Icon(Icons.cleaning_services_rounded, size: 16),
+              label: const Text('Trim Caches', style: TextStyle(fontSize: 12)),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
 

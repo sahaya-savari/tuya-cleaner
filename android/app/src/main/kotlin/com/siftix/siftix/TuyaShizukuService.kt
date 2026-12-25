@@ -200,6 +200,17 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
         }
     }
 
+    override fun trimAllCaches(): Boolean {
+        return try {
+            val process = ProcessBuilder("pm", "trim-caches", "99999G")
+                .redirectErrorStream(true)
+                .start()
+            process.waitFor() == 0
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private fun isInsideAllowedRoot(path: String, includeRootItself: Boolean): Boolean {
         if (path.contains("..")) return false
         val norm = normalize(path)

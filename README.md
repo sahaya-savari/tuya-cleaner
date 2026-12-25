@@ -6,7 +6,7 @@ Includes **100% free equivalents** of every major cleaner capability — with op
 ## Features
 - **One-Tap Sweep** — Unified scan across SystemCleaner, CorpseFinder, and AppCleaner.
 - **SystemCleaner + Custom Rules** — Temp/log files, ad caches, OS clutter (`.DS_Store`, `Thumbs.db`, `.Trash-*`, `LOST.DIR`), `.thumbnails`, `.trashed-`, empty directories (with standard-folder allowlist), superfluous APKs (`versionCode` comparison), and user-defined custom extension/keyword/age rules.
-- **AppCleaner** — Per-app cache/data sizes via `StorageStatsManager`, plus direct `Android/data/<pkg>/cache` scanning & safe clearing via **Shizuku** (no root).
+- **AppCleaner** — Per-app cache/data sizes via `StorageStatsManager`, silent system-wide internal cache trimming (`pm trim-caches 99999G`) via **Shizuku**, plus `Android/data/<pkg>/cache` scanning & safe clearing (no root).
 - **CorpseFinder** — Strict package-name matching across `Android/media`, plus `Android/data` & `Android/obb` via **Shizuku** on Android 13–16.
 - **Deduplicator** — 3-stage exact SHA-256 duplicate detection (size → 64 KB head/tail → full SHA-256) with a hard **keep-at-least-1** safety invariant, plus perceptual `dHash` similar-photo detection (manual review).
 - **Storage Analyzer** — Live `StatFs` volumes, full `MediaStore` breakdown (Images, Videos, Audio, Documents, APKs, Other), and folder size drill-down.

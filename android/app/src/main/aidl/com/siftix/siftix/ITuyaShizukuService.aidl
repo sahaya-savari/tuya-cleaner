@@ -28,4 +28,10 @@ interface ITuyaShizukuService {
 
     /** Force-stops an app using Runtime.exec with argument array (no shell interpolation). */
     boolean forceStopPackage(String packageName);
+
+    /**
+     * Runs Android's built-in `pm trim-caches 99999G` with argument array (no root, no shell injection)
+     * to silently clear internal caches of background apps without touching user data/logins.
+     */
+    boolean trimAllCaches();
 }
