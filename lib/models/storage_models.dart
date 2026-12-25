@@ -312,8 +312,6 @@ class DeviceProfile {
   }
 }
 
-import 'package:flutter/material.dart';
-
 /// Identifies whether a candidate is within a protected path.
 ///
 /// Matching is path-component aware: protecting /Documents does not protect
