@@ -4,6 +4,8 @@ import 'package:siftix/services/native_storage_bridge.dart';
 import 'package:siftix/state/cleaner_controller.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('DuplicateGroup enforces keep-at-least-1 safety invariant', () {
     const exact = DuplicateGroup(
       hash: 'deadbeef',
@@ -120,8 +122,8 @@ void main() {
       sizeBytes: 4096,
       paths: [
         '/storage/emulated/0/Download/very_long_duplicate_name.jpg',
-        '/storage/emulated/0/DCIM/Camera/a.jpg',
-        '/storage/emulated/0/Backup/b.jpg',
+        '/storage/emulated/0/DCIM/a.jpg',
+        '/storage/emulated/0/Backup/older_folder/b.jpg',
       ],
     );
     expect(group.pickKeepIndex(policy: 'keep_oldest'), 0);
