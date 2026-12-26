@@ -46,17 +46,26 @@ app.*.map.json
 /android/.gradle/
 /android/local.properties
 
-# Local generated APKs and build artifacts
+# Local generated APKs, archives, screenshots, reports and build artifacts
 *.apk
 *.aab
+*.zip
+*.tar.gz
 /build-output/
-/artifacts/builds/
-/artifacts/test-results/*.log
+/artifacts/
+/screenshots/
+/test-results/
+
+# Environment variables and secrets (never commit .env files)
+.env
+.env.*
+!.env.example
 
 # Release signing credentials (never commit keys or passwords)
 *.jks
 *.keystore
 *.p12
+*.pfx
 /android/key.properties
 
 # Widget Preview related
