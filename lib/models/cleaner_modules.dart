@@ -207,18 +207,68 @@ class DirectoryEntry {
   }
 }
 
+class DuplicateProgress {
+  const DuplicateProgress({
+    this.stage = 'idle',
+    this.processed = 0,
+    this.total = -1,
+    this.elapsedMs = 0,
+    this.cancelled = false,
+  });
+
+  final String stage;
+  final int processed;
+  final int total;
+  final int elapsedMs;
+  final bool cancelled;
+
+  String get stageLabel {
+    switch (stage) {
+      case 'discovering':
+        return 'Finding files…';
+      case 'quick_hash':
+        return 'Quick-checking candidates…';
+      case 'full_hash':
+        return 'Verifying SHA-256…';
+      case 'grouping':
+        return 'Grouping matches…';
+      case 'cancelled':
+        return 'Scan cancelled';
+      case 'done':
+        return 'Scan complete';
+      default:
+        return 'Preparing scan…';
+    }
+  }
+
+  double? get fraction =>
+      (total > 0 && processed >= 0) ? (processed / total).clamp(0.0, 1.0) : null;
+
+  factory DuplicateProgress.fromMap(Map<dynamic, dynamic> map) {
+    return DuplicateProgress(
+      stage: (map['stage'] as String?) ?? 'discovering',
+      processed: (map['processed'] as num?)?.toInt() ?? 0,
+      total: (map['total'] as num?)?.toInt() ?? -1,
+      elapsedMs: (map['elapsedMs'] as num?)?.toInt() ?? 0,
+      cancelled: (map['cancelled'] as bool?) ?? false,
+    );
+  }
+}
+
 class DuplicateGroup {
   const DuplicateGroup({
     required this.hash,
     required this.sizeBytes,
     required this.paths,
     this.isSimilar = false,
+    this.fileMeta = const {},
   });
 
   final String hash;
   final int sizeBytes;
   final List<String> paths;
   final bool isSimilar;
+  final Map<String, Map<String, int>> fileMeta;
 
   /// Never counts the last remaining copy as reclaimable.
   int get reclaimableBytes =>
@@ -272,6 +322,20 @@ class DuplicateGroup {
   }
 
   factory DuplicateGroup.fromMap(Map<dynamic, dynamic> map) {
+    final rawMeta = map['fileMeta'];
+    final parsedMeta = <String, Map<String, int>>{};
+    if (rawMeta is Map) {
+      for (final entry in rawMeta.entries) {
+        final key = entry.key.toString();
+        final val = entry.value;
+        if (val is Map) {
+          parsedMeta[key] = {
+            'sizeBytes': (val['sizeBytes'] as num?)?.toInt() ?? 0,
+            'lastModifiedMs': (val['lastModifiedMs'] as num?)?.toInt() ?? 0,
+          };
+        }
+      }
+    }
     return DuplicateGroup(
       hash: (map['hash'] as String?) ?? '',
       sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? 0,
@@ -279,6 +343,7 @@ class DuplicateGroup {
           .map((e) => e.toString())
           .toList(),
       isSimilar: (map['isSimilar'] as bool?) ?? false,
+      fileMeta: parsedMeta,
     );
   }
 }
@@ -367,6 +432,7 @@ class DeleteResult {
     this.deletedPaths = const [],
     this.failedPaths = const [],
     this.skippedProtected = const [],
+    this.skippedChanged = const [],
   });
 
   final int deletedCount;
@@ -374,6 +440,7 @@ class DeleteResult {
   final List<String> deletedPaths;
   final List<String> failedPaths;
   final List<String> skippedProtected;
+  final List<String> skippedChanged;
 
   factory DeleteResult.fromMap(Map<dynamic, dynamic> map) {
     return DeleteResult(
@@ -389,6 +456,9 @@ class DeleteResult {
           ((map['skippedProtected'] as List<dynamic>?) ?? const [])
               .map((e) => e.toString())
               .toList(),
+      skippedChanged: ((map['skippedChanged'] as List<dynamic>?) ?? const [])
+          .map((e) => e.toString())
+          .toList(),
     );
   }
 }

@@ -4,6 +4,7 @@ import '../models/storage_models.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 import '../widgets/modules_panel.dart';
+import '../widgets/tuya_motion.dart';
 
 class CleanerScreen extends StatefulWidget {
   const CleanerScreen({super.key, required this.controller});
@@ -24,6 +25,10 @@ class _CleanerScreenState extends State<CleanerScreen> {
     final items = controller.filteredItems;
     final selectedMb = device.selectedMb;
     final isCleaning = controller.scanPhase == ScanPhase.cleaning;
+    final notScannedYet = device.lastScanLabel.startsWith('Not scanned');
+    final hasSafeItems = device.items.any(
+      (i) => !i.cleaned && i.safeToClean && !controller.isPathProtected(i.path),
+    );
 
     return Stack(
       children: [
@@ -37,31 +42,43 @@ class _CleanerScreenState extends State<CleanerScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Deep Cleaner',
+                        'Tuya Cleaner',
                         style: Theme.of(context).textTheme.headlineMedium,
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${device.name} · ${formatBytes(device.reclaimableMb)} found',
+                        notScannedYet
+                            ? '${device.name} · Not scanned yet'
+                            : '${device.name} · ${formatBytes(device.reclaimableMb)} found',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
                   ),
                 ),
                 if (!_showModules)
-                  TextButton(
-                    onPressed: controller.selectAllSafeItems,
-                    style: TextButton.styleFrom(
-                      backgroundColor: SiftixColors.surface,
-                      foregroundColor: SiftixColors.ink,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                  Tooltip(
+                    message: hasSafeItems
+                        ? 'Select all safe items'
+                        : 'No safe candidates available yet',
+                    child: TextButton(
+                      onPressed:
+                          hasSafeItems ? controller.selectAllSafeItems : null,
+                      style: TextButton.styleFrom(
+                        backgroundColor: SiftixColors.surface,
+                        foregroundColor: SiftixColors.ink,
+                        disabledForegroundColor: SiftixColors.mutedLight,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                        ),
                       ),
-                    ),
-                    child: const Text(
-                      'Select safe',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      child: const Text(
+                        'Select safe',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
               ],
@@ -100,36 +117,48 @@ class _CleanerScreenState extends State<CleanerScreen> {
             if (_showModules)
               ModulesPanel(controller: controller)
             else ...[
-              // Category Filter Pills
+              // Category Filter Pills with live counts (incl. 0) and fade edge
               SizedBox(
                 height: 36,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
+                child: TuyaFadeScrollEdge(
+                  child: ListView(
+                    padding: const EdgeInsets.only(right: 20),
+                    scrollDirection: Axis.horizontal,
+                    children: [
                     _FilterChipPill(
-                      label: 'All',
+                      label:
+                          'All (${device.items.where((i) => !i.cleaned && !controller.isPathProtected(i.path)).length})',
                       selected: controller.selectedCategoryFilter == null,
                       onTap: () => controller.setCategoryFilter(null),
                     ),
                     const SizedBox(width: 8),
                     ...CleanupCategoryId.values.map(
-                      (cat) => Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: _FilterChipPill(
-                          label: cat.title,
-                          selected: controller.selectedCategoryFilter == cat,
-                          onTap: () => controller.setCategoryFilter(cat),
-                        ),
-                      ),
+                      (cat) {
+                        final count = device.items
+                            .where((i) =>
+                                !i.cleaned &&
+                                !controller.isPathProtected(i.path) &&
+                                i.category == cat)
+                            .length;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: _FilterChipPill(
+                            label: '${cat.title} ($count)',
+                            selected: controller.selectedCategoryFilter == cat,
+                            onTap: () => controller.setCategoryFilter(cat),
+                          ),
+                        );
+                      },
                     ),
                   ],
+                ),
                 ),
               ),
               const SizedBox(height: 16),
 
               if (items.isEmpty)
                 Container(
-                  padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 20),
+                  padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
                   decoration: BoxDecoration(
                     color: SiftixColors.surface,
                     borderRadius: BorderRadius.circular(SiftixRadii.card),
@@ -152,14 +181,44 @@ class _CleanerScreenState extends State<CleanerScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'No clutter here',
+                        notScannedYet
+                            ? 'Review queue is empty'
+                            : 'No review items here',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Everything in this category looks spotless.',
+                        notScannedYet
+                            ? 'Found items appear here for your review before anything is removed.'
+                            : hasSafeItems
+                                ? 'No items match this filter. Select safe is enabled for other categories.'
+                                : 'Select safe is disabled because there are no safe review candidates right now.',
                         style: Theme.of(context).textTheme.bodySmall,
                         textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: SiftixColors.ink,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(SiftixRadii.pill),
+                          ),
+                        ),
+                        onPressed: () {
+                          if (controller.selectedCategoryFilter != null) {
+                            controller.setCategoryFilter(null);
+                          } else {
+                            controller.setTab(0);
+                            controller.runQuickScan();
+                          }
+                        },
+                        child: Text(
+                          controller.selectedCategoryFilter != null
+                              ? 'Reset filter'
+                              : 'Scan Phone',
+                        ),
                       ),
                     ],
                   ),
@@ -346,11 +405,11 @@ class _FilterChipPill extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(SiftixRadii.pill),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 11.5,
               fontWeight: FontWeight.w600,
               color: selected ? Colors.white : SiftixColors.inkSecondary,
             ),
@@ -422,35 +481,37 @@ class _SelectableItemCard extends StatelessWidget {
                     const SizedBox(height: 3),
                     Row(
                       children: [
-                        if (item.safeToClean) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 1.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: SiftixColors.greenSoft,
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: const Text(
-                              'SAFE',
-                              style: TextStyle(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w700,
-                                color: SiftixColors.green,
-                              ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: item.safeToClean
+                                ? SiftixColors.greenSoft
+                                : SiftixColors.orangeSoft,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            item.safeToClean ? 'SAFE' : 'REVIEW',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              color: item.safeToClean
+                                  ? SiftixColors.green
+                                  : SiftixColors.orange,
                             ),
                           ),
-                          const SizedBox(width: 6),
-                        ],
+                        ),
+                        const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            item.path,
+                            relativeStoragePath(item.path, folderOnly: true),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 11,
-                              color: SiftixColors.mutedLight,
+                              color: SiftixColors.muted,
                             ),
                           ),
                         ),

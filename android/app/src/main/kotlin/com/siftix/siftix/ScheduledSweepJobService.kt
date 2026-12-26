@@ -59,6 +59,11 @@ class ScheduledSweepJobService : JobService() {
 
     override fun onStopJob(params: JobParameters?): Boolean = true
 
+    override fun onDestroy() {
+        executor.shutdown()
+        super.onDestroy()
+    }
+
     private fun loadSavedExclusions(json: String?): List<String> {
         if (json.isNullOrBlank()) return listOf("/WhatsApp/Databases", "/Documents")
         return try {
@@ -137,7 +142,7 @@ class ScheduledSweepJobService : JobService() {
         nm.notify(
             NOTIFICATION_ID,
             builder
-                .setSmallIcon(applicationInfo.icon)
+                .setSmallIcon(R.drawable.ic_stat_tuya)
                 .setContentTitle("Tuya found $count cleanup item(s)")
                 .setContentText("Approx. $sizeLabel reclaimable. Tap to review safely.")
                 .setContentIntent(pi)

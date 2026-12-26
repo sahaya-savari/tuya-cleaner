@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/cleaner_modules.dart';
 import '../services/native_storage_bridge.dart';
 import '../theme/siftix_theme.dart';
+import '../widgets/tuya_motion.dart';
 
 class AppControlScreen extends StatefulWidget {
   const AppControlScreen({super.key, required this.bridge});
@@ -187,8 +188,25 @@ class _AppControlScreenState extends State<AppControlScreen> {
                 Row(
                   children: [
                     FilterChip(
-                      label: const Text('System apps'),
+                      label: Text(
+                        _showSystem ? 'System apps: ON' : 'System apps',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: _showSystem
+                              ? Colors.white
+                              : SiftixColors.inkSecondary,
+                        ),
+                      ),
                       selected: _showSystem,
+                      selectedColor: SiftixColors.ink,
+                      backgroundColor: SiftixColors.surface,
+                      checkmarkColor: Colors.white,
+                      side: BorderSide(
+                        color: _showSystem
+                            ? SiftixColors.ink
+                            : SiftixColors.border,
+                      ),
                       onSelected: (v) => setState(() => _showSystem = v),
                     ),
                     const Spacer(),
@@ -211,6 +229,19 @@ class _AppControlScreenState extends State<AppControlScreen> {
                     ),
                   ],
                 ),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Sizes show APK + app data when Usage Access is granted.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: SiftixColors.muted,
+                      ),
+                    ),
+                  ),
+                ),
                 if (_status != null)
                   Container(
                     width: double.infinity,
@@ -228,8 +259,44 @@ class _AppControlScreenState extends State<AppControlScreen> {
           ),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : ListView.builder(
+                ? ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                    itemCount: 7,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, idx) => idx == 0
+                        ? const Padding(
+                            padding: EdgeInsets.only(bottom: 6),
+                            child: Text(
+                              'Loading installed apps...',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: SiftixColors.muted,
+                              ),
+                            ),
+                          )
+                        : const TuyaShimmerSkeleton(height: 68, radius: 16),
+                  )
+                : apps.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: TuyaEmptyState(
+                          icon: _query.trim().isNotEmpty
+                              ? Icons.search_off_rounded
+                              : Icons.apps_outlined,
+                          title: _query.trim().isNotEmpty
+                              ? 'No matching apps'
+                              : 'No apps loaded',
+                          subtitle: _query.trim().isNotEmpty
+                              ? 'Try another name or package keyword.'
+                              : 'Tap Retry to reload installed apps.',
+                          actionLabel: _query.trim().isNotEmpty
+                              ? null
+                              : 'Retry',
+                          onAction: _query.trim().isNotEmpty ? null : _loadApps,
+                        ),
+                      )
+                    : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                     itemCount: apps.length,
                     itemBuilder: (_, idx) {

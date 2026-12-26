@@ -22,7 +22,9 @@ Future<void> showCustomRulesSheet(
           final rules = controller.customRules;
           return DraggableScrollableSheet(
             expand: false,
-            initialChildSize: 0.65,
+            initialChildSize: rules.isEmpty ? 0.36 : 0.65,
+            minChildSize: 0.3,
+            maxChildSize: 0.9,
             builder: (_, scrollCtrl) {
               return Padding(
                 padding: const EdgeInsets.all(20),
@@ -51,11 +53,23 @@ Future<void> showCustomRulesSheet(
                     Expanded(
                       child: rules.isEmpty
                           ? const Center(
-                              child: Text(
-                                'No custom rules yet. Match by extension (e.g. bak, old) or filename keyword.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontSize: 12.5, color: SiftixColors.muted),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.rule_rounded,
+                                    size: 32,
+                                    color: SiftixColors.mutedLight,
+                                  ),
+                                  SizedBox(height: 8),
+                                  Text(
+                                    'No custom rules yet. Match by extension (e.g. bak, old) or filename keyword.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: SiftixColors.muted),
+                                  ),
+                                ],
                               ),
                             )
                           : ListView.builder(
@@ -89,7 +103,6 @@ Future<void> showCustomRulesSheet(
                                       children: [
                                         Switch(
                                           value: r.enabled,
-                                          activeThumbColor: SiftixColors.ink,
                                           onChanged: (_) =>
                                               controller.toggleCustomRule(r.id),
                                         ),
@@ -213,7 +226,9 @@ Future<void> showReportsSheet(
           final reports = controller.reports;
           return DraggableScrollableSheet(
             expand: false,
-            initialChildSize: 0.6,
+            initialChildSize: reports.isEmpty ? 0.34 : 0.6,
+            minChildSize: 0.28,
+            maxChildSize: 0.88,
             builder: (_, scrollCtrl) {
               return Padding(
                 padding: const EdgeInsets.all(20),
@@ -239,11 +254,23 @@ Future<void> showReportsSheet(
                     Expanded(
                       child: reports.isEmpty
                           ? const Center(
-                              child: Text(
-                                'No cleaning reports yet. Completed actions appear here.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontSize: 12.5, color: SiftixColors.muted),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.history_rounded,
+                                    size: 32,
+                                    color: SiftixColors.mutedLight,
+                                  ),
+                                  SizedBox(height: 8),
+                                  Text(
+                                    'No cleaning reports yet. Completed actions appear here.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: SiftixColors.muted),
+                                  ),
+                                ],
                               ),
                             )
                           : ListView.builder(

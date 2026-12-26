@@ -4,13 +4,13 @@ import android.os.Environment
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.nio.file.Files
 import kotlin.system.exitProcess
 
 /**
  * Shizuku UserService running with ADB shell (UID 2000) privileges — no root required.
  * Provides safe, direct Kotlin File access to Android/data, Android/obb, and Android/media
- * on Android 13–16 without spawning shell pipelines or risking command injection.
+ * on Android 13–16 while reusing [PathSafety] for canonicalization, symlink checks,
+ * default protected paths, and two-phase atomic deletion (zero partial deletions).
  */
 class TuyaShizukuService : ITuyaShizukuService.Stub() {
 
@@ -43,12 +43,19 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
         } ?: return result.toString()
 
         for (child in children) {
-            if (isSymlink(child)) continue
+            if (PathSafety.isSymlink(child)) continue
             val obj = JSONObject()
                 .put("path", child.absolutePath)
                 .put("name", child.name)
                 .put("isDirectory", child.isDirectory)
-                .put("sizeBytes", if (child.isDirectory) safeDirSize(child) else child.length().coerceAtLeast(0L))
+                .put(
+                    "sizeBytes",
+                    if (child.isDirectory) {
+                        PathSafety.safeDirSize(child, maxDepth = 8, maxFiles = 25_000)
+                    } else {
+                        child.length().coerceAtLeast(0L)
+                    }
+                )
             result.put(obj)
         }
         return result.toString()
@@ -57,12 +64,16 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
     override fun dirSizeBytes(path: String): Long {
         if (!isInsideAllowedRoot(path, includeRootItself = true)) return 0L
         val file = File(path)
-        if (!file.exists() || isSymlink(file)) return 0L
-        return if (file.isDirectory) safeDirSize(file) else file.length().coerceAtLeast(0L)
+        if (!file.exists() || PathSafety.isSymlink(file)) return 0L
+        return if (file.isDirectory) {
+            PathSafety.safeDirSize(file, maxDepth = 8, maxFiles = 25_000)
+        } else {
+            file.length().coerceAtLeast(0L)
+        }
     }
 
     override fun scanAndroidDataCaches(exclusionsJson: String): String {
-        val exclusions = parseStringList(exclusionsJson)
+        val exclusions = PathSafety.mergeDefaultExclusions(parseStringList(exclusionsJson))
         val result = JSONArray()
         val seen = mutableSetOf<String>()
 
@@ -75,14 +86,14 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
             } ?: continue
 
             for (pkgDir in pkgDirs) {
-                if (!pkgDir.isDirectory || isSymlink(pkgDir)) continue
+                if (!pkgDir.isDirectory || PathSafety.isSymlink(pkgDir)) continue
                 val pkg = pkgDir.name
                 if (!PathSafety.isLikelyPackageName(pkg)) continue
                 if (!seen.add(pkg)) continue
                 val cacheDir = File(pkgDir, "cache")
-                if (!cacheDir.isDirectory || isSymlink(cacheDir)) continue
+                if (!cacheDir.isDirectory || PathSafety.isSymlink(cacheDir)) continue
                 if (PathSafety.isExcluded(cacheDir.absolutePath, exclusions)) continue
-                val size = safeDirSize(cacheDir)
+                val size = PathSafety.safeDirSize(cacheDir, maxDepth = 8, maxFiles = 25_000)
                 if (size > 0L) {
                     result.put(
                         JSONObject()
@@ -101,7 +112,7 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
         exclusionsJson: String
     ): String {
         val installed = parseStringList(installedPackagesJson).toSet()
-        val exclusions = parseStringList(exclusionsJson)
+        val exclusions = PathSafety.mergeDefaultExclusions(parseStringList(exclusionsJson))
         val result = JSONArray()
         val seenPaths = mutableSetOf<String>()
 
@@ -114,15 +125,15 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
             } ?: continue
 
             for (child in children) {
-                if (!child.isDirectory || isSymlink(child)) continue
+                if (!child.isDirectory || PathSafety.isSymlink(child)) continue
                 val name = child.name
                 if (!PathSafety.isLikelyPackageName(name)) continue
                 if (PathSafety.isProtectedCorpseName(name)) continue
                 if (installed.contains(name)) continue
-                val canon = normalize(child.absolutePath)
+                val canon = PathSafety.normalizePath(child.absolutePath)
                 if (!seenPaths.add(canon)) continue
                 if (PathSafety.isExcluded(canon, exclusions)) continue
-                val size = safeDirSize(child)
+                val size = PathSafety.safeDirSize(child, maxDepth = 8, maxFiles = 25_000)
                 result.put(
                     JSONObject()
                         .put("name", name)
@@ -141,60 +152,55 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
         installedPackagesJson: String
     ): String {
         val paths = parseStringList(pathsJson)
-        val exclusions = parseStringList(exclusionsJson)
+        val exclusions = PathSafety.mergeDefaultExclusions(parseStringList(exclusionsJson))
         val installed = parseStringList(installedPackagesJson).toSet()
         val deleted = JSONArray()
         val failed = JSONArray()
         var freedBytes = 0L
 
         for (raw in paths) {
-            if (raw.contains("..") || !isInsideAllowedRoot(raw, includeRootItself = false)) {
-                failed.put(raw)
-                continue
-            }
             val file = File(raw)
-            if (!file.exists() || isSymlink(file)) {
+            if (!file.exists() || !PathSafety.isSafeDeletionTarget(file, allowedAndroidRoots, exclusions)) {
                 failed.put(raw)
                 continue
             }
-            if (PathSafety.isExcluded(file.absolutePath, exclusions)) {
-                failed.put(raw)
-                continue
-            }
-            // Extra safety guard: never delete non-cache files/folders of an INSTALLED app!
-            val normLower = normalize(file.absolutePath).lowercase()
-            val pkgMatch = Regex("/android/(?:data|obb|media)/([^/]+)").find(normLower)?.groupValues?.get(1)
+
+            // Extra safety guard: never delete non-cache files/folders of an INSTALLED app
+            // or any protected OS/vendor namespace.
+            val pkgMatch = PathSafety.extractAndroidPkgName(file.absolutePath)
+            val isCacheTarget = PathSafety.isAndroidDataCacheDir(file.absolutePath)
             if (pkgMatch != null) {
                 if (PathSafety.isProtectedCorpseName(pkgMatch)) {
                     failed.put(raw)
                     continue
                 }
-                val isCacheTarget = file.name == "cache" && file.parentFile?.parentFile?.name == "data"
                 if (installed.contains(pkgMatch) && !isCacheTarget) {
                     failed.put(raw)
                     continue
                 }
             }
-            val size = if (file.isDirectory) safeDirSize(file) else file.length().coerceAtLeast(0L)
-            val ok = try {
-                if (file.isDirectory) {
-                    // For cache directories themselves, delete contents cleanly so the app doesn't fail on recreate.
-                    if (file.name == "cache" && file.parentFile?.parentFile?.name == "data") {
-                        file.listFiles()?.all { child ->
-                            !isSymlink(child) && child.deleteRecursively()
-                        } ?: false
-                    } else {
-                        file.deleteRecursively()
-                    }
+
+            val outcome = try {
+                if (file.isDirectory && isCacheTarget) {
+                    // Bounded iterative deletion with immediate pre-delete revalidation;
+                    // preserves the cache directory itself and reports exact freed bytes.
+                    PathSafety.safeDeleteChildrenDetailed(file, exclusions, allowedAndroidRoots)
                 } else {
-                    file.delete()
+                    PathSafety.safeDeleteDetailed(file, exclusions, allowedAndroidRoots)
                 }
             } catch (_: Throwable) {
-                false
+                PathSafety.DeleteOutcome(
+                    allSucceeded = false,
+                    deletedCount = 0,
+                    failedPaths = listOf(raw),
+                    skippedUnsafe = emptyList(),
+                    skippedMissing = emptyList(),
+                    freedBytes = 0L
+                )
             }
-            if (ok) {
+            freedBytes += outcome.freedBytes
+            if (outcome.allSucceeded) {
                 deleted.put(raw)
-                freedBytes += size
             } else {
                 failed.put(raw)
             }
@@ -232,53 +238,11 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
 
     private fun isInsideAllowedRoot(path: String, includeRootItself: Boolean): Boolean {
         if (path.contains("..")) return false
-        val norm = normalize(path)
+        val norm = PathSafety.normalizePath(path)
         return allowedAndroidRoots.any { root ->
-            val r = normalize(root)
+            val r = PathSafety.normalizePath(root)
             if (includeRootItself) norm == r || norm.startsWith("$r/") else norm.startsWith("$r/")
         }
-    }
-
-    private fun normalize(path: String): String {
-        return try {
-            File(path).canonicalPath
-        } catch (_: Throwable) {
-            File(path).absolutePath
-        }.replace('\\', '/').trimEnd('/')
-    }
-
-    private fun isSymlink(file: File): Boolean {
-        return try {
-            Files.isSymbolicLink(file.toPath())
-        } catch (_: Throwable) {
-            true
-        }
-    }
-
-    private fun safeDirSize(dir: File): Long {
-        var total = 0L
-        var visited = 0
-        val stack = ArrayDeque<Pair<File, Int>>()
-        stack.add(dir to 0)
-        while (stack.isNotEmpty() && visited < 25_000) {
-            val (cur, depth) = stack.removeLast()
-            if (depth > 8) continue
-            val children = try {
-                cur.listFiles()
-            } catch (_: Throwable) {
-                null
-            } ?: continue
-            for (child in children) {
-                visited++
-                if (isSymlink(child)) continue
-                if (child.isDirectory) {
-                    stack.add(child to (depth + 1))
-                } else {
-                    total += child.length().coerceAtLeast(0L)
-                }
-            }
-        }
-        return total
     }
 
     private fun parseStringList(json: String): List<String> {

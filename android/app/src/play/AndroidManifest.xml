@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Optional Google Play manifest overlay.
+  Excludes CacheClearAccessibilityService so a Play distribution build avoids
+  Play AccessibilityService policy conflicts while FOSS/GitHub builds keep it.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <service
+            android:name=".CacheClearAccessibilityService"
+            tools:node="remove" />
+    </application>
+</manifest>

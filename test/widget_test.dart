@@ -10,20 +10,36 @@ import 'package:siftix/state/cleaner_controller.dart';
 import 'package:siftix/theme/siftix_theme.dart';
 
 void main() {
-  testWidgets('Tuya renders redesigned home screen and switches across tabs',
+  testWidgets('Tuya renders onboarding, home screen, and switches across tabs',
       (tester) async {
     await tester.pumpWidget(const SiftixApp());
     await tester.pumpAndSettle();
 
+    // First launch shows Welcome onboarding with Terms & Privacy links.
+    if (find.text('Welcome to $kAppName').evaluate().isNotEmpty) {
+      expect(find.text('Terms'), findsOneWidget);
+      expect(find.text('Privacy Policy'), findsOneWidget);
+      await tester.tap(find.text('Skip for now'));
+      await tester.pumpAndSettle();
+    }
+
     expect(find.text(kAppName), findsOneWidget);
     expect(find.text('Scan Phone'), findsOneWidget);
     expect(find.text('Tools'), findsOneWidget);
-    expect(find.text('Available Storage'), findsOneWidget);
+    expect(find.text('Free space'), findsOneWidget);
+    expect(find.text('Last scan'), findsOneWidget);
+    expect(find.text('To review'), findsOneWidget);
+    expect(find.text('Reclaimable'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Clean'));
     await tester.pumpAndSettle();
+    expect(find.text('Review queue is empty'), findsOneWidget);
     await tester.tap(find.text('Modules (6)'));
     await tester.pumpAndSettle();
+    expect(find.text('Access & diagnostics'), findsNothing); // hidden when no native bridge
+    expect(find.text('Quick tools'), findsOneWidget);
+    expect(find.text('Cleaning modules'), findsOneWidget);
+    expect(find.text('Large Files'), findsOneWidget);
     expect(find.text('AppCleaner'), findsOneWidget);
     expect(find.text('Deduplicator'), findsOneWidget);
     expect(find.text('CorpseFinder'), findsOneWidget);
@@ -43,6 +59,14 @@ void main() {
       scrollable: devicesList,
     );
     expect(find.text('Protected Paths'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Privacy Policy'),
+      300,
+      scrollable: devicesList,
+    );
+    expect(find.text('Open Source & Collaborate'), findsOneWidget);
+    expect(find.text('Terms & Conditions'), findsOneWidget);
+    expect(find.text('Privacy Policy'), findsOneWidget);
   });
 
   test('CleanerController switches simulated device and adds schedule', () {

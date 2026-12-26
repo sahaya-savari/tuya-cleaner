@@ -70,7 +70,7 @@ class UninstallWatcherReceiver : BroadcastReceiver() {
             android.app.Notification.Builder(context)
         }
         val notification = builder
-            .setSmallIcon(context.applicationInfo.icon)
+            .setSmallIcon(R.drawable.ic_stat_tuya)
             .setContentTitle("Uninstalled: $pkg")
             .setContentText(text)
             .setContentIntent(pi)

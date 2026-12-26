@@ -211,5 +211,37 @@ void main() {
     expect((await bridge.getSchedulerStatus()).enabled, false);
     expect(await bridge.armBatchClearCache(const ['com.example.app']), false);
     expect((await bridge.trimAllCaches())['ok'], false);
+    expect(await bridge.cancelDuplicateScan(), false);
+  });
+
+  test('DuplicateProgress, fileMeta and DeleteResult.skippedChanged parse cleanly',
+      () {
+    final progress = DuplicateProgress.fromMap({
+      'stage': 'full_hash',
+      'processed': 12,
+      'total': 40,
+      'elapsedMs': 2400,
+      'cancelled': false,
+    });
+    expect(progress.stageLabel, 'Verifying SHA-256…');
+    expect(progress.fraction, closeTo(0.3, 0.001));
+
+    final group = DuplicateGroup.fromMap({
+      'hash': 'deadbeef',
+      'sizeBytes': 4096,
+      'paths': ['/a.jpg', '/b.jpg'],
+      'fileMeta': {
+        '/a.jpg': {'sizeBytes': 4096, 'lastModifiedMs': 1700000000000},
+      },
+    });
+    expect(group.fileMeta['/a.jpg']?['sizeBytes'], 4096);
+    expect(group.fileMeta['/a.jpg']?['lastModifiedMs'], 1700000000000);
+
+    final del = DeleteResult.fromMap({
+      'deletedCount': 1,
+      'freedBytes': 4096,
+      'skippedChanged': ['/b.jpg'],
+    });
+    expect(del.skippedChanged, ['/b.jpg']);
   });
 }

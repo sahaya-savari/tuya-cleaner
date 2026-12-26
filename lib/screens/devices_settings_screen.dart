@@ -4,6 +4,7 @@ import '../models/storage_models.dart';
 import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
+import 'legal_about_screen.dart';
 
 class DevicesSettingsScreen extends StatelessWidget {
   const DevicesSettingsScreen({super.key, required this.controller});
@@ -16,7 +17,7 @@ class DevicesSettingsScreen extends StatelessWidget {
     final activeId = controller.currentDevice.id;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 132),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 164),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -104,7 +105,7 @@ class DevicesSettingsScreen extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  '${device.type.label} · ${device.lastScanLabel}',
+                                  '${device.type.label}${controller.realAndroidRelease.isNotEmpty ? " ${controller.realAndroidRelease}" : ""} · ${device.lastScanLabel}',
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     color: SiftixColors.muted,
@@ -153,10 +154,15 @@ class DevicesSettingsScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '${formatBytes(device.reclaimableMb)} junk',
-                            style: const TextStyle(
+                            device.lastScanLabel.startsWith('Not scanned')
+                                ? 'Not scanned yet'
+                                : '${formatBytes(device.reclaimableMb)} junk',
+                            style: TextStyle(
                               fontSize: 11.5,
-                              color: SiftixColors.orange,
+                              color: device.lastScanLabel
+                                      .startsWith('Not scanned')
+                                  ? SiftixColors.muted
+                                  : SiftixColors.orange,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -218,7 +224,6 @@ class DevicesSettingsScreen extends StatelessWidget {
                     requireCharging: true,
                   );
                 },
-                activeThumbColor: SiftixColors.ink,
                 title: const Text(
                   'Scheduled Auto-Clean',
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
@@ -232,7 +237,6 @@ class DevicesSettingsScreen extends StatelessWidget {
               SwitchListTile(
                 value: controller.safeModeEnabled,
                 onChanged: controller.toggleSafeMode,
-                activeThumbColor: SiftixColors.ink,
                 title: const Text(
                   'Safe Review Mode',
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
@@ -281,7 +285,13 @@ class DevicesSettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text(
+            'Always skipped by Smart Scan, SystemCleaner, Deduplicator, Large Files, and Media Squeeze.',
+            style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+          ),
+        ),
         Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(SiftixRadii.card),
@@ -334,7 +344,6 @@ class DevicesSettingsScreen extends StatelessWidget {
                               children: [
                                 Switch(
                                   value: rule.enabled,
-                                  activeThumbColor: SiftixColors.ink,
                                   onChanged: (_) =>
                                       controller.toggleExclusionRule(rule.id),
                                 ),
@@ -354,6 +363,140 @@ class DevicesSettingsScreen extends StatelessWidget {
                       );
                     }),
                   ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'About & Legal',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(SiftixRadii.card),
+            boxShadow: SiftixShadows.card,
+          ),
+          child: Material(
+            color: SiftixColors.surface,
+            borderRadius: BorderRadius.circular(SiftixRadii.card),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AboutCollaborateScreen(
+                        onReplayOnboarding: controller.replayOnboarding,
+                      ),
+                    ),
+                  ),
+                  leading: const Icon(
+                    Icons.handshake_outlined,
+                    color: SiftixColors.ink,
+                  ),
+                  title: const Text(
+                    'Open Source & Collaborate',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text(
+                    'GitHub repo, issues, GPL-3.0 & contributors',
+                    style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 19,
+                    color: SiftixColors.mutedLight,
+                  ),
+                ),
+                const Divider(
+                  height: 1,
+                  indent: 56,
+                  endIndent: 16,
+                  color: SiftixColors.divider,
+                ),
+                ListTile(
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const LegalDocumentScreen(
+                        title: 'Terms & Conditions',
+                        subtitle: 'Tuya Cleaner · GPL-3.0 open-source terms',
+                        sections: LegalDocuments.termsConditions,
+                        externalUrl: LegalDocuments.licenseUrl,
+                      ),
+                    ),
+                  ),
+                  leading: const Icon(
+                    Icons.description_outlined,
+                    color: SiftixColors.ink,
+                  ),
+                  title: const Text(
+                    'Terms & Conditions',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 19,
+                    color: SiftixColors.mutedLight,
+                  ),
+                ),
+                const Divider(
+                  height: 1,
+                  indent: 56,
+                  endIndent: 16,
+                  color: SiftixColors.divider,
+                ),
+                ListTile(
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const LegalDocumentScreen(
+                        title: 'Privacy Policy',
+                        subtitle: 'Tuya Cleaner · Local-first privacy guarantee',
+                        sections: LegalDocuments.privacyPolicy,
+                        externalUrl: LegalDocuments.repoUrl,
+                      ),
+                    ),
+                  ),
+                  leading: const Icon(
+                    Icons.privacy_tip_outlined,
+                    color: SiftixColors.ink,
+                  ),
+                  title: const Text(
+                    'Privacy Policy',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 19,
+                    color: SiftixColors.mutedLight,
+                  ),
+                ),
+                const Divider(
+                  height: 1,
+                  indent: 56,
+                  endIndent: 16,
+                  color: SiftixColors.divider,
+                ),
+                ListTile(
+                  onTap: controller.replayOnboarding,
+                  leading: const Icon(
+                    Icons.waving_hand_outlined,
+                    color: SiftixColors.ink,
+                  ),
+                  title: const Text(
+                    'Replay Welcome & Permissions',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 19,
+                    color: SiftixColors.mutedLight,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],

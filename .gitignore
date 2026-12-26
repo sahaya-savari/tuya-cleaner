@@ -39,10 +39,25 @@ app.*.symbols
 # Obfuscation related
 app.*.map.json
 
-# Android Studio will place build artifacts here
+# Android Studio & Gradle build caches
 /android/app/debug
 /android/app/profile
 /android/app/release
+/android/.gradle/
+/android/local.properties
+
+# Local generated APKs and build artifacts
+*.apk
+*.aab
+/build-output/
+/artifacts/builds/
+/artifacts/test-results/*.log
+
+# Release signing credentials (never commit keys or passwords)
+*.jks
+*.keystore
+*.p12
+/android/key.properties
 
 # Widget Preview related
 .widget_preview/

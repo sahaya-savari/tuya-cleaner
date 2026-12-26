@@ -381,12 +381,49 @@ class _SwiperScreenState extends State<SwiperScreen> {
                                 )
                               : _items.isEmpty
                                   ? const SizedBox.shrink()
-                                  : Text(
-                                      'All done! Kept $_kept · Marked ${_trashedUris.length} for Trash.',
-                                      textAlign: TextAlign.center,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
+                                  : Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.all(24),
+                                      decoration: BoxDecoration(
+                                        color: SiftixColors.surface,
+                                        borderRadius: BorderRadius.circular(
+                                            SiftixRadii.card),
+                                        boxShadow: SiftixShadows.card,
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.check_circle_outline_rounded,
+                                            size: 40,
+                                            color: SiftixColors.green,
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            'Session complete',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleLarge,
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            'Kept $_kept · Marked ${_trashedUris.length} for Trash (${formatExactBytes(_trashedBytes)})',
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              color: SiftixColors.inkSecondary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 14),
+                                          FilledButton(
+                                            style: FilledButton.styleFrom(
+                                              backgroundColor: SiftixColors.ink,
+                                            ),
+                                            onPressed: _loadMedia,
+                                            child: const Text('Start another batch'),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                         )
                       : GestureDetector(
@@ -400,7 +437,7 @@ class _SwiperScreenState extends State<SwiperScreen> {
                           },
                           child: Container(
                             width: double.infinity,
-                            padding: const EdgeInsets.all(14),
+                            padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
                               color: SiftixColors.surface,
                               borderRadius:
@@ -446,21 +483,59 @@ class _SwiperScreenState extends State<SwiperScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 12),
-                                Text(
-                                  current.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  '${formatExactBytes(current.sizeBytes)} · ${_index + 1}/${_items.length}',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: SiftixColors.muted,
-                                  ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            middleEllipsisFilename(
+                                              current.name,
+                                              maxChars: 24,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${formatExactBytes(current.sizeBytes)} · ${relativeStoragePath(current.path, folderOnly: true)}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              color: SiftixColors.muted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: SiftixColors.surfaceSoft,
+                                        borderRadius: BorderRadius.circular(99),
+                                      ),
+                                      child: Text(
+                                        '${_index + 1} of ${_items.length}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: SiftixColors.ink,
+                                          fontFeatures:
+                                              SiftixTheme.tabularNumbers,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -470,27 +545,45 @@ class _SwiperScreenState extends State<SwiperScreen> {
             const SizedBox(height: 14),
             Row(
               children: [
+                Semantics(
+                  button: true,
+                  label: 'Undo last swipe decision',
+                  child: IconButton.outlined(
+                    tooltip: 'Undo',
+                    onPressed: _history.isEmpty ? null : _undo,
+                    icon: const Icon(Icons.undo_rounded),
+                  ),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: current == null ? null : () => _decide(true),
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    label: const Text('Trash'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: SiftixColors.orange,
-                      side: const BorderSide(color: SiftixColors.orange),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Semantics(
+                    button: true,
+                    label: 'Mark current item for Trash',
+                    child: OutlinedButton.icon(
+                      onPressed: current == null ? null : () => _decide(true),
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: const Text('Trash'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: SiftixColors.orange,
+                        side: const BorderSide(color: SiftixColors.orange),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: FilledButton.icon(
-                    onPressed: current == null ? null : () => _decide(false),
-                    icon: const Icon(Icons.check_rounded),
-                    label: const Text('Keep'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: SiftixColors.green,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Semantics(
+                    button: true,
+                    label: 'Keep current item',
+                    child: FilledButton.icon(
+                      onPressed: current == null ? null : () => _decide(false),
+                      icon: const Icon(Icons.check_rounded),
+                      label: const Text('Keep'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: SiftixColors.green,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
                     ),
                   ),
                 ),

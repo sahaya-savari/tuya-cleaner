@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/cleaner_modules.dart';
 import '../screens/app_control_screen.dart';
 import '../screens/deduplicator_screen.dart';
+import '../screens/large_files_screen.dart';
 import '../screens/media_squeeze_screen.dart';
 import '../screens/swiper_screen.dart';
 import '../screens/tools_sheets.dart';
@@ -43,6 +46,8 @@ class _ModulesPanelState extends State<ModulesPanel> {
   List<Map<String, dynamic>> _safItems = [];
   final Set<String> _selectedPaths = {};
   final Set<String> _selectedSafUris = {};
+  final GlobalKey _resultsKey = GlobalKey();
+  Timer? _snackTimer;
   bool _capsExpanded = true;
 
   bool _includeThumbnails = false;
@@ -55,6 +60,12 @@ class _ModulesPanelState extends State<ModulesPanel> {
     super.initState();
     _bridge = widget.bridge ?? NativeStorageBridge();
     _refreshCapabilities();
+  }
+
+  @override
+  void dispose() {
+    _snackTimer?.cancel();
+    super.dispose();
   }
 
   List<String> get _activeExclusions => widget.controller.exclusions
@@ -171,7 +182,11 @@ class _ModulesPanelState extends State<ModulesPanel> {
     final junkBytes = (data['junkBytes'] as num?)?.toInt() ?? 0;
     final corpseBytes = (data['corpseBytes'] as num?)?.toInt() ?? 0;
     final cacheBytes = (data['appCacheBytes'] as num?)?.toInt() ?? 0;
-    final total = junkBytes + corpseBytes + cacheBytes;
+    final dupBytes = dups.data.fold<int>(
+      0,
+      (sum, g) => sum + g.sizeBytes * g.safeAutoSelectPaths().length,
+    );
+    final total = junkBytes + corpseBytes + cacheBytes + dupBytes;
 
     // Populate HomeScreen and Queue tab with real live device data!
     if (vols.data.isNotEmpty) {
@@ -209,6 +224,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
       _statusMessage =
           'One-Tap synced ${formatExactBytes(total)} (${junkItems.length} junk, ${corpses.length} leftovers, ${caches.length} caches, ${dups.data.length} dup groups${res.shizukuUsed ? ", Shizuku active" : ""}) to Home & Queue.';
     });
+    _notifyResultsReady(
+      'Found ${junkItems.length + corpses.length + caches.length + dups.data.length} item(s) (${formatExactBytes(total)})',
+    );
   }
 
   Future<void> _runModule(CleanerModuleType module) async {
@@ -242,6 +260,11 @@ class _ModulesPanelState extends State<ModulesPanel> {
               ? 'Read ${vols.data.length} volume(s), ${media.data.length} categories & ${dirs.data.length} top entries.'
               : vols.message;
         });
+        if (vols.supported) {
+          _notifyResultsReady(
+            'Storage Analyzer ready (${vols.data.length} volume, ${dirs.data.length} entries)',
+          );
+        }
       case CleanerModuleType.appCleaner:
         final res = await _bridge.scanAppCaches(exclusions: _activeExclusions);
         if (!mounted) return;
@@ -253,6 +276,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
                   ? 'Found ${res.data.length} app(s) with measurable cache${res.shizukuUsed ? " (Shizuku ready to clean Android/data caches)" : ""}.'
                   : 'Run on Android device to inspect live app caches.');
         });
+        if (res.supported && res.data.isNotEmpty) {
+          _notifyResultsReady('Found ${res.data.length} app cache entries');
+        }
       case CleanerModuleType.deduplicator:
         if (!mounted) break;
         await Navigator.push(
@@ -275,6 +301,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
                   ? 'Found ${res.data.length} orphaned folder(s).'
                   : 'Run on Android device to inspect Android/data & obb.');
         });
+        if (res.supported && res.data.isNotEmpty) {
+          _notifyResultsReady('Found ${res.data.length} orphaned folder(s)');
+        }
       case CleanerModuleType.systemCleaner:
         final res = await _bridge.scanSystemJunk(
           exclusions: _activeExclusions,
@@ -291,6 +320,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
               ? 'Found ${res.data.length} match(es) across stock & custom rules.'
               : 'Run on Android device to scan system junk rules.';
         });
+        if (res.supported) {
+          _notifyResultsReady('Found ${res.data.length} system junk match(es)');
+        }
       case CleanerModuleType.mediaSqueeze:
         if (!mounted) break;
         await Navigator.push(
@@ -451,6 +483,51 @@ class _ModulesPanelState extends State<ModulesPanel> {
     }
   }
 
+  void _notifyResultsReady(String message) {
+    if (!mounted || widget.controller.activeTab != 1) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    _snackTimer?.cancel();
+    messenger.clearSnackBars();
+    final controller = messenger.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: SiftixColors.ink,
+        duration: const Duration(seconds: 4),
+        margin: const EdgeInsets.fromLTRB(20, 0, 20, 92),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        content: Text(
+          message,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12, color: Colors.white),
+        ),
+        action: SnackBarAction(
+          label: 'View',
+          textColor: SiftixColors.orange,
+          onPressed: () {
+            _snackTimer?.cancel();
+            final ctx = _resultsKey.currentContext;
+            if (ctx != null) {
+              Scrollable.ensureVisible(
+                ctx,
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOut,
+              );
+            }
+          },
+        ),
+      ),
+    );
+    // Guarantee informational scan SnackBars close even if a11y services hold actions open.
+    _snackTimer = Timer(const Duration(seconds: 4), () {
+      if (!mounted) return;
+      try {
+        controller.close();
+      } catch (_) {}
+    });
+  }
+
   void _togglePath(String path) {
     setState(() {
       if (_selectedPaths.contains(path)) {
@@ -550,8 +627,19 @@ class _ModulesPanelState extends State<ModulesPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Backend & Shizuku Capability Strip (collapsible)
-        if (caps != null)
+        // Access & Diagnostics Card (clearly separated from Cleaning Tools)
+        if (caps != null) ...[
+          const Padding(
+            padding: EdgeInsets.only(left: 2, bottom: 6),
+            child: Text(
+              'Access & diagnostics',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: SiftixColors.muted,
+              ),
+            ),
+          ),
           Container(
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 10),
@@ -617,8 +705,24 @@ class _ModulesPanelState extends State<ModulesPanel> {
                         label: const Text('Shizuku: Stopped',
                             style: TextStyle(fontSize: 11)),
                         onPressed: () {
-                          setState(() => _statusMessage =
-                              'Open the Shizuku app and start it (Wireless Debugging) to unlock Android/data caches & Trim Caches.');
+                          const msg =
+                              'Open the Shizuku app and start it (Wireless Debugging) to unlock Android/data caches & Trim Caches.';
+                          setState(() => _statusMessage = msg);
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                            SnackBar(
+                              behavior: SnackBarBehavior.floating,
+                              backgroundColor: SiftixColors.ink,
+                              margin: const EdgeInsets.fromLTRB(20, 0, 20, 92),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              content: const Text(
+                                msg,
+                                style: TextStyle(
+                                    fontSize: 12, color: Colors.white),
+                              ),
+                            ),
+                          );
                         },
                       ),
                     if (!caps.hasUsageAccess)
@@ -721,7 +825,31 @@ class _ModulesPanelState extends State<ModulesPanel> {
               ],
             ),
           ),
+        ],
 
+        const Padding(
+          padding: EdgeInsets.only(left: 2, bottom: 6),
+          child: Row(
+            children: [
+              Text(
+                'Quick tools',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: SiftixColors.muted,
+                ),
+              ),
+              SizedBox(width: 6),
+              Text(
+                '· 9 tools',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: SiftixColors.mutedLight,
+                ),
+              ),
+            ],
+          ),
+        ),
         // One-Tap Sweep + Silent Shizuku Cache Trim (100% free, no root)
         Row(
           children: [
@@ -766,12 +894,16 @@ class _ModulesPanelState extends State<ModulesPanel> {
         ),
         const SizedBox(height: 10),
 
-        // Quick Tools Grid (All formerly Pro features — 100% free, zero clipping!)
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        // Quick Tools 3-Column Grid (zero clipping, all formerly Pro tools free!)
+        GridView.count(
+          crossAxisCount: 3,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 1.55,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
           children: [
-            _QuickToolChip(
+            _QuickToolTile(
               icon: Icons.swipe_rounded,
               label: 'Swiper',
               onTap: () => Navigator.push(
@@ -784,7 +916,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
                 ),
               ),
             ),
-            _QuickToolChip(
+            _QuickToolTile(
               icon: Icons.tune_rounded,
               label: 'AppControl',
               onTap: () => Navigator.push(
@@ -794,32 +926,45 @@ class _ModulesPanelState extends State<ModulesPanel> {
                 ),
               ),
             ),
-            _QuickToolChip(
+            _QuickToolTile(
+              icon: Icons.video_file_outlined,
+              label: 'Large Files',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => LargeFilesScreen(
+                    controller: widget.controller,
+                    bridge: _bridge,
+                  ),
+                ),
+              ),
+            ),
+            _QuickToolTile(
               icon: Icons.rule_rounded,
-              label: 'Custom Rules',
+              label: 'Rules',
               onTap: () => showCustomRulesSheet(context, widget.controller),
             ),
-            _QuickToolChip(
+            _QuickToolTile(
               icon: Icons.chat_bubble_outline_rounded,
               label: 'App Media',
               onTap: _scanMessengerJunk,
             ),
-            _QuickToolChip(
+            _QuickToolTile(
               icon: Icons.photo_library_outlined,
-              label: 'Similar Photos',
+              label: 'Similar',
               onTap: _scanSimilarPhotos,
             ),
-            _QuickToolChip(
+            _QuickToolTile(
               icon: Icons.history_rounded,
               label: 'Reports',
               onTap: () => showReportsSheet(context, widget.controller),
             ),
-            _QuickToolChip(
+            _QuickToolTile(
               icon: Icons.download_rounded,
               label: 'Export',
               onTap: _exportBackup,
             ),
-            _QuickToolChip(
+            _QuickToolTile(
               icon: Icons.upload_rounded,
               label: 'Import',
               onTap: _importBackup,
@@ -927,6 +1072,30 @@ class _ModulesPanelState extends State<ModulesPanel> {
             ),
           ),
 
+        const SizedBox(height: 8),
+        const Padding(
+          padding: EdgeInsets.only(left: 2, bottom: 6),
+          child: Row(
+            children: [
+              Text(
+                'Cleaning modules',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: SiftixColors.muted,
+                ),
+              ),
+              SizedBox(width: 6),
+              Text(
+                '· 6 core modules',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: SiftixColors.mutedLight,
+                ),
+              ),
+            ],
+          ),
+        ),
         ...CleanerModuleType.values.map((module) {
           final isBusy = _runningModule == module;
           return Padding(
@@ -1002,7 +1171,8 @@ class _ModulesPanelState extends State<ModulesPanel> {
           );
         }),
 
-        // Live Native Results Cards
+        // Live Native Results Cards (scroll anchor for View SnackBar action)
+        SizedBox(key: _resultsKey, height: 4),
         if (_volumes.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text('Volumes', style: Theme.of(context).textTheme.titleMedium),
@@ -1055,11 +1225,24 @@ class _ModulesPanelState extends State<ModulesPanel> {
               ),
             )
           else
-            ..._breakdown.map((b) => _SimpleResultRow(
-                  title: b.category,
-                  subtitle: '${b.count} files',
-                  trailing: formatExactBytes(b.totalBytes),
-                )),
+            ..._breakdown.map((b) {
+              final restrictedNonMedia = caps != null &&
+                  !caps.hasAllFilesAccess &&
+                  caps.scopedStorageActive &&
+                  b.count == 0 &&
+                  (b.category == 'Documents' ||
+                      b.category == 'APKs' ||
+                      b.category == 'Other Files');
+              return _SimpleResultRow(
+                title: b.category,
+                subtitle: restrictedNonMedia
+                    ? 'Needs All-Files Access to inspect'
+                    : '${b.count} files',
+                trailing: restrictedNonMedia
+                    ? 'Restricted'
+                    : formatExactBytes(b.totalBytes),
+              );
+            }),
         ],
         if (_dirEntries.isNotEmpty) ...[
           const SizedBox(height: 10),
@@ -1149,9 +1332,13 @@ class _ModulesPanelState extends State<ModulesPanel> {
           const SizedBox(height: 6),
           ..._corpseFolders.take(20).map((f) {
             final p = '${f['path']}';
+            final source = '${f['source'] ?? 'standard'}';
+            final confidence = source == 'shizuku'
+                ? 'Uninstalled package · verify before deleting'
+                : 'Possible leftover · manual review required';
             return _SimpleResultRow(
               title: '${f['name']}',
-              subtitle: '${f['source'] ?? 'standard'} · $p',
+              subtitle: '$confidence · ${relativeStoragePath(p, folderOnly: true)}',
               trailing:
                   formatExactBytes((f['sizeBytes'] as num?)?.toInt() ?? 0),
               selected: _selectedPaths.contains(p),
@@ -1200,9 +1387,11 @@ class _ModulesPanelState extends State<ModulesPanel> {
           const SizedBox(height: 6),
           ..._systemJunk.take(25).map((f) {
             final p = '${f['path']}';
+            final isSafe = (f['safe'] as bool?) == true;
             return _SimpleResultRow(
-              title: '${f['name']}',
-              subtitle: '${f['rule']} · $p',
+              title: middleEllipsisFilename('${f['name']}'),
+              subtitle:
+                  '${f['rule']}${isSafe ? ' · safe rule' : ' · review'} · ${relativeStoragePath(p, folderOnly: true)}',
               trailing:
                   formatExactBytes((f['sizeBytes'] as num?)?.toInt() ?? 0),
               selected: _selectedPaths.contains(p),
@@ -1210,13 +1399,14 @@ class _ModulesPanelState extends State<ModulesPanel> {
             );
           }),
         ],
+        const SizedBox(height: 112),
       ],
     );
   }
 }
 
-class _QuickToolChip extends StatelessWidget {
-  const _QuickToolChip({
+class _QuickToolTile extends StatelessWidget {
+  const _QuickToolTile({
     required this.icon,
     required this.label,
     required this.onTap,
@@ -1228,14 +1418,36 @@ class _QuickToolChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ActionChip(
-        avatar: Icon(icon, size: 15, color: SiftixColors.ink),
-        label: Text(label, style: const TextStyle(fontSize: 11.5)),
-        backgroundColor: SiftixColors.surface,
-        side: const BorderSide(color: SiftixColors.border),
-        onPressed: onTap,
+    return Material(
+      color: SiftixColors.surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: SiftixColors.border),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 19, color: SiftixColors.ink),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: SiftixColors.ink,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

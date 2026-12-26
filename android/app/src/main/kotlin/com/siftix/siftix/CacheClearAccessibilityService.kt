@@ -74,7 +74,8 @@ class CacheClearAccessibilityService : AccessibilityService() {
         disarm()
     }
 
-    private fun clickExactLabel(node: AccessibilityNodeInfo, labels: Set<String>): Boolean {
+    private fun clickExactLabel(node: AccessibilityNodeInfo, labels: Set<String>, depth: Int = 0): Boolean {
+        if (depth > 14) return false
         val text = node.text?.toString()?.trim()?.lowercase().orEmpty()
         val desc = node.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
         if ((text in labels || desc in labels) && node.isEnabled) {
@@ -82,7 +83,7 @@ class CacheClearAccessibilityService : AccessibilityService() {
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            if (clickExactLabel(child, labels)) return true
+            if (clickExactLabel(child, labels, depth + 1)) return true
         }
         return false
     }

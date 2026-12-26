@@ -36,6 +36,7 @@ import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
@@ -51,6 +52,7 @@ import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -82,6 +84,37 @@ class StorageBridge(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val shizukuOps = ShizukuOps(context)
     private val squeezeHistoryPrefs = context.getSharedPreferences("tuya_squeeze_history", Context.MODE_PRIVATE)
+    private val dedupCancelled = AtomicBoolean(false)
+    @Volatile
+    private var dedupEventSink: EventChannel.EventSink? = null
+
+    fun setDedupProgressSink(sink: EventChannel.EventSink?) {
+        dedupEventSink = sink
+    }
+
+    private fun emitDedupProgress(
+        stage: String,
+        processed: Int,
+        total: Int,
+        startMs: Long,
+        cancelled: Boolean = false
+    ) {
+        val sink = dedupEventSink ?: return
+        val payload = mapOf(
+            "stage" to stage,
+            "processed" to processed,
+            "total" to total,
+            "elapsedMs" to (System.currentTimeMillis() - startMs).coerceAtLeast(0L),
+            "cancelled" to cancelled
+        )
+        mainHandler.post {
+            try {
+                sink.success(payload)
+            } catch (_: Throwable) {
+                // Sink detached during screen close
+            }
+        }
+    }
 
     // Pending Activity-result callbacks
     private var pendingSafPick: MethodChannel.Result? = null
@@ -94,8 +127,10 @@ class StorageBridge(
     private var pendingPermsResult: MethodChannel.Result? = null
 
     fun dispose() {
+        dedupCancelled.set(true)
+        dedupEventSink = null
         shizukuOps.unbind()
-        executor.shutdownNow()
+        executor.shutdown()
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -134,6 +169,10 @@ class StorageBridge(
                 val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
                 val minBytes = (call.argument<Number>("minSizeBytes") ?: 102400L).toLong()
                 runAsync(result) { scanDuplicates(exclusions, minBytes) }
+            }
+            "cancelDuplicateScan" -> {
+                dedupCancelled.set(true)
+                result.success(true)
             }
             "scanSimilarPhotos" -> {
                 val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
@@ -249,7 +288,15 @@ class StorageBridge(
                 val paths = call.argument<List<String>>("paths") ?: emptyList()
                 val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
                 val useShizuku = call.argument<Boolean>("useShizuku") ?: true
-                runAsync(result) { deleteFiles(paths, exclusions, useShizuku) }
+                val rawMeta = call.argument<Map<*, *>>("expectedMeta")
+                val expectedMeta = rawMeta?.entries?.mapNotNull { (k, v) ->
+                    val pathKey = k as? String ?: return@mapNotNull null
+                    val metaMap = v as? Map<*, *> ?: return@mapNotNull null
+                    val size = (metaMap["sizeBytes"] as? Number)?.toLong() ?: return@mapNotNull null
+                    val mtime = (metaMap["lastModifiedMs"] as? Number)?.toLong() ?: 0L
+                    pathKey to (size to mtime)
+                }?.toMap()
+                runAsync(result) { deleteFiles(paths, exclusions, useShizuku, expectedMeta) }
             }
             "trashMedia" -> {
                 val uris = call.argument<List<String>>("uris") ?: emptyList()
@@ -295,13 +342,17 @@ class StorageBridge(
             }
             "openAppSettings" -> {
                 val pkg = call.argument<String>("packageName") ?: context.packageName
-                startSettingsIntent(
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:$pkg")
+                if (PathSafety.isLikelyPackageName(pkg)) {
+                    startSettingsIntent(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:$pkg")
+                        )
                     )
-                )
-                result.success(true)
+                    result.success(true)
+                } else {
+                    result.success(false)
+                }
             }
             "getLatestRelease" -> {
                 val repo = call.argument<String>("repo") ?: "sahaya-savari/tuya-cleaner"
@@ -309,10 +360,12 @@ class StorageBridge(
             }
             "openUrl" -> {
                 val url = call.argument<String>("url") ?: ""
-                if (url.isNotBlank()) {
-                    startSettingsIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                if (PathSafety.isSafeExternalUrl(url)) {
+                    startSettingsIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url.trim())))
+                    result.success(true)
+                } else {
+                    result.success(false)
                 }
-                result.success(true)
             }
             else -> result.notImplemented()
         }
@@ -411,6 +464,10 @@ class StorageBridge(
     }
 
     private fun runAsync(result: MethodChannel.Result, block: () -> Any?) {
+        if (executor.isShutdown) {
+            result.error("DISPOSED", "StorageBridge has been disposed", null)
+            return
+        }
         executor.execute {
             try {
                 val value = block()
@@ -771,7 +828,7 @@ class StorageBridge(
             // Only scan empty directories when All-Files Access is granted so Scoped Storage
             // never hides media files and causes false-positive empty folders.
             for (dir in visitedDirs.asReversed()) {
-                if (PathSafety.isProtectedStandardDir(dir)) continue
+                if (PathSafety.isProtectedStandardDir(dir) || PathSafety.isUnderBackupDir(dir)) continue
                 if (PathSafety.isExcluded(dir.absolutePath, exclusions)) continue
                 val contents = try {
                     dir.listFiles()
@@ -887,7 +944,16 @@ class StorageBridge(
 
         if (hasUsage) {
             val statsManager = context.getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
-            val packages = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+            val packages = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getInstalledApplications(0)
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
             for (app in packages) {
                 if (PathSafety.isExcluded(app.packageName, exclusions)) continue
                 try {
@@ -1057,18 +1123,31 @@ class StorageBridge(
     // 5. Deduplicator: 3-stage exact SHA-256 + perceptual dHash similar photos
     // -------------------------------------------------------------------------
     private fun scanDuplicates(exclusions: List<String>, minSizeBytes: Long): List<Map<String, Any>> {
+        dedupCancelled.set(false)
+        val startMs = System.currentTimeMillis()
+        emitDedupProgress("discovering", 0, -1, startMs)
+
         val bySize = mutableMapOf<Long, MutableList<File>>()
         val uri = MediaStore.Files.getContentUri("external")
         val projection = arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE)
+        var discovered = 0
 
         try {
             context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
                 val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
                 val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
                 while (cursor.moveToNext()) {
+                    if (dedupCancelled.get()) {
+                        emitDedupProgress("cancelled", discovered, -1, startMs, cancelled = true)
+                        return emptyList()
+                    }
                     if (dataIdx < 0 || sizeIdx < 0) continue
                     val path = cursor.getString(dataIdx) ?: continue
                     val size = cursor.getLong(sizeIdx)
+                    discovered++
+                    if (discovered % 100 == 0) {
+                        emitDedupProgress("discovering", discovered, -1, startMs)
+                    }
                     if (size < minSizeBytes || PathSafety.isExcluded(path, exclusions)) continue
                     val file = File(path)
                     if (file.isFile && !PathSafety.isSymlink(file) && file.canRead()) {
@@ -1077,40 +1156,88 @@ class StorageBridge(
                 }
             }
         } catch (_: SecurityException) {
+            emitDedupProgress("done", 0, 0, startMs)
             return emptyList()
         }
 
+        val partialCandidates = bySize.entries.filter { it.value.size >= 2 }
+        val partialTotal = partialCandidates.sumOf { it.value.size }
+        var partialDone = 0
+        emitDedupProgress("quick_hash", 0, partialTotal, startMs)
+
         val byPartial = mutableMapOf<String, MutableList<File>>()
-        for ((size, files) in bySize) {
-            if (files.size < 2) continue
+        for ((size, files) in partialCandidates) {
             for (file in files) {
-                val partial = sha256Partial(file, size) ?: continue
-                byPartial.getOrPut("$size:$partial") { mutableListOf() }.add(file)
+                if (dedupCancelled.get()) {
+                    emitDedupProgress("cancelled", partialDone, partialTotal, startMs, cancelled = true)
+                    return emptyList()
+                }
+                val partial = sha256Partial(file, size, dedupCancelled)
+                if (dedupCancelled.get()) {
+                    emitDedupProgress("cancelled", partialDone, partialTotal, startMs, cancelled = true)
+                    return emptyList()
+                }
+                partialDone++
+                if (partialDone % 10 == 0 || partialDone == partialTotal) {
+                    emitDedupProgress("quick_hash", partialDone, partialTotal, startMs)
+                }
+                if (partial != null) {
+                    byPartial.getOrPut("$size:$partial") { mutableListOf() }.add(file)
+                }
             }
         }
+
+        val fullCandidates = byPartial.entries.filter { it.value.size >= 2 }
+        val fullTotal = fullCandidates.sumOf { it.value.size }
+        var fullDone = 0
+        emitDedupProgress("full_hash", 0, fullTotal, startMs)
 
         val byFull = mutableMapOf<String, MutableList<String>>()
-        for ((_, files) in byPartial) {
-            if (files.size < 2) continue
+        for ((_, files) in fullCandidates) {
             for (file in files) {
-                val full = sha256Full(file) ?: continue
-                byFull.getOrPut(full) { mutableListOf() }.add(file.absolutePath)
+                if (dedupCancelled.get()) {
+                    emitDedupProgress("cancelled", fullDone, fullTotal, startMs, cancelled = true)
+                    return emptyList()
+                }
+                val full = sha256Full(file, dedupCancelled)
+                if (dedupCancelled.get()) {
+                    emitDedupProgress("cancelled", fullDone, fullTotal, startMs, cancelled = true)
+                    return emptyList()
+                }
+                fullDone++
+                emitDedupProgress("full_hash", fullDone, fullTotal, startMs)
+                if (full != null) {
+                    byFull.getOrPut(full) { mutableListOf() }.add(file.absolutePath)
+                }
             }
         }
 
-        return byFull.entries
+        emitDedupProgress("grouping", fullDone, fullTotal, startMs)
+        val result = byFull.entries
             .filter { it.value.size >= 2 }
             .map { (hash, paths) ->
-                val size = File(paths.first()).length()
+                val sortedPaths = paths.sortedBy { File(it).lastModified() }
+                val firstFile = File(sortedPaths.first())
+                val size = firstFile.length()
+                val fileMeta = sortedPaths.associateWith { p ->
+                    val f = File(p)
+                    mapOf(
+                        "sizeBytes" to f.length(),
+                        "lastModifiedMs" to f.lastModified()
+                    )
+                }
                 mapOf(
                     "hash" to hash.take(16),
                     "sizeBytes" to size,
-                    "paths" to paths.sortedBy { File(it).lastModified() },
-                    "isSimilar" to false
+                    "paths" to sortedPaths,
+                    "isSimilar" to false,
+                    "fileMeta" to fileMeta
                 )
             }
             .sortedByDescending { (it["sizeBytes"] as Long) * ((it["paths"] as List<*>).size - 1) }
             .take(80)
+        emitDedupProgress("done", fullTotal, fullTotal, startMs)
+        return result
     }
 
     /**
@@ -1118,6 +1245,9 @@ class StorageBridge(
      * Human review is always recommended before deleting visually similar shots.
      */
     private fun scanSimilarPhotos(exclusions: List<String>, maxDistance: Int): List<Map<String, Any>> {
+        dedupCancelled.set(false)
+        val startMs = System.currentTimeMillis()
+        emitDedupProgress("discovering", 0, 400, startMs)
         val hashed = mutableListOf<Triple<String, Long, Long>>() // path, size, dhash
         val uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val proj = arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE)
@@ -1127,6 +1257,10 @@ class StorageBridge(
                 val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
                 var count = 0
                 while (c.moveToNext() && count < 400) {
+                    if (dedupCancelled.get()) {
+                        emitDedupProgress("cancelled", count, 400, startMs, cancelled = true)
+                        return emptyList()
+                    }
                     val path = (if (dataIdx >= 0) c.getString(dataIdx) else null) ?: continue
                     val size = if (sizeIdx >= 0) c.getLong(sizeIdx) else 0L
                     if (size <= 0L || PathSafety.isExcluded(path, exclusions)) continue
@@ -1135,15 +1269,24 @@ class StorageBridge(
                     val dh = computeDHash(file) ?: continue
                     hashed.add(Triple(file.absolutePath, size, dh))
                     count++
+                    if (count % 10 == 0) {
+                        emitDedupProgress("quick_hash", count, 400, startMs)
+                    }
                 }
             }
         } catch (_: SecurityException) {
+            emitDedupProgress("done", 0, 0, startMs)
             return emptyList()
         }
 
+        emitDedupProgress("grouping", hashed.size, hashed.size, startMs)
         val used = BooleanArray(hashed.size)
         val groups = mutableListOf<Map<String, Any>>()
         for (i in hashed.indices) {
+            if (dedupCancelled.get()) {
+                emitDedupProgress("cancelled", i, hashed.size, startMs, cancelled = true)
+                return emptyList()
+            }
             if (used[i]) continue
             val groupPaths = mutableListOf(hashed[i].first)
             var minSize = hashed[i].second
@@ -1158,16 +1301,25 @@ class StorageBridge(
             }
             if (groupPaths.size >= 2) {
                 used[i] = true
+                val fileMeta = groupPaths.associateWith { p ->
+                    val f = File(p)
+                    mapOf(
+                        "sizeBytes" to f.length(),
+                        "lastModifiedMs" to f.lastModified()
+                    )
+                }
                 groups.add(
                     mapOf(
                         "hash" to java.lang.Long.toHexString(hashed[i].third),
                         "sizeBytes" to minSize,
                         "paths" to groupPaths,
-                        "isSimilar" to true
+                        "isSimilar" to true,
+                        "fileMeta" to fileMeta
                     )
                 )
             }
         }
+        emitDedupProgress("done", hashed.size, hashed.size, startMs)
         return groups.take(40)
     }
 
@@ -1202,37 +1354,46 @@ class StorageBridge(
         return (Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114) / 1000
     }
 
-    private fun sha256Partial(file: File, size: Long): String? {
+    private fun sha256Partial(
+        file: File,
+        size: Long,
+        cancelFlag: AtomicBoolean? = null
+    ): String? {
         return try {
             val digest = MessageDigest.getInstance("SHA-256")
             val chunk = 65536
             val buffer = ByteArray(chunk)
             RandomAccessFile(file, "r").use { raf ->
+                if (cancelFlag?.get() == true) return null
                 val headRead = raf.read(buffer)
                 if (headRead > 0) digest.update(buffer, 0, headRead)
                 if (size > chunk * 2L) {
+                    if (cancelFlag?.get() == true) return null
                     raf.seek(size - chunk)
                     val tailRead = raf.read(buffer)
                     if (tailRead > 0) digest.update(buffer, 0, tailRead)
                 }
             }
+            if (cancelFlag?.get() == true) return null
             digest.digest().joinToString("") { "%02x".format(it) }
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun sha256Full(file: File): String? {
+    private fun sha256Full(file: File, cancelFlag: AtomicBoolean? = null): String? {
         return try {
             val digest = MessageDigest.getInstance("SHA-256")
             val buffer = ByteArray(65536)
             FileInputStream(file).use { input ->
                 var read = input.read(buffer)
                 while (read > 0) {
+                    if (cancelFlag?.get() == true) return null
                     digest.update(buffer, 0, read)
                     read = input.read(buffer)
                 }
             }
+            if (cancelFlag?.get() == true) return null
             digest.digest().joinToString("") { "%02x".format(it) }
         } catch (_: Exception) {
             null
@@ -1429,17 +1590,21 @@ class StorageBridge(
             act.startActivityForResult(intent, REQ_EXPORT_APK)
         } else {
             // Fallback: copy to cache and share via FileProvider
-            val dir = File(context.cacheDir, "apk_exports").apply { mkdirs() }
-            val dst = File(dir, "$packageName.apk")
-            FileInputStream(src).use { input -> FileOutputStream(dst).use { output -> input.copyTo(output) } }
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", dst)
-            val share = Intent(Intent.ACTION_SEND).apply {
-                type = "application/vnd.android.package-archive"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                val dir = File(context.cacheDir, "apk_exports").apply { mkdirs() }
+                val dst = File(dir, "$packageName.apk")
+                FileInputStream(src).use { input -> FileOutputStream(dst).use { output -> input.copyTo(output) } }
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", dst)
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/vnd.android.package-archive"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(Intent.createChooser(share, "Export APK").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                result.success(true)
+            } catch (_: Throwable) {
+                result.success(false)
             }
-            context.startActivity(Intent.createChooser(share, "Export APK").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            result.success(true)
         }
     }
 
@@ -1583,19 +1748,35 @@ class StorageBridge(
         copyExifMetadata(source, tempOut)
 
         val finalTarget = if (replaceOriginal && source.canWrite()) {
-            val replaced = File(parent, "${source.nameWithoutExtension}.$ext")
-            val moved = tempOut.renameTo(replaced)
-            if (moved) {
+            val replaced = uniqueOutputFile(parent, source.nameWithoutExtension, ext)
+            val moved = moveOrCopyVerified(tempOut, replaced)
+            if (moved && replaced.exists() && replaced.length() > 0L) {
                 if (replaced.canonicalPath != source.canonicalPath) {
                     source.delete()
                 }
                 replaced
             } else {
-                tempOut
+                tempOut.delete()
+                return mapOf(
+                    "success" to false,
+                    "reason" to "Could not finalize compressed output safely",
+                    "originalBytes" to originalBytes,
+                    "compressedBytes" to 0L
+                )
             }
         } else {
             val copyTarget = uniqueOutputFile(parent, "${source.nameWithoutExtension}_squeezed", ext)
-            if (tempOut.renameTo(copyTarget)) copyTarget else tempOut
+            if (moveOrCopyVerified(tempOut, copyTarget)) {
+                copyTarget
+            } else {
+                tempOut.delete()
+                return mapOf(
+                    "success" to false,
+                    "reason" to "Could not save compressed copy safely",
+                    "originalBytes" to originalBytes,
+                    "compressedBytes" to 0L
+                )
+            }
         }
 
         // Record output hash so future runs skip re-compressing it.
@@ -1635,6 +1816,10 @@ class StorageBridge(
         val parent = source.parentFile ?: context.cacheDir
         val tempOut = File(parent, ".tuya_vid_${System.nanoTime()}.mp4")
 
+        if (executor.isShutdown) {
+            result.success(mapOf("success" to false, "reason" to "Bridge disposed"))
+            return
+        }
         executor.execute {
             val sourceHash = sha256Full(source)
             if (sourceHash != null && squeezeHistoryPrefs.contains(sourceHash)) {
@@ -1653,6 +1838,7 @@ class StorageBridge(
 
             val latch = CountDownLatch(1)
             val errRef = AtomicReference<String?>(null)
+            val transformerRef = AtomicReference<Transformer?>(null)
             mainHandler.post {
                 try {
                     val transformer = Transformer.Builder(context)
@@ -1671,6 +1857,7 @@ class StorageBridge(
                             }
                         })
                         .build()
+                    transformerRef.set(transformer)
                     val mediaItem = MediaItem.fromUri(Uri.fromFile(source))
                     val edited = EditedMediaItem.Builder(mediaItem).build()
                     transformer.start(edited, tempOut.absolutePath)
@@ -1682,6 +1869,18 @@ class StorageBridge(
 
             val finished = latch.await(180L, TimeUnit.SECONDS)
             if (!finished || errRef.get() != null) {
+                if (!finished) {
+                    val cancelLatch = CountDownLatch(1)
+                    mainHandler.post {
+                        try {
+                            transformerRef.get()?.cancel()
+                        } catch (_: Throwable) {
+                        } finally {
+                            cancelLatch.countDown()
+                        }
+                    }
+                    cancelLatch.await(3L, TimeUnit.SECONDS)
+                }
                 tempOut.delete()
                 mainHandler.post {
                     result.success(
@@ -1714,14 +1913,43 @@ class StorageBridge(
             }
 
             val finalTarget = if (replaceOriginal && source.canWrite()) {
-                val replaced = File(parent, "${source.nameWithoutExtension}.mp4")
-                if (tempOut.renameTo(replaced)) {
+                val replaced = uniqueOutputFile(parent, source.nameWithoutExtension, "mp4")
+                val moved = moveOrCopyVerified(tempOut, replaced)
+                if (moved && replaced.exists() && replaced.length() > 0L) {
                     if (replaced.canonicalPath != source.canonicalPath) source.delete()
                     replaced
-                } else tempOut
+                } else {
+                    tempOut.delete()
+                    mainHandler.post {
+                        result.success(
+                            mapOf(
+                                "success" to false,
+                                "reason" to "Could not finalize compressed video safely",
+                                "originalBytes" to originalBytes,
+                                "compressedBytes" to 0L
+                            )
+                        )
+                    }
+                    return@execute
+                }
             } else {
                 val copyTarget = uniqueOutputFile(parent, "${source.nameWithoutExtension}_squeezed", "mp4")
-                if (tempOut.renameTo(copyTarget)) copyTarget else tempOut
+                if (moveOrCopyVerified(tempOut, copyTarget)) {
+                    copyTarget
+                } else {
+                    tempOut.delete()
+                    mainHandler.post {
+                        result.success(
+                            mapOf(
+                                "success" to false,
+                                "reason" to "Could not save compressed video copy safely",
+                                "originalBytes" to originalBytes,
+                                "compressedBytes" to 0L
+                            )
+                        )
+                    }
+                    return@execute
+                }
             }
 
             sha256Full(finalTarget)?.let { squeezeHistoryPrefs.edit().putString(it, "video_compressed").apply() }
@@ -1740,6 +1968,9 @@ class StorageBridge(
             }
         }
     }
+
+    private fun moveOrCopyVerified(src: File, dst: File): Boolean =
+        PathSafety.moveOrCopyVerified(src, dst)
 
     /**
      * Clean-room expendable Android/media messenger rules (user-accessible only).
@@ -1771,15 +2002,8 @@ class StorageBridge(
         return out.sortedByDescending { (it["sizeBytes"] as Long) }
     }
 
-    private fun uniqueOutputFile(parent: File, baseName: String, ext: String): File {
-        var candidate = File(parent, "$baseName.$ext")
-        var counter = 1
-        while (candidate.exists() && counter < 10_000) {
-            candidate = File(parent, "${baseName}_$counter.$ext")
-            counter++
-        }
-        return candidate
-    }
+    private fun uniqueOutputFile(parent: File, baseName: String, ext: String): File =
+        PathSafety.uniqueOutputFile(parent, baseName, ext)
 
     private fun copyExifMetadata(src: File, dst: File) {
         val tags = listOf(
@@ -1953,8 +2177,8 @@ class StorageBridge(
             result.success(false)
             return
         }
-        val mediaPaths = paths.filter { PathSafety.isMediaFile(it) }
-        if (mediaPaths.isEmpty()) {
+        val mediaPaths = paths.filter { PathSafety.isMediaFile(it) && !PathSafety.isSymlink(File(it)) }
+        if (mediaPaths.isEmpty() || executor.isShutdown) {
             result.success(false)
             return
         }
@@ -1981,13 +2205,18 @@ class StorageBridge(
             }
             mainHandler.post {
                 val act = activity
-                if (uris.isEmpty() || act == null) {
+                if (uris.isEmpty() || act == null || act.isFinishing || act.isDestroyed) {
                     result.success(false)
                 } else {
-                    pendingTrash = result
-                    val pi = MediaStore.createTrashRequest(context.contentResolver, uris, true)
-                    @Suppress("DEPRECATION")
-                    act.startIntentSenderForResult(pi.intentSender, REQ_TRASH_MEDIA, null, 0, 0, 0)
+                    try {
+                        pendingTrash = result
+                        val pi = MediaStore.createTrashRequest(context.contentResolver, uris, true)
+                        @Suppress("DEPRECATION")
+                        act.startIntentSenderForResult(pi.intentSender, REQ_TRASH_MEDIA, null, 0, 0, 0)
+                    } catch (_: Throwable) {
+                        pendingTrash = null
+                        result.success(false)
+                    }
                 }
             }
         }
@@ -2082,8 +2311,10 @@ class StorageBridge(
     private fun deleteFiles(
         paths: List<String>,
         exclusions: List<String>,
-        useShizuku: Boolean
+        useShizuku: Boolean,
+        expectedMeta: Map<String, Pair<Long, Long>>? = null
     ): Map<String, Any> {
+        val effectiveExclusions = PathSafety.mergeDefaultExclusions(exclusions)
         val allowedRoots = listOf(
             Environment.getExternalStorageDirectory().absolutePath,
             context.cacheDir.absolutePath
@@ -2091,20 +2322,25 @@ class StorageBridge(
         val deletedPaths = mutableListOf<String>()
         val failedPaths = mutableListOf<String>()
         val skippedProtected = mutableListOf<String>()
+        val skippedChanged = mutableListOf<String>()
         val shizukuQueue = mutableListOf<String>()
         var freedBytes = 0L
 
         for (raw in paths) {
-            if (raw.contains("..") || PathSafety.isExcluded(raw, exclusions)) {
+            if (raw.contains("..") || PathSafety.isExcluded(raw, effectiveExclusions)) {
                 skippedProtected.add(raw)
                 continue
             }
             val file = File(raw)
+            if (PathSafety.isSymlink(file)) {
+                skippedProtected.add(raw)
+                continue
+            }
             if (PathSafety.isProtectedStandardDir(file) && file.isDirectory) {
                 skippedProtected.add(raw)
                 continue
             }
-            if (!PathSafety.isSafeDeletionTarget(file, allowedRoots, exclusions)) {
+            if (!PathSafety.isSafeDeletionTarget(file, allowedRoots, effectiveExclusions)) {
                 if (useShizuku && (raw.contains("/Android/data/") || raw.contains("/Android/obb/"))) {
                     shizukuQueue.add(raw)
                 } else {
@@ -2120,15 +2356,30 @@ class StorageBridge(
                 }
                 continue
             }
-            val size = if (file.isDirectory) PathSafety.safeDirSize(file) else file.length().coerceAtLeast(0L)
-            val ok = try {
-                file.deleteRecursively()
-            } catch (_: Exception) {
-                false
+            if (file.isFile && expectedMeta != null) {
+                val expected = expectedMeta[raw]
+                if (expected != null) {
+                    val (expSize, expMtime) = expected
+                    val sizeMismatch = file.length() != expSize
+                    val mtimeMismatch = expMtime > 0L && kotlin.math.abs(file.lastModified() - expMtime) > 2000L
+                    if (sizeMismatch || mtimeMismatch) {
+                        skippedChanged.add(raw)
+                        continue
+                    }
+                }
             }
-            if (ok) {
+            val outcome = try {
+                PathSafety.safeDeleteDetailed(file, effectiveExclusions, allowedRoots)
+            } catch (_: Exception) {
+                PathSafety.DeleteOutcome(false, 0, listOf(raw), emptyList(), emptyList(), 0L)
+            }
+            freedBytes += outcome.freedBytes
+            if (outcome.allSucceeded) {
                 deletedPaths.add(raw)
-                freedBytes += size
+            } else if (outcome.skippedUnsafe.isNotEmpty()) {
+                skippedProtected.addAll(outcome.skippedUnsafe)
+            } else if (outcome.skippedMissing.isNotEmpty() && outcome.deletedCount == 0 && outcome.failedPaths.isEmpty()) {
+                failedPaths.add(raw)
             } else if (useShizuku && (raw.contains("/Android/data/") || raw.contains("/Android/obb/") || raw.contains("/Android/media/"))) {
                 shizukuQueue.add(raw)
             } else {
@@ -2155,7 +2406,7 @@ class StorageBridge(
                     val resp = JSONObject(
                         service.deleteAndroidPaths(
                             JSONArray(shizukuQueue).toString(),
-                            JSONArray(exclusions).toString(),
+                            JSONArray(effectiveExclusions).toString(),
                             JSONArray(installedPkgs.toList()).toString()
                         )
                     )
@@ -2181,7 +2432,8 @@ class StorageBridge(
             "freedBytes" to freedBytes,
             "deletedPaths" to deletedPaths,
             "failedPaths" to failedPaths,
-            "skippedProtected" to skippedProtected
+            "skippedProtected" to skippedProtected,
+            "skippedChanged" to skippedChanged
         )
     }
 
@@ -2252,7 +2504,7 @@ class StorageBridge(
     }
 
     // -------------------------------------------------------------------------
-    // Optional GitHub Releases update check (unchanged from upstream repo)
+    // Optional GitHub Releases update check (strict repo validation)
     // -------------------------------------------------------------------------
     private fun getLatestRelease(repo: String): Map<String, Any> {
         val currentVersion = try {
@@ -2260,7 +2512,12 @@ class StorageBridge(
         } catch (_: Exception) {
             "1.0.0"
         }
-        val conn = (URL("https://api.github.com/repos/$repo/releases/latest").openConnection() as HttpURLConnection).apply {
+        val safeRepo = if (PathSafety.isSafeUpdateRepo(repo)) {
+            repo.trim()
+        } else {
+            "sahaya-savari/tuya-cleaner"
+        }
+        val conn = (URL("https://api.github.com/repos/$safeRepo/releases/latest").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 8000
             readTimeout = 8000
@@ -2275,7 +2532,7 @@ class StorageBridge(
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(body)
                 val tag = json.optString("tag_name", "")
-                val htmlUrl = json.optString("html_url", "https://github.com/$repo/releases")
+                val htmlUrl = json.optString("html_url", "https://github.com/$safeRepo/releases")
                 var apkUrl = htmlUrl
                 val assets = json.optJSONArray("assets")
                 if (assets != null) {

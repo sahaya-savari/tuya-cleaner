@@ -14,12 +14,11 @@ import '../theme/siftix_theme.dart';
 class CleanerController extends ChangeNotifier {
   CleanerController({
     StorageScannerRepository? repository,
-    NativeStorageBridge? bridge,
-  })  : _repository = repository ??
+    this._bridge,
+  }) : _repository = repository ??
             (defaultTargetPlatform == TargetPlatform.android
                 ? const RealDeviceRepository()
-                : SimulatedStorageRepository()),
-        _bridge = bridge {
+                : SimulatedStorageRepository()) {
     _devices = _repository.loadInitialDevices();
     _schedules = _repository.loadInitialSchedules();
     _exclusions = List<ExclusionRule>.from(_defaultExclusions);
@@ -41,6 +40,7 @@ class CleanerController extends ChangeNotifier {
   static const _prefsKeyReports = 'tuya_reports_v1';
   static const _prefsKeySwiperSessions = 'tuya_swiper_sessions_v1';
   static const _prefsKeySpaceSnapshots = 'tuya_space_snapshots_v1';
+  static const _prefsKeyOnboardingDone = 'tuya_onboarding_done_v1';
 
   static const List<ExclusionRule> _defaultExclusions = [
     ExclusionRule(
@@ -61,11 +61,13 @@ class CleanerController extends ChangeNotifier {
   NativeStorageBridge get _nativeBridge => _bridge ?? NativeStorageBridge();
 
   String _realDeviceModel = '';
+  String _realAndroidRelease = '';
   bool _shizukuReady = false;
   bool _shizukuInstalled = false;
   bool _shizukuRunning = false;
 
   String get realDeviceModel => _realDeviceModel;
+  String get realAndroidRelease => _realAndroidRelease;
   bool get shizukuReady => _shizukuReady;
   bool get shizukuInstalled => _shizukuInstalled;
   bool get shizukuRunning => _shizukuRunning;
@@ -74,9 +76,12 @@ class CleanerController extends ChangeNotifier {
     try {
       final capsRes = await _nativeBridge.getCapabilities();
       final volsRes = await _nativeBridge.getVolumes();
+      final schedStatus = await _nativeBridge.getSchedulerStatus();
+      _autoCleanEnabled = schedStatus.enabled;
       if (capsRes.supported) {
         final c = capsRes.data;
         _realDeviceModel = c.deviceModel.trim();
+        _realAndroidRelease = c.release.trim();
         _shizukuInstalled = c.shizukuInstalled;
         _shizukuRunning = c.shizukuRunning;
         _shizukuReady = c.shizukuPermissionGranted;
@@ -133,8 +138,10 @@ class CleanerController extends ChangeNotifier {
   ScanPhase _scanPhase = ScanPhase.idle;
   double _scanProgress = 0.0;
   String? _lastToastMessage;
-  bool _autoCleanEnabled = true;
+  bool _autoCleanEnabled = false;
   bool _safeModeEnabled = true;
+  bool _onboardingDone = true;
+  bool _onboardingLoaded = false;
   final Set<String> _cleanedItemIds = {};
   List<CustomCleanerRule> _customRules = [];
   List<CleaningReport> _reports = [];
@@ -151,6 +158,27 @@ class CleanerController extends ChangeNotifier {
   String? get lastToastMessage => _lastToastMessage;
   bool get autoCleanEnabled => _autoCleanEnabled;
   bool get safeModeEnabled => _safeModeEnabled;
+  bool get onboardingDone => _onboardingDone;
+  bool get onboardingLoaded => _onboardingLoaded;
+
+  Future<void> completeOnboarding({bool runScan = false}) async {
+    _onboardingDone = true;
+    _onboardingLoaded = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefsKeyOnboardingDone, true);
+    } catch (_) {}
+    if (runScan) {
+      unawaited(runQuickScan());
+    }
+  }
+
+  Future<void> replayOnboarding() async {
+    _onboardingDone = false;
+    _onboardingLoaded = true;
+    notifyListeners();
+  }
 
   List<DeviceProfile> get devices => List.unmodifiable(_devices);
   List<ExclusionRule> get exclusions => List.unmodifiable(_exclusions);
@@ -250,6 +278,22 @@ class CleanerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _syncNativeSchedulerConfig() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    final active = _exclusions
+        .where((e) => e.enabled)
+        .map((e) => e.pathPrefix)
+        .toList();
+    try {
+      await _nativeBridge.syncSchedulerConfig(
+        exclusions: active,
+        customRules: _customRules,
+      );
+    } catch (_) {
+      // Safe no-op when native channel is unavailable
+    }
+  }
+
   void addExclusionRule({required String pathPrefix, String note = ''}) {
     final trimmed = pathPrefix.trim();
     if (trimmed.isEmpty) return;
@@ -273,6 +317,7 @@ class CleanerController extends ChangeNotifier {
 
     _lastToastMessage = 'Protected "$trimmed"';
     _persistState();
+    unawaited(_syncNativeSchedulerConfig());
     notifyListeners();
   }
 
@@ -281,12 +326,14 @@ class CleanerController extends ChangeNotifier {
         .map((r) => r.id == ruleId ? r.copyWith(enabled: !r.enabled) : r)
         .toList();
     _persistState();
+    unawaited(_syncNativeSchedulerConfig());
     notifyListeners();
   }
 
   void removeExclusionRule(String ruleId) {
     _exclusions = _exclusions.where((r) => r.id != ruleId).toList();
     _persistState();
+    unawaited(_syncNativeSchedulerConfig());
     notifyListeners();
   }
 
@@ -298,6 +345,7 @@ class CleanerController extends ChangeNotifier {
     _customRules = [..._customRules, rule];
     _lastToastMessage = 'Added rule "${rule.name}"';
     _persistState();
+    unawaited(_syncNativeSchedulerConfig());
     notifyListeners();
   }
 
@@ -306,12 +354,14 @@ class CleanerController extends ChangeNotifier {
         .map((r) => r.id == ruleId ? r.copyWith(enabled: !r.enabled) : r)
         .toList();
     _persistState();
+    unawaited(_syncNativeSchedulerConfig());
     notifyListeners();
   }
 
   void removeCustomRule(String ruleId) {
     _customRules = _customRules.where((r) => r.id != ruleId).toList();
     _persistState();
+    unawaited(_syncNativeSchedulerConfig());
     notifyListeners();
   }
 
@@ -550,6 +600,7 @@ class CleanerController extends ChangeNotifier {
       }
       _lastToastMessage = 'Backup restored successfully';
       _persistState();
+      unawaited(_syncNativeSchedulerConfig());
       notifyListeners();
       return true;
     } catch (_) {
@@ -839,43 +890,33 @@ class CleanerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void removeScheduleTask(String taskId) {
+    final before = _schedules.length;
+    _schedules = _schedules.where((task) => task.id != taskId).toList();
+    if (_schedules.length < before) {
+      _lastToastMessage = 'Schedule removed';
+      _persistState();
+      notifyListeners();
+    }
+  }
+
   void addDeviceProfile({
     required String name,
     required DeviceType type,
     required double totalStorageGb,
   }) {
     final newId = 'dev_${DateTime.now().millisecondsSinceEpoch}';
-    final used = (totalStorageGb * 0.62).clamp(1.0, totalStorageGb);
     final profile = DeviceProfile(
       id: newId,
       name: name.trim().isEmpty ? 'New ${type.label}' : name.trim(),
       type: type,
       totalStorageGb: totalStorageGb,
-      usedStorageGb: used,
+      usedStorageGb: 0.0,
       lastScanLabel: 'Not scanned yet',
       reclaimedTotalMb: 0,
-      weeklyBars: const [0.25, 0.38, 0.45, 0.32, 0.60, 0.48, 0.54, 0.40],
-      trendPercent: 1.25,
-      items: [
-        CleanupItem(
-          id: '${newId}_1',
-          category: CleanupCategoryId.cache,
-          name: 'System & App Temp Cache',
-          path: '/storage/cache',
-          sizeMb: 520,
-          safeToClean: true,
-          lastModified: 'Today',
-        ),
-        CleanupItem(
-          id: '${newId}_2',
-          category: CleanupCategoryId.residuals,
-          name: 'Residual Logs & Thumbnails',
-          path: '/storage/.thumbnails',
-          sizeMb: 240,
-          safeToClean: true,
-          lastModified: '5 days ago',
-        ),
-      ],
+      weeklyBars: const [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+      trendPercent: 0.0,
+      items: const [],
     );
 
     _devices = [..._devices, profile];
@@ -907,8 +948,10 @@ class CleanerController extends ChangeNotifier {
       if (savedDevice != null && _devices.any((d) => d.id == savedDevice)) {
         _selectedDeviceId = savedDevice;
       }
-      _autoCleanEnabled = prefs.getBool(_prefsKeyAutoClean) ?? true;
+      _autoCleanEnabled = prefs.getBool(_prefsKeyAutoClean) ?? false;
       _safeModeEnabled = prefs.getBool(_prefsKeySafeMode) ?? true;
+      _onboardingDone = prefs.getBool(_prefsKeyOnboardingDone) ?? false;
+      _onboardingLoaded = true;
 
       final savedExclusions = prefs.getString(_prefsKeyExclusions);
       if (savedExclusions != null && savedExclusions.isNotEmpty) {
@@ -973,7 +1016,8 @@ class CleanerController extends ChangeNotifier {
       }
       notifyListeners();
     } catch (_) {
-      // Ignore corrupt preferences in demo mode
+      _onboardingLoaded = true;
+      notifyListeners();
     }
   }
 

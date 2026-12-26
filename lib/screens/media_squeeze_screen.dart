@@ -30,6 +30,7 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
   bool _loading = true;
   bool _needsMediaPerm = false;
   bool _running = false;
+  bool _cancelRequested = false;
   String? _status;
   int _doneCount = 0;
   int _savedTotal = 0;
@@ -101,14 +102,21 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
     final queue = _selected.toList();
     setState(() {
       _running = true;
+      _cancelRequested = false;
       _doneCount = 0;
       _savedTotal = 0;
       _status = 'Compressing 0/${queue.length}...';
     });
 
     var successes = 0;
+    var failed = 0;
     var saved = 0;
+    var cancelled = false;
     for (var i = 0; i < queue.length; i++) {
+      if (_cancelRequested) {
+        cancelled = true;
+        break;
+      }
       final path = queue[i];
       final res = _videoMode
           ? await widget.bridge.squeezeVideo(
@@ -125,13 +133,15 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
       if (res.success) {
         successes++;
         saved += res.savedBytes;
+      } else {
+        failed++;
       }
       if (!mounted) return;
       setState(() {
         _doneCount = i + 1;
         _savedTotal = saved;
         _status =
-            'Progress $_doneCount/${queue.length} · Saved ${formatExactBytes(saved)}';
+            'Progress $_doneCount/${queue.length} · Saved ${formatExactBytes(saved)}${failed > 0 ? ' · $failed skipped/failed' : ''}';
       });
     }
 
@@ -140,20 +150,34 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
         tool: _videoMode ? 'Video Squeeze' : 'Media Squeeze',
         itemsAffected: successes,
         bytesFreed: saved,
-        summary: 'Compressed $successes/${queue.length} file(s)',
+        summary: cancelled
+            ? 'Cancelled after $successes/${queue.length} file(s)'
+            : 'Compressed $successes/${queue.length} file(s)',
       );
     }
 
     setState(() {
       _running = false;
+      _cancelRequested = false;
       _selected.clear();
-      _status =
-          'Finished: $successes/${queue.length} compressed, saved ${formatExactBytes(saved)}.';
+      _status = cancelled
+          ? 'Cancelled after $_doneCount/${queue.length} file(s). Saved ${formatExactBytes(saved)}; remaining originals untouched.'
+          : failed == 0
+              ? 'Finished: $successes/${queue.length} compressed, saved ${formatExactBytes(saved)}.'
+              : 'Finished: $successes compressed, $failed skipped or failed, saved ${formatExactBytes(saved)}.';
     });
   }
 
+  int get _selectedInputBytes => _candidates
+      .where((c) => _selected.contains(c.path))
+      .fold(0, (sum, c) => sum + c.sizeBytes);
+
   @override
   Widget build(BuildContext context) {
+    final device = widget.controller.currentDevice;
+    final freeGb =
+        (device.totalStorageGb - device.usedStorageGb).clamp(0.0, device.totalStorageGb);
+    final lowSpace = device.totalStorageGb > 1.5 && freeGb < 2.0;
     return Scaffold(
       backgroundColor: SiftixColors.canvas,
       appBar: AppBar(
@@ -248,13 +272,79 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   value: _replaceOriginal,
-                  activeThumbColor: SiftixColors.orange,
-                  title: const Text('Replace original (keeps EXIF metadata)',
-                      style: TextStyle(fontSize: 12.5)),
+                  title: const Text(
+                    'Replace original',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    _replaceOriginal
+                        ? 'Deletes original only after a smaller copy is verified. EXIF kept when supported.'
+                        : 'OFF (recommended): keeps original safe and saves a new copy.',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: SiftixColors.muted,
+                    ),
+                  ),
                   onChanged: _running
                       ? null
-                      : (v) => setState(() => _replaceOriginal = v),
+                      : (v) async {
+                          if (!v) {
+                            setState(() => _replaceOriginal = false);
+                            return;
+                          }
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              backgroundColor: SiftixColors.surface,
+                              title: const Text(
+                                'Replace original files?',
+                                style: TextStyle(
+                                    fontSize: 16, fontWeight: FontWeight.w700),
+                              ),
+                              content: const Text(
+                                'Original files will be deleted after a smaller copy is verified. '
+                                'Leave this OFF to always keep your originals safe.',
+                                style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: SiftixColors.inkSecondary),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('Keep Originals'),
+                                ),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                      backgroundColor: SiftixColors.orange),
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('Enable Replace'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (ok == true && mounted) {
+                            setState(() => _replaceOriginal = true);
+                          }
+                        },
                 ),
+                if (lowSpace)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: SiftixColors.orangeSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Low free space (${freeGb.toStringAsFixed(1)} GB). Temporary copies need room while compressing.',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: SiftixColors.orange,
+                      ),
+                    ),
+                  ),
                 if (_needsMediaPerm)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
@@ -319,18 +409,43 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                                   });
                                 },
                           title: Text(
-                            c.name,
+                            middleEllipsisFilename(c.name, maxChars: 17),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                                 fontSize: 12.5, fontWeight: FontWeight.w600),
                           ),
-                          subtitle: Text(
-                            c.path,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 10.5, color: SiftixColors.muted),
+                          subtitle: InkWell(
+                            onTap: () => showDialog<void>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                backgroundColor: SiftixColors.surface,
+                                title: Text(
+                                  c.name,
+                                  style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700),
+                                ),
+                                content: SelectableText(
+                                  'Path:\n${c.path}\n\nSize: ${formatExactBytes(c.sizeBytes)}\n'
+                                  'Mode: ${_replaceOriginal ? "Replace original" : "Keep original (safe copy)"}',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx),
+                                    child: const Text('Close'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            child: Text(
+                              relativeStoragePath(c.path, folderOnly: true),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 11, color: SiftixColors.muted),
+                            ),
                           ),
                           secondary: Text(
                             formatExactBytes(c.sizeBytes),
@@ -349,17 +464,43 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: SiftixColors.ink,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  onPressed: _running ? null : _runBatch,
-                  child: Text(
-                    _running
-                        ? 'Compressing $_doneCount... (saved ${formatExactBytes(_savedTotal)})'
-                        : 'Compress ${_selected.length} selected',
-                  ),
+                child: Row(
+                  children: [
+                    if (_running) ...[
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: SiftixColors.ink,
+                          side: const BorderSide(color: SiftixColors.border),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 14,
+                          ),
+                        ),
+                        onPressed: _cancelRequested
+                            ? null
+                            : () => setState(() => _cancelRequested = true),
+                        child: Text(_cancelRequested ? 'Stopping...' : 'Cancel'),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: SiftixColors.ink,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        onPressed: _running ? null : _runBatch,
+                        child: Text(
+                          _running
+                              ? 'Compressing $_doneCount... (${formatExactBytes(_savedTotal)})'
+                              : 'Compress ${_selected.length} (${formatExactBytes(_selectedInputBytes)})',
+                          style: const TextStyle(
+                            fontFeatures: SiftixTheme.tabularNumbers,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

@@ -8,21 +8,64 @@ import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
 
     private lateinit var storageBridge: StorageBridge
+    private var shortcutChannel: MethodChannel? = null
+    private var pendingShortcutAction: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        pendingShortcutAction = intent?.getStringExtra("shortcut_action")
         storageBridge = StorageBridge(applicationContext, this)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.tuya.cleaner/storage"
         ).setMethodCallHandler(storageBridge)
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.tuya.cleaner/dedup_progress"
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                storageBridge.setDedupProgressSink(events)
+            }
+
+            override fun onCancel(arguments: Any?) {
+                storageBridge.setDedupProgressSink(null)
+            }
+        })
+        val channel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.tuya.cleaner/shortcuts"
+        )
+        shortcutChannel = channel
+        channel.setMethodCallHandler { call, result ->
+            if (call.method == "getInitialShortcutAction") {
+                val action = pendingShortcutAction
+                pendingShortcutAction = null
+                result.success(action)
+            } else {
+                result.notImplemented()
+            }
+        }
         registerDynamicShortcuts()
         TuyaHomeWidgetProvider.updateAll(applicationContext)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra("shortcut_action")?.let { action ->
+            val ch = shortcutChannel
+            if (ch != null) {
+                ch.invokeMethod("onShortcutAction", action)
+            } else {
+                pendingShortcutAction = action
+            }
+        }
     }
 
     private fun registerDynamicShortcuts() {

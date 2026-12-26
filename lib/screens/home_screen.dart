@@ -8,6 +8,7 @@ import '../screens/swiper_screen.dart';
 import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
+import '../widgets/tuya_motion.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.controller});
@@ -26,18 +27,36 @@ class HomeScreen extends StatelessWidget {
     final bridge = NativeStorageBridge();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 128),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 136),
       children: [
-        // Top Header: simple greeting + real device model
+        // Top Header: Tuya brand mark + wordmark + real device model
         Row(
           children: [
+            Container(
+              width: 38,
+              height: 38,
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: SiftixColors.ink,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Image.asset(
+                'assets/branding/tuya_logo_light.png',
+                fit: BoxFit.contain,
+                semanticLabel: '$kAppName logo',
+              ),
+            ),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     kAppName,
-                    style: Theme.of(context).textTheme.headlineMedium,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                          fontSize: 24,
+                          height: 1.05,
+                        ),
                   ),
                   const SizedBox(height: 2),
                   Row(
@@ -94,11 +113,11 @@ class HomeScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
 
         // Real Storage Hero Card (zero fake graphs or percentages)
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: SiftixColors.surface,
             borderRadius: BorderRadius.circular(SiftixRadii.card),
@@ -107,50 +126,65 @@ class HomeScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.end,
+              Wrap(
+                spacing: 10,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Available Storage',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: SiftixColors.muted,
-                          ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Free space',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: SiftixColors.muted,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          hasRealCapacity
-                              ? '${freeGb.toStringAsFixed(1)} GB free'
-                              : 'Checking storage...',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w700,
-                            color: SiftixColors.ink,
-                            letterSpacing: -0.6,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 4),
+                      hasRealCapacity
+                          ? TuyaAnimatedCounter(
+                              value: freeGb,
+                              builder: (context, animated) => Text(
+                                '${animated.toStringAsFixed(1)} GB free',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: SiftixTheme.displayFontFamily,
+                                  fontSize: 27,
+                                  fontWeight: FontWeight.w700,
+                                  color: SiftixColors.ink,
+                                  letterSpacing: -0.7,
+                                  fontFeatures: SiftixTheme.tabularNumbers,
+                                ),
+                              ),
+                            )
+                          : const Text(
+                              'Checking storage...',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: SiftixTheme.displayFontFamily,
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
+                                color: SiftixColors.ink,
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+                    ],
                   ),
-                  if (hasRealCapacity) ...[
-                    const SizedBox(width: 8),
+                  if (hasRealCapacity)
                     Text(
-                      '${device.usedStorageGb.toStringAsFixed(1)} / ${device.totalStorageGb.toStringAsFixed(0)} GB',
+                      '${device.usedStorageGb.toStringAsFixed(1)} GB used / ${device.totalStorageGb.toStringAsFixed(0)} GB',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: SiftixColors.inkSecondary,
+                        fontFeatures: SiftixTheme.tabularNumbers,
                       ),
                     ),
-                  ],
                 ],
               ),
               const SizedBox(height: 14),
@@ -167,63 +201,118 @@ class HomeScreen extends StatelessWidget {
                       : SiftixColors.ink,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               Row(
                 children: [
+                  if (isScanning) ...[
+                    const TuyaScanPulse(active: true, size: 7),
+                    const SizedBox(width: 6),
+                  ],
                   Expanded(
                     child: Text(
                       isScanning
-                          ? 'Scanning device storage...'
+                          ? 'Scanning media & accessible folders…'
                           : notScannedYet
                               ? 'Not scanned yet'
-                              : '${device.items.where((i) => !i.cleaned).length} item(s) found · ${formatBytes(device.reclaimableMb)}',
+                              : device.items.where((i) => !i.cleaned).isEmpty
+                                  ? 'No review items found · Last scan complete'
+                                  : '${device.items.where((i) => !i.cleaned).length} item(s) to review · ${formatBytes(device.reclaimableMb)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                         color: SiftixColors.inkSecondary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  FilledButton.icon(
-                    onPressed: isScanning ? null : controller.runQuickScan,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: SiftixColors.orange,
-                      disabledBackgroundColor: SiftixColors.surfaceMuted,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 11,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(SiftixRadii.pill),
-                      ),
-                    ),
-                    icon: isScanning
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: SiftixColors.inkSecondary,
-                            ),
-                          )
-                        : const Icon(Icons.radar_rounded, size: 17),
-                    label: Text(
-                      isScanning ? 'Scanning...' : 'Scan Phone',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
+                        fontFeatures: SiftixTheme.tabularNumbers,
                       ),
                     ),
                   ),
                 ],
               ),
+              const SizedBox(height: 3),
+              const Text(
+                'Scope: media & accessible folders. Shizuku & root remain optional.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: SiftixColors.muted,
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: FilledButton.icon(
+                  onPressed: isScanning ? null : controller.runQuickScan,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: SiftixColors.orange,
+                    disabledBackgroundColor: SiftixColors.surfaceMuted,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                    ),
+                  ),
+                  icon: isScanning
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: SiftixColors.inkSecondary,
+                          ),
+                        )
+                      : const Icon(Icons.radar_rounded, size: 18),
+                  label: Text(
+                    isScanning ? 'Scanning...' : 'Scan Phone',
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Divider(height: 1, color: SiftixColors.divider),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _MiniStat(
+                      label: 'Last scan',
+                      value: notScannedYet ? 'Never' : device.lastScanLabel,
+                    ),
+                  ),
+                  Expanded(
+                    child: _MiniStat(
+                      label: 'To review',
+                      value: notScannedYet
+                          ? '—'
+                          : '${device.items.where((i) => !i.cleaned).length}',
+                    ),
+                  ),
+                  Expanded(
+                    child: _MiniStat(
+                      label: 'Reclaimable',
+                      value: notScannedYet
+                          ? '—'
+                          : formatBytes(device.reclaimableMb),
+                    ),
+                  ),
+                ],
+              ),
+              if (notScannedYet) ...[
+                const SizedBox(height: 6),
+                const Text(
+                  'Stats appear after your first scan.',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: SiftixColors.mutedLight,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 16),
 
         // Clean 2×2 Tools Grid
         Text(
@@ -239,7 +328,7 @@ class HomeScreen extends StatelessWidget {
                 iconBg: SiftixColors.greenSoft,
                 iconColor: SiftixColors.green,
                 title: 'Duplicates',
-                subtitle: 'Exact & similar photos',
+                subtitle: 'Exact & similar',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -258,7 +347,7 @@ class HomeScreen extends StatelessWidget {
                 iconBg: SiftixColors.orangeSoft,
                 iconColor: SiftixColors.orange,
                 title: 'Swiper',
-                subtitle: 'Review photos & videos',
+                subtitle: 'Swipe to review',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -272,7 +361,7 @@ class HomeScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
@@ -281,7 +370,7 @@ class HomeScreen extends StatelessWidget {
                 iconBg: SiftixColors.blueSoft,
                 iconColor: SiftixColors.blue,
                 title: 'Media Squeeze',
-                subtitle: 'Shrink large media',
+                subtitle: 'Shrink big files',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -300,7 +389,7 @@ class HomeScreen extends StatelessWidget {
                 iconBg: SiftixColors.surfaceSoft,
                 iconColor: SiftixColors.ink,
                 title: 'AppControl',
-                subtitle: 'Sizes, uninstall & APK',
+                subtitle: 'Apps & APK export',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -311,7 +400,7 @@ class HomeScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 12),
 
         // Latest Scan Results (truthful empty state before first scan)
         Row(
@@ -373,7 +462,7 @@ class HomeScreen extends StatelessWidget {
                   child: Text(
                     notScannedYet
                         ? 'Not scanned yet — tap Scan Phone.'
-                        : 'Nothing reclaimable found in the last scan.',
+                        : 'Nothing to clean from last scan.',
                     style: const TextStyle(
                       fontWeight: FontWeight.w600,
                       color: SiftixColors.ink,
@@ -463,7 +552,7 @@ class _ToolGridCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
             boxShadow: SiftixShadows.card,
@@ -472,15 +561,15 @@ class _ToolGridCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 40,
-                height: 40,
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
                   color: iconBg,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(11),
                 ),
-                child: Icon(icon, color: iconColor, size: 20),
+                child: Icon(icon, color: iconColor, size: 19),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 9),
               Text(
                 title,
                 maxLines: 1,
@@ -579,6 +668,38 @@ class _QueueRowCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  const _MiniStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 10.5, color: SiftixColors.muted),
+        ),
+        const SizedBox(height: 1),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: SiftixColors.ink,
+            fontFeatures: SiftixTheme.tabularNumbers,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -21,10 +21,27 @@ class NativeScanResult<T> {
 }
 
 class NativeStorageBridge {
-  NativeStorageBridge({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel('com.tuya.cleaner/storage');
+  NativeStorageBridge({MethodChannel? channel, EventChannel? dedupEventChannel})
+      : _channel = channel ?? const MethodChannel('com.tuya.cleaner/storage'),
+        _dedupEventChannel = dedupEventChannel ??
+            const EventChannel('com.tuya.cleaner/dedup_progress');
 
   final MethodChannel _channel;
+  final EventChannel _dedupEventChannel;
+
+  Stream<DuplicateProgress> get dedupProgressStream => _dedupEventChannel
+      .receiveBroadcastStream()
+      .where((e) => e is Map)
+      .map((e) => DuplicateProgress.fromMap(e as Map<dynamic, dynamic>));
+
+  Future<bool> cancelDuplicateScan() async {
+    try {
+      return (await _channel.invokeMethod<bool>('cancelDuplicateScan')) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<NativeScanResult<DeviceCapabilities>> getCapabilities() async {
     try {
@@ -394,6 +411,7 @@ class NativeStorageBridge {
     required List<String> paths,
     required List<String> exclusions,
     bool useShizuku = true,
+    Map<String, Map<String, int>>? expectedMeta,
   }) async {
     try {
       final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
@@ -402,6 +420,8 @@ class NativeStorageBridge {
           'paths': paths,
           'exclusions': exclusions,
           'useShizuku': useShizuku,
+          if (expectedMeta != null && expectedMeta.isNotEmpty)
+            'expectedMeta': expectedMeta,
         },
       );
       if (raw == null) return const DeleteResult();

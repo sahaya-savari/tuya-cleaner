@@ -177,9 +177,10 @@ class ScheduleScreen extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Tap + to schedule a sweep for this day.',
-                  style: TextStyle(fontSize: 12, color: SiftixColors.muted),
+                Text(
+                  'Tap Add schedule below to configure a sweep for ${days[controller.selectedDayIndex].label}.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, color: SiftixColors.muted),
                 ),
                 const SizedBox(height: 14),
                 FilledButton(
@@ -228,6 +229,7 @@ class ScheduleScreen extends StatelessWidget {
                           controller.toggleScheduleExpanded(task.id),
                       onCycleStatus: () =>
                           controller.cycleScheduleStatus(task.id),
+                      onDelete: () => controller.removeScheduleTask(task.id),
                     ),
                   ),
                 ],
@@ -290,12 +292,14 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
                 Text(
                   st?.enabled == true
                       ? 'Auto-Scan ON (every ${st?.intervalHours ?? 24}h${st?.requireCharging == true ? ", charging" : ""})'
-                      : 'Auto-Scan OFF',
+                      : 'Auto-Scan OFF · Paused',
                   style: const TextStyle(
                       fontSize: 12.5, fontWeight: FontWeight.w700),
                 ),
                 Text(
-                  lastText,
+                  st?.enabled == true
+                      ? '$lastText · Android Doze/battery rules may delay exact run time.'
+                      : '$lastText · Enable Scheduled Auto-Clean in Settings or tap Add schedule.',
                   style:
                       const TextStyle(fontSize: 11, color: SiftixColors.muted),
                 ),
@@ -355,11 +359,13 @@ class _TimelineTaskCard extends StatelessWidget {
     required this.task,
     required this.onToggleExpand,
     required this.onCycleStatus,
+    required this.onDelete,
   });
 
   final ScheduleTask task;
   final VoidCallback onToggleExpand;
   final VoidCallback onCycleStatus;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -422,6 +428,29 @@ class _TimelineTaskCard extends StatelessWidget {
                                   Icons.more_horiz_rounded,
                                   size: 14,
                                   color: SiftixColors.muted,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Semantics(
+                              label: 'Remove schedule ${task.title}',
+                              button: true,
+                              child: GestureDetector(
+                                onTap: onDelete,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: SiftixColors.surfaceSoft,
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 14,
+                                    color: SiftixColors.muted,
+                                  ),
                                 ),
                               ),
                             ),
