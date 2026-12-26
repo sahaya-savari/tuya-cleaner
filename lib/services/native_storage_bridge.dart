@@ -362,7 +362,7 @@ class NativeStorageBridge {
   Future<SqueezeResult> squeezeImage({
     required String path,
     int quality = 80,
-    int maxDimension = 1920,
+    int maxDimension = 0,
     bool useWebP = true,
     bool useHeic = false,
     bool replaceOriginal = false,
@@ -691,6 +691,24 @@ class NativeStorageBridge {
           false;
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<TrashResult> trashMediaByPathsDetailed(
+    List<String> paths, {
+    List<String> exclusions = const [],
+  }) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'trashMediaByPathsDetailed',
+        {'paths': paths, 'exclusions': exclusions},
+      );
+      if (raw == null) return TrashResult(skippedPaths: paths);
+      return TrashResult.fromMap(raw);
+    } on MissingPluginException {
+      return TrashResult(skippedPaths: paths);
+    } catch (_) {
+      return TrashResult(skippedPaths: paths);
     }
   }
 

@@ -41,6 +41,15 @@ class CleanerController extends ChangeNotifier {
   static const _prefsKeySwiperSessions = 'tuya_swiper_sessions_v1';
   static const _prefsKeySpaceSnapshots = 'tuya_space_snapshots_v1';
   static const _prefsKeyOnboardingDone = 'tuya_onboarding_done_v1';
+  static const _prefsKeyLastScanItems = 'tuya_last_scan_items_v1';
+  static const _prefsKeyLastScanTimeMs = 'tuya_last_scan_time_ms_v1';
+
+  int _lastScanTimeMs = 0;
+  int get lastScanTimeMs => _lastScanTimeMs;
+  bool get isLastScanStale =>
+      _lastScanTimeMs > 0 &&
+      DateTime.now().millisecondsSinceEpoch - _lastScanTimeMs >
+          const Duration(hours: 24).inMilliseconds;
 
   static const List<ExclusionRule> _defaultExclusions = [
     ExclusionRule(
@@ -321,7 +330,21 @@ class CleanerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  static bool isMandatoryExclusion(ExclusionRule rule) {
+    final norm = rule.pathPrefix.replaceAll('\\', '/').toLowerCase();
+    return rule.id == 'ex_whatsapp' ||
+        rule.id == 'ex_docs' ||
+        norm == '/whatsapp/databases' ||
+        norm.endsWith('/whatsapp/databases') ||
+        norm == '/documents' ||
+        norm.endsWith('/documents');
+  }
+
+  static bool isLikelyMediaPath(String path) => isMediaFilePath(path);
+
   void toggleExclusionRule(String ruleId) {
+    final target = _exclusions.where((r) => r.id == ruleId).firstOrNull;
+    if (target == null || isMandatoryExclusion(target)) return;
     _exclusions = _exclusions
         .map((r) => r.id == ruleId ? r.copyWith(enabled: !r.enabled) : r)
         .toList();
@@ -331,6 +354,8 @@ class CleanerController extends ChangeNotifier {
   }
 
   void removeExclusionRule(String ruleId) {
+    final target = _exclusions.where((r) => r.id == ruleId).firstOrNull;
+    if (target == null || isMandatoryExclusion(target)) return;
     _exclusions = _exclusions.where((r) => r.id != ruleId).toList();
     _persistState();
     unawaited(_syncNativeSchedulerConfig());
@@ -446,6 +471,7 @@ class CleanerController extends ChangeNotifier {
           name: (item['name'] as String?) ?? 'Junk item',
           path: path,
           sizeMb: (sizeBytes / (1024 * 1024)).round().clamp(0, 999999),
+          sizeBytes: sizeBytes,
           safeToClean: (item['safe'] as bool?) ?? false,
           lastModified: '${item['rule'] ?? 'junk'}',
           selected: (item['safe'] as bool?) ?? false,
@@ -464,6 +490,7 @@ class CleanerController extends ChangeNotifier {
           name: (folder['name'] as String?) ?? 'Orphaned folder',
           path: path,
           sizeMb: (sizeBytes / (1024 * 1024)).round().clamp(0, 999999),
+          sizeBytes: sizeBytes,
           safeToClean: false,
           lastModified: '${folder['source'] ?? 'leftover'}',
           selected: false,
@@ -483,6 +510,7 @@ class CleanerController extends ChangeNotifier {
           name: '${cache.appLabel} cache',
           path: targetPath,
           sizeMb: (cache.cacheBytes / (1024 * 1024)).round().clamp(0, 999999),
+          sizeBytes: cache.cacheBytes,
           safeToClean: cache.canCleanDirectly,
           lastModified: cache.canCleanDirectly ? 'Shizuku' : 'Manual settings',
           selected: cache.canCleanDirectly,
@@ -496,9 +524,10 @@ class CleanerController extends ChangeNotifier {
           CleanupItem(
             id: 'live_d_${dupPath.hashCode}',
             category: CleanupCategoryId.duplicates,
-            name: 'Duplicate (${group.hash})',
+            name: middleEllipsisFilename(dupPath, maxChars: 24),
             path: dupPath,
             sizeMb: (group.sizeBytes / (1024 * 1024)).round().clamp(0, 999999),
+            sizeBytes: group.sizeBytes,
             safeToClean: !group.isSimilar,
             lastModified: group.isSimilar ? 'Similar — review' : 'Exact copy',
             selected: false,
@@ -506,6 +535,8 @@ class CleanerController extends ChangeNotifier {
         );
       }
     }
+
+    _lastScanTimeMs = DateTime.now().millisecondsSinceEpoch;
 
     final liveId = 'dev_live_android';
     final totalGb = (primary.totalBytes / (1024 * 1024 * 1024)).clamp(1.0, 4096.0);
@@ -749,17 +780,43 @@ class CleanerController extends ChangeNotifier {
           .where((e) => e.enabled)
           .map((e) => e.pathPrefix)
           .toList();
-      final res = await _nativeBridge.deleteFiles(
-        paths: paths,
-        exclusions: activeExclusions,
-      );
-      final deletedSet = res.deletedPaths.toSet();
-      final freedMb = (res.freedBytes / (1024 * 1024)).round();
+      final mediaPaths = paths.where(isLikelyMediaPath).toList();
+      final nonMediaPaths =
+          paths.where((p) => !isLikelyMediaPath(p)).toList();
+
+      final removedSet = <String>{};
+      var trashedCount = 0;
+      var skippedMediaCount = 0;
+      if (mediaPaths.isNotEmpty) {
+        final trashRes = await _nativeBridge.trashMediaByPathsDetailed(
+          mediaPaths,
+          exclusions: activeExclusions,
+        );
+        if (trashRes.ok && trashRes.trashedPaths.isNotEmpty) {
+          removedSet.addAll(trashRes.trashedPaths);
+          trashedCount = trashRes.trashedCount;
+          skippedMediaCount = trashRes.skippedPaths.length;
+        } else {
+          // Never fall back to permanent deletion if Trash was cancelled or failed.
+          skippedMediaCount = mediaPaths.length;
+        }
+      }
+
+      DeleteResult delRes = const DeleteResult();
+      if (nonMediaPaths.isNotEmpty) {
+        delRes = await _nativeBridge.deleteFiles(
+          paths: nonMediaPaths,
+          exclusions: activeExclusions,
+        );
+        removedSet.addAll(delRes.deletedPaths);
+      }
+
+      final freedMb = (delRes.freedBytes / (1024 * 1024)).round();
 
       final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
-      if (idx != -1 && deletedSet.isNotEmpty) {
+      if (idx != -1 && removedSet.isNotEmpty) {
         final updatedItems = _devices[idx].items.map((item) {
-          if (deletedSet.contains(item.path)) {
+          if (removedSet.contains(item.path)) {
             _cleanedItemIds.add(item.id);
             return item.copyWith(cleaned: true, selected: false);
           }
@@ -773,24 +830,51 @@ class CleanerController extends ChangeNotifier {
           reclaimedTotalMb: _devices[idx].reclaimedTotalMb + freedMb,
           lastScanLabel: 'Cleaned just now',
         );
+        final parts = <String>[];
+        if (trashedCount > 0) parts.add('$trashedCount trashed');
+        if (delRes.deletedCount > 0) parts.add('${delRes.deletedCount} deleted');
+        if (delRes.failedPaths.isNotEmpty) {
+          parts.add('${delRes.failedPaths.length} failed');
+        }
+        if (delRes.skippedProtected.isNotEmpty) {
+          parts.add('${delRes.skippedProtected.length} protected');
+        }
+        if (skippedMediaCount > 0) {
+          parts.add('$skippedMediaCount media kept');
+        }
         recordReport(
           tool: 'Queue',
-          itemsAffected: res.deletedCount,
-          bytesFreed: res.freedBytes,
-          summary:
-              'Deleted ${res.deletedCount}, failed ${res.failedPaths.length}, skipped ${res.skippedProtected.length}',
+          itemsAffected: trashedCount + delRes.deletedCount,
+          bytesFreed: delRes.freedBytes,
+          summary: parts.join(', '),
         );
       }
 
       _scanPhase = ScanPhase.idle;
       _scanProgress = 0.0;
-      if (res.deletedCount > 0) {
+      if (trashedCount > 0 || delRes.deletedCount > 0) {
+        final parts = <String>[];
+        if (trashedCount > 0) {
+          parts.add(
+              'Moved $trashedCount ${trashedCount == 1 ? 'media file' : 'media files'} to Trash');
+        }
+        if (delRes.deletedCount > 0) {
+          parts.add(
+              'Deleted ${delRes.deletedCount} ${delRes.deletedCount == 1 ? 'file' : 'files'} (${formatExactBytes(delRes.freedBytes)})');
+        }
+        if (skippedMediaCount > 0) {
+          parts.add('$skippedMediaCount media skipped');
+        }
+        if (delRes.failedPaths.isNotEmpty) {
+          parts.add('${delRes.failedPaths.length} failed');
+        }
+        _lastToastMessage = parts.join(' · ');
+      } else if (skippedMediaCount > 0 && nonMediaPaths.isEmpty) {
         _lastToastMessage =
-            'Deleted ${res.deletedCount} item(s) (${formatExactBytes(res.freedBytes)})'
-            '${res.failedPaths.isNotEmpty ? " · ${res.failedPaths.length} failed" : ""}';
+            'Trash cancelled or unavailable for $skippedMediaCount selected media ${skippedMediaCount == 1 ? 'file' : 'files'}.';
       } else {
         _lastToastMessage =
-            'No files deleted (${res.failedPaths.length} blocked or inaccessible).';
+            'No files removed (${delRes.failedPaths.length + skippedMediaCount} skipped or blocked).';
       }
       await _persistState();
       notifyListeners();
@@ -1014,11 +1098,46 @@ class CleanerController extends ChangeNotifier {
             .map((e) => SpaceSnapshot.fromJson(e as Map<String, dynamic>))
             .toList();
       }
+
+      _lastScanTimeMs = prefs.getInt(_prefsKeyLastScanTimeMs) ?? 0;
+      final savedScanItems = prefs.getString(_prefsKeyLastScanItems);
+      if (savedScanItems != null && savedScanItems.isNotEmpty) {
+        final decoded = jsonDecode(savedScanItems) as List<dynamic>;
+        final restoredItems = decoded
+            .whereType<Map<String, dynamic>>()
+            .map(CleanupItem.fromJson)
+            .where((item) => item.id.isNotEmpty && item.path.isNotEmpty)
+            .toList();
+        final liveIdx = _devices.indexWhere((d) => d.id == 'dev_live_android');
+        if (liveIdx >= 0 && restoredItems.isNotEmpty) {
+          final ageLabel = _formatScanAge(_lastScanTimeMs);
+          _devices = [
+            for (var i = 0; i < _devices.length; i++)
+              i == liveIdx
+                  ? _devices[i].copyWith(
+                      items: restoredItems,
+                      lastScanLabel: ageLabel,
+                    )
+                  : _devices[i],
+          ];
+        }
+      }
       notifyListeners();
     } catch (_) {
       _onboardingLoaded = true;
       notifyListeners();
     }
+  }
+
+  String _formatScanAge(int timestampMs) {
+    if (timestampMs <= 0) return 'Not scanned yet';
+    final diff = DateTime.now().difference(
+      DateTime.fromMillisecondsSinceEpoch(timestampMs),
+    );
+    if (diff.inMinutes < 2) return 'Just now';
+    if (diff.inHours < 1) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return 'Re-scan (${diff.inDays}d ago)';
   }
 
   Future<void> _persistState() async {
@@ -1028,6 +1147,16 @@ class CleanerController extends ChangeNotifier {
       await prefs.setBool(_prefsKeyAutoClean, _autoCleanEnabled);
       await prefs.setBool(_prefsKeySafeMode, _safeModeEnabled);
       await prefs.setStringList(_prefsKeyCleanedIds, _cleanedItemIds.toList());
+      await prefs.setInt(_prefsKeyLastScanTimeMs, _lastScanTimeMs);
+      final liveIdx = _devices.indexWhere((d) => d.id == 'dev_live_android');
+      if (liveIdx >= 0 && _lastScanTimeMs > 0) {
+        final itemsToSave =
+            _devices[liveIdx].items.where((i) => !i.cleaned).take(300).toList();
+        await prefs.setString(
+          _prefsKeyLastScanItems,
+          jsonEncode(itemsToSave.map((i) => i.toFullJson()).toList()),
+        );
+      }
       await prefs.setString(
         _prefsKeyExclusions,
         jsonEncode(_exclusions.map((e) => e.toJson()).toList()),

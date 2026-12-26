@@ -198,7 +198,7 @@ Future<void> showAddScheduleDialog(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Schedule Cleanup',
+                    'Add Scan Reminder',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 12),
@@ -294,7 +294,7 @@ Future<void> showAddScheduleDialog(
                         Navigator.pop(sheetCtx);
                       },
                       child: const Text(
-                        'Save Auto-Clean Rule',
+                        'Save Reminder',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),

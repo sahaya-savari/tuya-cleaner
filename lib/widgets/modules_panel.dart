@@ -99,8 +99,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
         content: const Text(
-          'Runs Android\'s pm trim-caches 99999G command through Shizuku (no root). '
-          '99999G is a free-space target asking Android to trim eligible app caches.\n\n'
+          'Asks Android (via Shizuku, no root required) to trim eligible temporary app caches.\n\n'
           '• Does not normally remove app logins or databases.\n'
           '• May clear temporary offline content (apps may re-download it).\n'
           '• Does not guarantee foreground apps are skipped.',
@@ -1497,7 +1496,7 @@ class _SimpleResultRow extends StatelessWidget {
           ),
           subtitle: Text(
             subtitle,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 10.5, color: SiftixColors.muted),
           ),

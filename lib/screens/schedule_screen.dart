@@ -173,12 +173,12 @@ class ScheduleScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'No auto-cleans on ${days[controller.selectedDayIndex].label}',
+                  'No scan reminders on ${days[controller.selectedDayIndex].label}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Tap Add schedule below to configure a sweep for ${days[controller.selectedDayIndex].label}.',
+                  'Add a reminder note for ${days[controller.selectedDayIndex].label}, or configure automatic background scans above.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 12, color: SiftixColors.muted),
                 ),
@@ -191,7 +191,7 @@ class ScheduleScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(SiftixRadii.pill),
                     ),
                   ),
-                  child: const Text('Add schedule'),
+                  child: const Text('Add reminder'),
                 ),
               ],
             ),
@@ -267,11 +267,108 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
     setState(() => _status = s);
   }
 
+  Future<void> _configureAutoScan() async {
+    final current = _status ?? const SchedulerStatus();
+    var enabled = current.enabled;
+    var intervalHours = current.intervalHours > 0 ? current.intervalHours : 24;
+    var requireCharging = current.requireCharging;
+
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: SiftixColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            'Configure Auto-Scan',
+            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: enabled,
+                title: const Text('Enable background scan',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                subtitle: const Text(
+                  'Notifies you when reviewable files are found. Never deletes automatically.',
+                  style: TextStyle(fontSize: 11, color: SiftixColors.muted),
+                ),
+                onChanged: (v) => setDialogState(() => enabled = v),
+              ),
+              const SizedBox(height: 8),
+              const Text('Repeat every',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final opt in const [
+                    (24, 'Daily'),
+                    (72, '3 days'),
+                    (168, 'Weekly'),
+                  ])
+                    ChoiceChip(
+                      label: Text(opt.$2),
+                      selected: intervalHours == opt.$1,
+                      onSelected: (_) =>
+                          setDialogState(() => intervalHours = opt.$1),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: requireCharging,
+                title: const Text('Only while charging',
+                    style: TextStyle(fontSize: 13)),
+                onChanged: (v) =>
+                    setDialogState(() => requireCharging = v ?? true),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: SiftixColors.ink),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (save != true || !mounted) return;
+
+    widget.controller.toggleAutoClean(enabled);
+    final excl = widget.controller.exclusions
+        .where((e) => e.enabled)
+        .map((e) => e.pathPrefix)
+        .toList();
+    await _bridge.syncSchedulerConfig(
+      exclusions: excl,
+      customRules: widget.controller.customRules,
+    );
+    await _bridge.scheduleSweep(
+      enabled: enabled,
+      intervalHours: intervalHours,
+      requireCharging: requireCharging,
+    );
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final st = _status;
     final lastText = (st != null && st.lastRunMs > 0)
-        ? 'Last run found ${st.lastCount} item(s) (${formatExactBytes(st.lastBytes)})'
+        ? 'Last scan found ${st.lastCount} ${st.lastCount == 1 ? 'item' : 'items'} (${formatExactBytes(st.lastBytes)})'
         : 'No background scan completed yet';
     return Container(
       padding: const EdgeInsets.all(14),
@@ -298,8 +395,8 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
                 ),
                 Text(
                   st?.enabled == true
-                      ? '$lastText · Android Doze/battery rules may delay exact run time.'
-                      : '$lastText · Enable Scheduled Auto-Clean in Settings or tap Add schedule.',
+                      ? '$lastText · Android battery rules may delay exact run time.'
+                      : '$lastText · Scans only and never deletes files automatically.',
                   style:
                       const TextStyle(fontSize: 11, color: SiftixColors.muted),
                 ),
@@ -307,18 +404,8 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
             ),
           ),
           TextButton(
-            onPressed: () async {
-              final excl = widget.controller.exclusions
-                  .where((e) => e.enabled)
-                  .map((e) => e.pathPrefix)
-                  .toList();
-              await _bridge.syncSchedulerConfig(
-                exclusions: excl,
-                customRules: widget.controller.customRules,
-              );
-              await _load();
-            },
-            child: const Text('Sync', style: TextStyle(fontSize: 11.5)),
+            onPressed: _configureAutoScan,
+            child: const Text('Configure', style: TextStyle(fontSize: 11.5)),
           ),
         ],
       ),

@@ -129,17 +129,19 @@ class CleanupItem {
     required this.name,
     required this.path,
     required this.sizeMb,
+    int? sizeBytes,
     required this.safeToClean,
     required this.lastModified,
     this.selected = true,
     this.cleaned = false,
-  });
+  }) : sizeBytes = sizeBytes ?? (sizeMb * 1024 * 1024);
 
   final String id;
   final CleanupCategoryId category;
   final String name;
   final String path;
   final int sizeMb;
+  final int sizeBytes;
   final bool safeToClean;
   final String lastModified;
   final bool selected;
@@ -152,6 +154,7 @@ class CleanupItem {
       name: name,
       path: path,
       sizeMb: sizeMb,
+      sizeBytes: sizeBytes,
       safeToClean: safeToClean,
       lastModified: lastModified,
       selected: selected ?? this.selected,
@@ -164,6 +167,38 @@ class CleanupItem {
         'selected': selected,
         'cleaned': cleaned,
       };
+
+  Map<String, dynamic> toFullJson() => {
+        'id': id,
+        'category': category.name,
+        'name': name,
+        'path': path,
+        'sizeMb': sizeMb,
+        'sizeBytes': sizeBytes,
+        'safeToClean': safeToClean,
+        'lastModified': lastModified,
+        'selected': selected,
+        'cleaned': cleaned,
+      };
+
+  factory CleanupItem.fromJson(Map<String, dynamic> json) {
+    final sizeMb = (json['sizeMb'] as num?)?.toInt() ?? 0;
+    return CleanupItem(
+      id: (json['id'] as String?) ?? '',
+      category: CleanupCategoryId.values.firstWhere(
+        (c) => c.name == json['category'],
+        orElse: () => CleanupCategoryId.residuals,
+      ),
+      name: (json['name'] as String?) ?? 'Item',
+      path: (json['path'] as String?) ?? '',
+      sizeMb: sizeMb,
+      sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? (sizeMb * 1024 * 1024),
+      safeToClean: (json['safeToClean'] as bool?) ?? false,
+      lastModified: (json['lastModified'] as String?) ?? '',
+      selected: (json['selected'] as bool?) ?? false,
+      cleaned: (json['cleaned'] as bool?) ?? false,
+    );
+  }
 }
 
 class ScheduleTask {
@@ -282,9 +317,17 @@ class DeviceProfile {
       .where((item) => !item.cleaned)
       .fold(0, (sum, item) => sum + item.sizeMb);
 
+  int get reclaimableBytes => items
+      .where((item) => !item.cleaned)
+      .fold(0, (sum, item) => sum + item.sizeBytes);
+
   int get selectedMb => items
       .where((item) => !item.cleaned && item.selected)
       .fold(0, (sum, item) => sum + item.sizeMb);
+
+  int get selectedBytes => items
+      .where((item) => !item.cleaned && item.selected)
+      .fold(0, (sum, item) => sum + item.sizeBytes);
 
   double get usedRatio =>
       (usedStorageGb / totalStorageGb).clamp(0.0, 1.0);

@@ -153,8 +153,12 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
             ? 'No similar photo groups found.'
             : 'No exact duplicates found.';
       } else {
+        final unit = res.data.length == 1 ? 'group' : 'groups';
+        final capNote = res.data.length >= 40
+            ? ' Showing first 40 groups; clean or review these to reveal more.'
+            : '';
         _status =
-            'Scan complete — ${res.data.length} group(s) ready for review.';
+            'Scan complete — ${res.data.length} $unit ready for review.$capNote';
       }
     });
   }
@@ -204,22 +208,69 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
     if (_selected.isEmpty) return;
     final targets = _selected.toList();
     if (useTrash) {
-      final ok = await widget.bridge.trashMediaByPaths(targets);
+      final res = await widget.bridge.trashMediaByPathsDetailed(
+        targets,
+        exclusions: _exclusions,
+      );
       if (!mounted) return;
-      if (ok) {
+      if (res.ok && res.trashedCount > 0) {
+        final skippedNote = res.skippedPaths.isNotEmpty
+            ? ' · ${res.skippedPaths.length} skipped (not supported by Android Trash)'
+            : '';
+        final countWord = res.trashedCount == 1 ? 'file' : 'files';
         widget.controller.recordReport(
           tool: 'Deduplicator',
-          itemsAffected: targets.length,
+          itemsAffected: res.trashedCount,
           bytesFreed: 0,
-          summary: 'Moved ${targets.length} duplicate(s) to Android Trash',
+          summary:
+              'Moved ${res.trashedCount} duplicate $countWord to Android Trash$skippedNote',
         );
+        setState(() {
+          _status =
+              'Moved ${res.trashedCount} $countWord to Android Trash$skippedNote.';
+        });
         _scan();
       } else {
-        setState(
-            () => _status = 'Trash cancelled or not supported for these files.');
+        setState(() => _status = res.skippedPaths.isNotEmpty
+            ? 'Trash cancelled or unavailable for ${res.skippedPaths.length} selected files.'
+            : 'Trash cancelled or not supported for these files.');
       }
       return;
     }
+
+    final fileWord = _selected.length == 1 ? 'file' : 'files';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: SiftixColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          'Delete ${_selected.length} $fileWord forever?',
+          style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+        ),
+        content: const Text(
+          'Selected copies will be permanently removed and cannot be undone. One kept copy in each group stays protected.',
+          style: TextStyle(fontSize: 13, color: SiftixColors.inkSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: SiftixColors.danger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete forever'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
 
     final expectedMeta = _collectExpectedMeta(targets);
     final res = await widget.bridge.deleteFiles(
@@ -286,7 +337,7 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                   Row(
                     children: [
                       ChoiceChip(
-                        label: const Text('Exact (SHA-256)'),
+                        label: const Text('Exact copies'),
                         selected: !_similarMode,
                         onSelected: (_) {
                           setState(() => _similarMode = false);
@@ -295,7 +346,7 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                       ),
                       const SizedBox(width: 8),
                       ChoiceChip(
-                        label: const Text('Similar (dHash)'),
+                        label: const Text('Similar photos'),
                         selected: _similarMode,
                         onSelected: (_) {
                           setState(() => _similarMode = true);
@@ -467,6 +518,7 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                                     const BorderSide(color: SiftixColors.border),
                               ),
                               child: ExpansionTile(
+                                initiallyExpanded: _groups.length <= 10,
                                 title: Wrap(
                                   spacing: 6,
                                   runSpacing: 4,
@@ -503,7 +555,7 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                                   ],
                                 ),
                                 subtitle: Text(
-                                  '${formatExactBytes(g.sizeBytes)} each · ${formatExactBytes(g.reclaimableBytes)} savable${g.hash.isNotEmpty ? " · #${g.hash.substring(0, g.hash.length.clamp(0, 8))}" : ""}',
+                                  '${formatExactBytes(g.sizeBytes)} each · ${formatExactBytes(g.reclaimableBytes)} savable${g.paths.isNotEmpty ? " · ${middleEllipsisFilename(g.paths.first, maxChars: 22)}" : ""}',
                                   style: const TextStyle(
                                       fontSize: 11, color: SiftixColors.muted),
                                 ),
@@ -626,17 +678,19 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: () => _removeSelected(useTrash: true),
-                          child: Text('Trash (${_selected.length})'),
+                          onPressed: () => _removeSelected(useTrash: false),
+                          child: Text('Delete (${_selected.length})'),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: FilledButton(
                           style: FilledButton.styleFrom(
-                              backgroundColor: SiftixColors.orange),
-                          onPressed: () => _removeSelected(useTrash: false),
-                          child: Text('Delete (${_selected.length})'),
+                            backgroundColor: SiftixColors.orange,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () => _removeSelected(useTrash: true),
+                          child: Text('Trash (${_selected.length})'),
                         ),
                       ),
                     ],

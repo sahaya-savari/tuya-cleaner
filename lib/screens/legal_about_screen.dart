@@ -63,7 +63,7 @@ class LegalDocuments {
     LegalSection(
       title: '2. Safety Defaults & Responsibility',
       body:
-          'Tuya uses Trash-first deletion where Android supports it, enables Protected Paths (/WhatsApp/Databases and /Documents) by default, and never pre-selects Review First items. You remain responsible for reviewing items before confirming deletion, replacement, or compression.',
+          'Tuya uses Android Trash first for supported media files across the Review Queue, Deduplicator, Swiper, and Media Squeeze. Protected Paths (/WhatsApp/Databases and /Documents) are always enforced, and Review First items are never pre-selected. Permanent deletion of non-media files or manual Delete actions always asks for confirmation.',
     ),
     LegalSection(
       title: '3. Optional Shizuku & Accessibility Tools',

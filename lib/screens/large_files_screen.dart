@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../models/cleaner_modules.dart';
@@ -425,25 +427,43 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
                                         padding: const EdgeInsets.all(14),
                                         child: Row(
                                           children: [
-                                            Container(
-                                              width: 42,
-                                              height: 42,
-                                              decoration: BoxDecoration(
-                                                color: item.isVideo
-                                                    ? SiftixColors.blueSoft
-                                                    : SiftixColors.orangeSoft,
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                              ),
-                                              child: Icon(
-                                                item.isVideo
-                                                    ? Icons.videocam_rounded
-                                                    : Icons.image_rounded,
-                                                color: item.isVideo
-                                                    ? SiftixColors.blue
-                                                    : SiftixColors.orange,
-                                                size: 20,
-                                              ),
+                                            ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              child: item.isVideo
+                                                  ? Container(
+                                                      width: 42,
+                                                      height: 42,
+                                                      color:
+                                                          SiftixColors.blueSoft,
+                                                      child: const Icon(
+                                                        Icons.videocam_rounded,
+                                                        color:
+                                                            SiftixColors.blue,
+                                                        size: 20,
+                                                      ),
+                                                    )
+                                                  : Image.file(
+                                                      File(item.path),
+                                                      width: 42,
+                                                      height: 42,
+                                                      cacheWidth: 112,
+                                                      fit: BoxFit.cover,
+                                                      errorBuilder:
+                                                          (_, _, _) =>
+                                                              Container(
+                                                        width: 42,
+                                                        height: 42,
+                                                        color: SiftixColors
+                                                            .orangeSoft,
+                                                        child: const Icon(
+                                                          Icons.image_rounded,
+                                                          color: SiftixColors
+                                                              .orange,
+                                                          size: 20,
+                                                        ),
+                                                      ),
+                                                    ),
                                             ),
                                             const SizedBox(width: 12),
                                             Expanded(

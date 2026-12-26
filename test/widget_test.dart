@@ -47,9 +47,9 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Schedule'));
     await tester.pumpAndSettle();
-    expect(find.text('Schedule'), findsOneWidget);
+    expect(find.text('Schedule'), findsWidgets);
 
-    await tester.tap(find.bySemanticsLabel('Devices'));
+    await tester.tap(find.bySemanticsLabel('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Device & Settings'), findsOneWidget);
     final devicesList = find.byType(Scrollable).last;

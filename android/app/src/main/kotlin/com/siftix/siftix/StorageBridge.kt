@@ -12,8 +12,9 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
+import android.util.Log
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -117,8 +118,15 @@ class StorageBridge(
     }
 
     // Pending Activity-result callbacks
+    private data class PendingTrashDetailed(
+        val callback: MethodChannel.Result,
+        val matchedPaths: List<String>,
+        val skippedPaths: List<String>
+    )
+
     private var pendingSafPick: MethodChannel.Result? = null
     private var pendingTrash: MethodChannel.Result? = null
+    private var pendingTrashDetailed: PendingTrashDetailed? = null
     private var pendingExportContent: String? = null
     private var pendingExportResult: MethodChannel.Result? = null
     private var pendingImportResult: MethodChannel.Result? = null
@@ -216,7 +224,7 @@ class StorageBridge(
             "squeezeImage" -> {
                 val path = call.argument<String>("path") ?: ""
                 val quality = call.argument<Int>("quality") ?: 80
-                val maxDimension = call.argument<Int>("maxDimension") ?: 1920
+                val maxDimension = call.argument<Int>("maxDimension") ?: 0
                 val useWebP = call.argument<Boolean>("useWebP") ?: true
                 val useHeic = call.argument<Boolean>("useHeic") ?: false
                 val replaceOriginal = call.argument<Boolean>("replaceOriginal") ?: false
@@ -270,6 +278,11 @@ class StorageBridge(
             "trashMediaByPaths" -> {
                 val paths = call.argument<List<String>>("paths") ?: emptyList()
                 trashMediaByPaths(paths, result)
+            }
+            "trashMediaByPathsDetailed" -> {
+                val paths = call.argument<List<String>>("paths") ?: emptyList()
+                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                trashMediaByPathsDetailed(paths, exclusions, result)
             }
             "syncSchedulerConfig" -> {
                 val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
@@ -401,6 +414,30 @@ class StorageBridge(
                 val cb = pendingTrash ?: return false
                 pendingTrash = null
                 cb.success(resultCode == Activity.RESULT_OK)
+                return true
+            }
+            REQ_TRASH_MEDIA_DETAILED -> {
+                val pending = pendingTrashDetailed ?: return false
+                pendingTrashDetailed = null
+                if (resultCode == Activity.RESULT_OK) {
+                    pending.callback.success(
+                        mapOf(
+                            "ok" to true,
+                            "trashedCount" to pending.matchedPaths.size,
+                            "trashedPaths" to pending.matchedPaths,
+                            "skippedPaths" to pending.skippedPaths
+                        )
+                    )
+                } else {
+                    pending.callback.success(
+                        mapOf(
+                            "ok" to false,
+                            "trashedCount" to 0,
+                            "trashedPaths" to emptyList<String>(),
+                            "skippedPaths" to (pending.matchedPaths + pending.skippedPaths)
+                        )
+                    )
+                }
                 return true
             }
             REQ_EXPORT_BACKUP -> {
@@ -1404,6 +1441,7 @@ class StorageBridge(
     // 6. AppControl: Inventory, Android 15+ archiving, uninstall, export, force-stop
     // -------------------------------------------------------------------------
     private fun scanInstalledApps(): List<Map<String, Any>> {
+        val startMs = android.os.SystemClock.elapsedRealtime()
         val pm = context.packageManager
         val hasUsage = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && PrivilegedOps.hasUsageStatsPermission(context)
         val statsManager = if (hasUsage) context.getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager else null
@@ -1483,6 +1521,8 @@ class StorageBridge(
                 )
             )
         }
+        val elapsedMs = android.os.SystemClock.elapsedRealtime() - startMs
+        Log.i("TuyaAppControl", "scanInstalledApps loaded ${out.size} apps in ${elapsedMs}ms (usage=$hasUsage)")
         return out.sortedWith(
             compareBy<Map<String, Any>> { it["isSystem"] as Boolean }
                 .thenByDescending {
@@ -1672,18 +1712,62 @@ class StorageBridge(
         }
 
         val originalBytes = source.length()
+        val useHeicSafe = useHeic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        if (replaceOriginal && useHeicSafe) {
+            return mapOf(
+                "success" to false,
+                "reason" to "Moving originals is disabled for HEIC because metadata preservation varies by Android build. Save a copy instead.",
+                "originalBytes" to originalBytes,
+                "compressedBytes" to 0L
+            )
+        }
+
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(source.absolutePath, bounds)
-        var sampleSize = 1
-        while (bounds.outWidth / sampleSize > maxDimension || bounds.outHeight / sampleSize > maxDimension) {
-            sampleSize *= 2
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return mapOf(
+                "success" to false,
+                "reason" to "Could not read image dimensions",
+                "originalBytes" to originalBytes,
+                "compressedBytes" to 0L
+            )
         }
-        val bitmap = BitmapFactory.decodeFile(
-            source.absolutePath,
-            BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        ) ?: return mapOf("success" to false, "reason" to "Could not decode image")
+        var sampleSize = 1
+        if (maxDimension > 0) {
+            val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
+            while (maxSide / (sampleSize * 2) >= maxDimension) {
+                sampleSize *= 2
+            }
+        }
+        val decoded = try {
+            BitmapFactory.decodeFile(
+                source.absolutePath,
+                BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            )
+        } catch (_: OutOfMemoryError) {
+            return mapOf(
+                "success" to false,
+                "reason" to "Photo is too large to decode in memory at this resolution.",
+                "originalBytes" to originalBytes,
+                "compressedBytes" to 0L
+            )
+        } ?: return mapOf("success" to false, "reason" to "Could not decode image")
 
-        val useHeicSafe = useHeic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        val bitmap = if (maxDimension > 0 && maxOf(decoded.width, decoded.height) > maxDimension) {
+            val ratio = maxDimension.toFloat() / maxOf(decoded.width, decoded.height).toFloat()
+            val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
+            val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
+            try {
+                val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+                if (scaled !== decoded) decoded.recycle()
+                scaled
+            } catch (_: OutOfMemoryError) {
+                decoded
+            }
+        } else {
+            decoded
+        }
+
         val ext = when {
             useHeicSafe -> "heic"
             useWebP -> "webp"
@@ -1745,38 +1829,32 @@ class StorageBridge(
         }
 
         // Preserve core EXIF metadata (orientation, timestamp, GPS, camera model).
-        copyExifMetadata(source, tempOut)
+        val exifPreserved = copyExifMetadata(source, tempOut)
+        if (replaceOriginal && !exifPreserved) {
+            tempOut.delete()
+            return mapOf(
+                "success" to false,
+                "reason" to "Could not preserve photo metadata; original left untouched.",
+                "originalBytes" to originalBytes,
+                "compressedBytes" to 0L,
+                "exifPreserved" to false
+            )
+        }
 
-        val finalTarget = if (replaceOriginal && source.canWrite()) {
-            val replaced = uniqueOutputFile(parent, source.nameWithoutExtension, ext)
-            val moved = moveOrCopyVerified(tempOut, replaced)
-            if (moved && replaced.exists() && replaced.length() > 0L) {
-                if (replaced.canonicalPath != source.canonicalPath) {
-                    source.delete()
-                }
-                replaced
-            } else {
-                tempOut.delete()
-                return mapOf(
-                    "success" to false,
-                    "reason" to "Could not finalize compressed output safely",
-                    "originalBytes" to originalBytes,
-                    "compressedBytes" to 0L
-                )
-            }
+        // Always save a new compressed copy instead of permanently deleting source.delete().
+        // When replaceOriginal is requested, Flutter moves originalPath to Android Trash.
+        val copyTarget = uniqueOutputFile(parent, "${source.nameWithoutExtension}_squeezed", ext)
+        val finalTarget = if (moveOrCopyVerified(tempOut, copyTarget)) {
+            copyTarget
         } else {
-            val copyTarget = uniqueOutputFile(parent, "${source.nameWithoutExtension}_squeezed", ext)
-            if (moveOrCopyVerified(tempOut, copyTarget)) {
-                copyTarget
-            } else {
-                tempOut.delete()
-                return mapOf(
-                    "success" to false,
-                    "reason" to "Could not save compressed copy safely",
-                    "originalBytes" to originalBytes,
-                    "compressedBytes" to 0L
-                )
-            }
+            tempOut.delete()
+            return mapOf(
+                "success" to false,
+                "reason" to "Could not save compressed copy safely",
+                "originalBytes" to originalBytes,
+                "compressedBytes" to 0L,
+                "exifPreserved" to exifPreserved
+            )
         }
 
         // Record output hash so future runs skip re-compressing it.
@@ -1792,7 +1870,10 @@ class StorageBridge(
             "originalBytes" to originalBytes,
             "compressedBytes" to finalTarget.length(),
             "savedBytes" to (originalBytes - finalTarget.length()).coerceAtLeast(0L),
-            "outputPath" to finalTarget.absolutePath
+            "outputPath" to finalTarget.absolutePath,
+            "originalPath" to source.absolutePath,
+            "exifPreserved" to exifPreserved,
+            "needsTrashOriginal" to replaceOriginal
         )
     }
 
@@ -1912,44 +1993,24 @@ class StorageBridge(
                 return@execute
             }
 
-            val finalTarget = if (replaceOriginal && source.canWrite()) {
-                val replaced = uniqueOutputFile(parent, source.nameWithoutExtension, "mp4")
-                val moved = moveOrCopyVerified(tempOut, replaced)
-                if (moved && replaced.exists() && replaced.length() > 0L) {
-                    if (replaced.canonicalPath != source.canonicalPath) source.delete()
-                    replaced
-                } else {
-                    tempOut.delete()
-                    mainHandler.post {
-                        result.success(
-                            mapOf(
-                                "success" to false,
-                                "reason" to "Could not finalize compressed video safely",
-                                "originalBytes" to originalBytes,
-                                "compressedBytes" to 0L
-                            )
-                        )
-                    }
-                    return@execute
-                }
+            // Always save a new compressed copy instead of calling source.delete().
+            // When replaceOriginal is requested, Flutter moves originalPath to Android Trash.
+            val copyTarget = uniqueOutputFile(parent, "${source.nameWithoutExtension}_squeezed", "mp4")
+            val finalTarget = if (moveOrCopyVerified(tempOut, copyTarget)) {
+                copyTarget
             } else {
-                val copyTarget = uniqueOutputFile(parent, "${source.nameWithoutExtension}_squeezed", "mp4")
-                if (moveOrCopyVerified(tempOut, copyTarget)) {
-                    copyTarget
-                } else {
-                    tempOut.delete()
-                    mainHandler.post {
-                        result.success(
-                            mapOf(
-                                "success" to false,
-                                "reason" to "Could not save compressed video copy safely",
-                                "originalBytes" to originalBytes,
-                                "compressedBytes" to 0L
-                            )
+                tempOut.delete()
+                mainHandler.post {
+                    result.success(
+                        mapOf(
+                            "success" to false,
+                            "reason" to "Could not save compressed video copy safely",
+                            "originalBytes" to originalBytes,
+                            "compressedBytes" to 0L
                         )
-                    }
-                    return@execute
+                    )
                 }
+                return@execute
             }
 
             sha256Full(finalTarget)?.let { squeezeHistoryPrefs.edit().putString(it, "video_compressed").apply() }
@@ -1962,7 +2023,10 @@ class StorageBridge(
                         "originalBytes" to originalBytes,
                         "compressedBytes" to finalTarget.length(),
                         "savedBytes" to (originalBytes - finalTarget.length()).coerceAtLeast(0L),
-                        "outputPath" to finalTarget.absolutePath
+                        "outputPath" to finalTarget.absolutePath,
+                        "originalPath" to source.absolutePath,
+                        "exifPreserved" to true,
+                        "needsTrashOriginal" to replaceOriginal
                     )
                 )
             }
@@ -2005,7 +2069,7 @@ class StorageBridge(
     private fun uniqueOutputFile(parent: File, baseName: String, ext: String): File =
         PathSafety.uniqueOutputFile(parent, baseName, ext)
 
-    private fun copyExifMetadata(src: File, dst: File) {
+    private fun copyExifMetadata(src: File, dst: File): Boolean {
         val tags = listOf(
             ExifInterface.TAG_ORIENTATION,
             ExifInterface.TAG_DATETIME,
@@ -2018,7 +2082,7 @@ class StorageBridge(
             ExifInterface.TAG_GPS_LONGITUDE,
             ExifInterface.TAG_GPS_LONGITUDE_REF
         )
-        try {
+        return try {
             val inExif = ExifInterface(src.absolutePath)
             val outExif = ExifInterface(dst.absolutePath)
             var changed = false
@@ -2030,8 +2094,10 @@ class StorageBridge(
                 }
             }
             if (changed) outExif.saveAttributes()
-        } catch (_: Throwable) {
-            // Non-fatal on formats lacking EXIF write support
+            true
+        } catch (e: Throwable) {
+            Log.w("TuyaSqueeze", "Failed to copy EXIF metadata for ${dst.extension}: ${e.message}")
+            false
         }
     }
 
@@ -2169,6 +2235,99 @@ class StorageBridge(
             DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(uriStr))
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    private fun trashMediaByPathsDetailed(
+        paths: List<String>,
+        exclusions: List<String>,
+        result: MethodChannel.Result
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || paths.isEmpty() || executor.isShutdown) {
+            result.success(
+                mapOf(
+                    "ok" to false,
+                    "trashedCount" to 0,
+                    "trashedPaths" to emptyList<String>(),
+                    "skippedPaths" to paths
+                )
+            )
+            return
+        }
+        val effectiveExclusions = PathSafety.mergeDefaultExclusions(exclusions)
+        executor.execute {
+            val uris = mutableListOf<Uri>()
+            val matchedPaths = mutableListOf<String>()
+            val skippedPaths = mutableListOf<String>()
+            val filesUri = MediaStore.Files.getContentUri("external")
+
+            for (path in paths) {
+                val file = File(path)
+                val eligible = PathSafety.isMediaFile(path) &&
+                    !PathSafety.isSymlink(file) &&
+                    !PathSafety.isExcluded(path, effectiveExclusions)
+                if (!eligible) {
+                    skippedPaths.add(path)
+                    continue
+                }
+                var foundUri: Uri? = null
+                try {
+                    context.contentResolver.query(
+                        filesUri,
+                        arrayOf(MediaStore.MediaColumns._ID),
+                        "${MediaStore.MediaColumns.DATA} = ?",
+                        arrayOf(path),
+                        null
+                    )?.use { c ->
+                        if (c.moveToFirst()) {
+                            foundUri = Uri.withAppendedPath(filesUri, c.getLong(0).toString())
+                        }
+                    }
+                } catch (_: SecurityException) {
+                    foundUri = null
+                }
+                if (foundUri != null) {
+                    uris.add(foundUri!!)
+                    matchedPaths.add(path)
+                } else {
+                    skippedPaths.add(path)
+                }
+            }
+
+            mainHandler.post {
+                val act = activity
+                if (uris.isEmpty() || act == null || act.isFinishing || act.isDestroyed) {
+                    result.success(
+                        mapOf(
+                            "ok" to false,
+                            "trashedCount" to 0,
+                            "trashedPaths" to emptyList<String>(),
+                            "skippedPaths" to paths
+                        )
+                    )
+                } else {
+                    try {
+                        pendingTrashDetailed = PendingTrashDetailed(
+                            callback = result,
+                            matchedPaths = matchedPaths,
+                            skippedPaths = skippedPaths
+                        )
+                        val pi = MediaStore.createTrashRequest(context.contentResolver, uris, true)
+                        @Suppress("DEPRECATION")
+                        act.startIntentSenderForResult(pi.intentSender, REQ_TRASH_MEDIA_DETAILED, null, 0, 0, 0)
+                    } catch (_: Throwable) {
+                        pendingTrashDetailed = null
+                        result.success(
+                            mapOf(
+                                "ok" to false,
+                                "trashedCount" to 0,
+                                "trashedPaths" to emptyList<String>(),
+                                "skippedPaths" to paths
+                            )
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -2571,5 +2730,6 @@ class StorageBridge(
         private const val REQ_IMPORT_BACKUP = 5104
         private const val REQ_EXPORT_APK = 5105
         private const val REQ_RUNTIME_PERMS = 5106
+        private const val REQ_TRASH_MEDIA_DETAILED = 5107
     }
 }

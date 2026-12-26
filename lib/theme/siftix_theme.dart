@@ -10,14 +10,14 @@ class SiftixColors {
   static const Color surfaceMuted = Color(0xFFEAE8E3);
 
   static const Color ink = Color(0xFF1A1A1A);
-  static const Color inkSecondary = Color(0xFF5C5B57);
-  static const Color muted = Color(0xFF8C8B86);
-  static const Color mutedLight = Color(0xFFB5B4AE);
+  static const Color inkSecondary = Color(0xFF4A4945);
+  static const Color muted = Color(0xFF5E5D58);
+  static const Color mutedLight = Color(0xFF706F6A);
 
   static const Color border = Color(0xFFE5E3DD);
   static const Color divider = Color(0xFFECEAE5);
 
-  static const Color orange = Color(0xFFF97316);
+  static const Color orange = Color(0xFFC2410C);
   static const Color orangeSoft = Color(0xFFFFF1E6);
   static const Color green = Color(0xFF16A34A);
   static const Color greenBright = Color(0xFF22C55E);

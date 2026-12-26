@@ -229,7 +229,7 @@ class DuplicateProgress {
       case 'quick_hash':
         return 'Quick-checking candidates…';
       case 'full_hash':
-        return 'Verifying SHA-256…';
+        return 'Comparing file contents…';
       case 'grouping':
         return 'Grouping matches…';
       case 'cancelled':
@@ -463,12 +463,42 @@ class DeleteResult {
   }
 }
 
+class TrashResult {
+  const TrashResult({
+    this.ok = false,
+    this.trashedCount = 0,
+    this.trashedPaths = const [],
+    this.skippedPaths = const [],
+  });
+
+  final bool ok;
+  final int trashedCount;
+  final List<String> trashedPaths;
+  final List<String> skippedPaths;
+
+  factory TrashResult.fromMap(Map<dynamic, dynamic> map) {
+    return TrashResult(
+      ok: (map['ok'] as bool?) ?? false,
+      trashedCount: (map['trashedCount'] as num?)?.toInt() ?? 0,
+      trashedPaths: ((map['trashedPaths'] as List<dynamic>?) ?? const [])
+          .map((e) => e.toString())
+          .toList(),
+      skippedPaths: ((map['skippedPaths'] as List<dynamic>?) ?? const [])
+          .map((e) => e.toString())
+          .toList(),
+    );
+  }
+}
+
 class SqueezeResult {
   const SqueezeResult({
     required this.success,
     required this.originalBytes,
     required this.compressedBytes,
     this.outputPath,
+    this.originalPath,
+    this.exifPreserved = true,
+    this.needsTrashOriginal = false,
     this.reason,
   });
 
@@ -476,6 +506,9 @@ class SqueezeResult {
   final int originalBytes;
   final int compressedBytes;
   final String? outputPath;
+  final String? originalPath;
+  final bool exifPreserved;
+  final bool needsTrashOriginal;
   final String? reason;
 
   int get savedBytes =>
@@ -489,6 +522,9 @@ class SqueezeResult {
       originalBytes: (map['originalBytes'] as num?)?.toInt() ?? 0,
       compressedBytes: (map['compressedBytes'] as num?)?.toInt() ?? 0,
       outputPath: map['outputPath'] as String?,
+      originalPath: map['originalPath'] as String?,
+      exifPreserved: (map['exifPreserved'] as bool?) ?? true,
+      needsTrashOriginal: (map['needsTrashOriginal'] as bool?) ?? false,
       reason: map['reason'] as String?,
     );
   }
@@ -775,4 +811,26 @@ String formatExactBytes(int bytes) {
   if (bytes >= mb) return '${(bytes / mb).toStringAsFixed(1)} MB';
   if (bytes >= kb) return '${(bytes / kb).toStringAsFixed(0)} KB';
   return '$bytes B';
+}
+
+/// Returns true only when [latest] is a strictly newer semantic version than [current].
+bool isNewerVersion(String latest, String current) {
+  List<int> parse(String v) => v
+      .trim()
+      .replaceFirst(RegExp(r'^[vV]'), '')
+      .split('+')
+      .first
+      .split('-')
+      .first
+      .split('.')
+      .map((e) => int.tryParse(e) ?? 0)
+      .toList();
+  final a = parse(latest);
+  final b = parse(current);
+  for (var i = 0; i < 3; i++) {
+    final x = i < a.length ? a[i] : 0;
+    final y = i < b.length ? b[i] : 0;
+    if (x != y) return x > y;
+  }
+  return false;
 }

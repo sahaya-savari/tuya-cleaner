@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/cleaner_modules.dart';
 import '../models/storage_models.dart';
 import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
@@ -225,24 +226,11 @@ class DevicesSettingsScreen extends StatelessWidget {
                   );
                 },
                 title: const Text(
-                  'Scheduled Auto-Clean',
+                  'Scheduled Auto-Scan',
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                 ),
                 subtitle: const Text(
-                  'Run safe cache sweeps automatically',
-                  style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
-                ),
-              ),
-              const Divider(height: 1, indent: 16, endIndent: 16, color: SiftixColors.divider),
-              SwitchListTile(
-                value: controller.safeModeEnabled,
-                onChanged: controller.toggleSafeMode,
-                title: const Text(
-                  'Safe Review Mode',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                ),
-                subtitle: const Text(
-                  'Ask before removing photos, videos, or APKs',
+                  'Run background scans and notify you (never deletes automatically)',
                   style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
                 ),
               ),
@@ -339,25 +327,45 @@ class DevicesSettingsScreen extends StatelessWidget {
                                 color: SiftixColors.muted,
                               ),
                             ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Switch(
-                                  value: rule.enabled,
-                                  onChanged: (_) =>
-                                      controller.toggleExclusionRule(rule.id),
-                                ),
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.delete_outline_rounded,
-                                    size: 18,
-                                    color: SiftixColors.muted,
+                            trailing: CleanerController.isMandatoryExclusion(rule)
+                                ? Container(
+                                    margin: const EdgeInsets.only(right: 8),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: SiftixColors.greenSoft,
+                                      borderRadius: BorderRadius.circular(99),
+                                    ),
+                                    child: const Text(
+                                      'Always protected',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: SiftixColors.green,
+                                      ),
+                                    ),
+                                  )
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Switch(
+                                        value: rule.enabled,
+                                        onChanged: (_) => controller
+                                            .toggleExclusionRule(rule.id),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 18,
+                                          color: SiftixColors.muted,
+                                        ),
+                                        onPressed: () => controller
+                                            .removeExclusionRule(rule.id),
+                                      ),
+                                    ],
                                   ),
-                                  onPressed: () =>
-                                      controller.removeExclusionRule(rule.id),
-                                ),
-                              ],
-                            ),
                           ),
                         ],
                       );
@@ -572,8 +580,8 @@ class DevicesSettingsScreen extends StatelessWidget {
     final current = (res['currentVersion'] as String?) ?? '1.0.0';
     final latestTag = (res['latestTag'] as String?) ?? '';
     final apkUrl = (res['apkUrl'] as String?) ?? '';
-    final cleanLatest = latestTag.replaceFirst(RegExp(r'^v'), '');
-    final hasUpdate = ok && cleanLatest.isNotEmpty && cleanLatest != current;
+    final hasUpdate =
+        ok && latestTag.isNotEmpty && isNewerVersion(latestTag, current);
 
     await showDialog<void>(
       context: context,

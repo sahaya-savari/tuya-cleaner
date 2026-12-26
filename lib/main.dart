@@ -214,9 +214,9 @@ class _SiftixShellState extends State<_SiftixShell> {
             messenger?.showSnackBar(
               SnackBar(
                 behavior: SnackBarBehavior.floating,
-                duration: const Duration(milliseconds: 2400),
+                duration: const Duration(milliseconds: 3200),
                 backgroundColor: SiftixColors.ink,
-                margin: const EdgeInsets.fromLTRB(20, 0, 20, 92),
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 102),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                 ),
@@ -244,7 +244,7 @@ class _SiftixShellState extends State<_SiftixShell> {
         ];
 
         return Scaffold(
-          backgroundColor: const Color(0xFFE7E5DF),
+          backgroundColor: SiftixColors.canvas,
           body: LayoutBuilder(
             builder: (context, constraints) {
               final isWide = constraints.maxWidth > 540;

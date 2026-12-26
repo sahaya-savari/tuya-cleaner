@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/cleaner_modules.dart';
@@ -21,6 +23,7 @@ class _AppControlScreenState extends State<AppControlScreen> {
   String _query = '';
   String _sortBy = 'size';
   String? _status;
+  String? _error;
 
   @override
   void initState() {
@@ -29,14 +32,34 @@ class _AppControlScreenState extends State<AppControlScreen> {
   }
 
   Future<void> _loadApps() async {
-    setState(() => _loading = true);
-    final res = await widget.bridge.scanInstalledApps();
-    if (!mounted) return;
     setState(() {
-      _apps = res.data;
-      _loading = false;
-      _status = res.supported ? null : 'AppControl runs on Android devices.';
+      _loading = true;
+      _error = null;
     });
+    try {
+      final res = await widget.bridge
+          .scanInstalledApps()
+          .timeout(const Duration(seconds: 20));
+      if (!mounted) return;
+      setState(() {
+        _apps = res.data;
+        _loading = false;
+        _status = res.supported ? null : 'AppControl runs on Android devices.';
+      });
+    } on TimeoutException {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error =
+            'Reading installed apps took too long on this device. Tap Retry to try again.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Could not load installed apps: $e';
+      });
+    }
   }
 
   List<InstalledAppInfo> get _filtered {
@@ -281,19 +304,26 @@ class _AppControlScreenState extends State<AppControlScreen> {
                     ? Padding(
                         padding: const EdgeInsets.all(20),
                         child: TuyaEmptyState(
-                          icon: _query.trim().isNotEmpty
-                              ? Icons.search_off_rounded
-                              : Icons.apps_outlined,
-                          title: _query.trim().isNotEmpty
-                              ? 'No matching apps'
-                              : 'No apps loaded',
-                          subtitle: _query.trim().isNotEmpty
-                              ? 'Try another name or package keyword.'
-                              : 'Tap Retry to reload installed apps.',
-                          actionLabel: _query.trim().isNotEmpty
-                              ? null
-                              : 'Retry',
-                          onAction: _query.trim().isNotEmpty ? null : _loadApps,
+                          icon: _error != null
+                              ? Icons.error_outline_rounded
+                              : _query.trim().isNotEmpty
+                                  ? Icons.search_off_rounded
+                                  : Icons.apps_outlined,
+                          title: _error != null
+                              ? 'Could not load apps'
+                              : _query.trim().isNotEmpty
+                                  ? 'No matching apps'
+                                  : 'No apps loaded',
+                          subtitle: _error ??
+                              (_query.trim().isNotEmpty
+                                  ? 'Try another name or package keyword.'
+                                  : 'Tap Retry to reload installed apps.'),
+                          actionLabel: _error != null || _query.trim().isEmpty
+                              ? 'Retry'
+                              : null,
+                          onAction: _error != null || _query.trim().isEmpty
+                              ? _loadApps
+                              : null,
                         ),
                       )
                     : ListView.builder(

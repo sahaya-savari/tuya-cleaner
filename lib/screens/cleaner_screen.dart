@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/cleaner_modules.dart';
 import '../models/storage_models.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
@@ -23,7 +24,6 @@ class _CleanerScreenState extends State<CleanerScreen> {
     final controller = widget.controller;
     final device = controller.currentDevice;
     final items = controller.filteredItems;
-    final selectedMb = device.selectedMb;
     final isCleaning = controller.scanPhase == ScanPhase.cleaning;
     final notScannedYet = device.lastScanLabel.startsWith('Not scanned');
     final hasSafeItems = device.items.any(
@@ -238,7 +238,7 @@ class _CleanerScreenState extends State<CleanerScreen> {
         ),
 
         // Sticky Clean Selected Bar above Floating Nav
-        if (!_showModules && (selectedMb > 0 || isCleaning))
+        if (!_showModules && (device.selectedBytes > 0 || isCleaning))
           Positioned(
             left: 20,
             right: 20,
@@ -260,7 +260,7 @@ class _CleanerScreenState extends State<CleanerScreen> {
                         Text(
                           isCleaning
                               ? 'Cleaning ${(controller.scanProgress * 100).round()}%'
-                              : '${formatBytes(selectedMb)} selected',
+                              : '${formatExactBytes(device.selectedBytes)} selected',
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
@@ -268,11 +268,9 @@ class _CleanerScreenState extends State<CleanerScreen> {
                           ),
                         ),
                         Text(
-                          controller.safeModeEnabled
-                              ? 'Safe mode review enabled'
-                              : 'Direct removal enabled',
+                          'Confirm before removing',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.68),
+                            color: Colors.white.withValues(alpha: 0.78),
                             fontSize: 11,
                           ),
                         ),
@@ -283,23 +281,37 @@ class _CleanerScreenState extends State<CleanerScreen> {
                     onPressed: isCleaning
                         ? null
                         : () async {
-                            final selectedCount = device.items
+                            final selectedItems = device.items
                                 .where((i) => !i.cleaned && i.selected)
+                                .toList();
+                            final mediaCount = selectedItems
+                                .where((i) =>
+                                    CleanerController.isLikelyMediaPath(i.path))
                                 .length;
+                            final nonMediaCount =
+                                selectedItems.length - mediaCount;
+                            final countWord =
+                                selectedItems.length == 1 ? 'item' : 'items';
+                            final actionLines = <String>[
+                              if (mediaCount > 0)
+                                '• $mediaCount media ${mediaCount == 1 ? 'file' : 'files'} will be moved to Android Trash.',
+                              if (nonMediaCount > 0)
+                                '• $nonMediaCount non-media ${nonMediaCount == 1 ? 'file' : 'files'} will be permanently deleted.',
+                            ].join('\n');
                             final confirmed = await showDialog<bool>(
                               context: context,
                               builder: (ctx) => AlertDialog(
                                 backgroundColor: SiftixColors.surface,
                                 title: Text(
-                                  'Clean $selectedCount selected item(s)?',
+                                  'Clean ${selectedItems.length} selected $countWord?',
                                   style: const TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w700),
                                 ),
                                 content: Text(
-                                  'Selected size: ${formatBytes(selectedMb)}.\n\n'
-                                  'Protected folders are always skipped. Files outside '
-                                  'Android Trash support are removed permanently.',
+                                  'Selected size: ${formatExactBytes(device.selectedBytes)}.\n\n'
+                                  '$actionLines\n\n'
+                                  'Protected folders are always skipped.',
                                   style: const TextStyle(
                                     fontSize: 12.5,
                                     color: SiftixColors.inkSecondary,
@@ -525,7 +537,7 @@ class _SelectableItemCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    formatBytes(item.sizeMb),
+                    formatExactBytes(item.sizeBytes),
                     style: const TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,

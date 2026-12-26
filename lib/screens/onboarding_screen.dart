@@ -431,7 +431,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   ),
                   const SizedBox(height: 2),
                   const Text(
-                    'Grant only what you need. Change anytime in Settings.',
+                    'All permissions are optional. Skip any you don\'t need and change them anytime in Settings.',
                     style: TextStyle(fontSize: 12.5, color: SiftixColors.muted),
                   ),
                 ],

@@ -1,5 +1,5 @@
 name: siftix
-description: "A new Flutter project."
+description: "Tuya Cleaner — calm, privacy-first, open-source Android storage cleaner (no root required)."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

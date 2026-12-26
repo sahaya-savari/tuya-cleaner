@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../models/cleaner_modules.dart';
@@ -26,6 +28,7 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
   bool _useHeic = false;
   bool _useWebP = true;
   bool _replaceOriginal = false;
+  int _maxDimension = 0; // 0 = keep original resolution
   double _quality = 80;
   bool _loading = true;
   bool _needsMediaPerm = false;
@@ -111,7 +114,9 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
     var successes = 0;
     var failed = 0;
     var saved = 0;
+    var exifWarnings = 0;
     var cancelled = false;
+    final originalsToTrash = <String>[];
     for (var i = 0; i < queue.length; i++) {
       if (_cancelRequested) {
         cancelled = true;
@@ -126,13 +131,20 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
           : await widget.bridge.squeezeImage(
               path: path,
               quality: _quality.round(),
+              maxDimension: _maxDimension,
               useWebP: _useWebP,
               useHeic: _useHeic,
-              replaceOriginal: _replaceOriginal,
+              replaceOriginal: _replaceOriginal && !_useHeic,
             );
       if (res.success) {
         successes++;
         saved += res.savedBytes;
+        if (!res.exifPreserved) exifWarnings++;
+        if (res.needsTrashOriginal &&
+            res.originalPath != null &&
+            res.originalPath!.isNotEmpty) {
+          originalsToTrash.add(res.originalPath!);
+        }
       } else {
         failed++;
       }
@@ -145,14 +157,32 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
       });
     }
 
+    var trashedOriginals = 0;
+    String trashNote = '';
+    if (originalsToTrash.isNotEmpty) {
+      final trashRes = await widget.bridge.trashMediaByPathsDetailed(
+        originalsToTrash,
+        exclusions: _exclusions,
+      );
+      if (!mounted) return;
+      trashedOriginals = trashRes.trashedCount;
+      trashNote = trashRes.ok && trashedOriginals > 0
+          ? ' Moved $trashedOriginals ${trashedOriginals == 1 ? 'original' : 'originals'} to Android Trash.'
+          : ' Originals kept safe (Trash cancelled or unsupported).';
+    }
+    final exifNote = exifWarnings > 0
+        ? ' Metadata could not be copied on $exifWarnings ${exifWarnings == 1 ? 'copy' : 'copies'}.'
+        : '';
+
     if (successes > 0) {
+      final unit = successes == 1 ? 'file' : 'files';
       widget.controller.recordReport(
         tool: _videoMode ? 'Video Squeeze' : 'Media Squeeze',
         itemsAffected: successes,
         bytesFreed: saved,
         summary: cancelled
-            ? 'Cancelled after $successes/${queue.length} file(s)'
-            : 'Compressed $successes/${queue.length} file(s)',
+            ? 'Cancelled after $successes/${queue.length} $unit$trashNote'
+            : 'Compressed $successes/${queue.length} $unit$trashNote',
       );
     }
 
@@ -160,11 +190,12 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
       _running = false;
       _cancelRequested = false;
       _selected.clear();
+      final totalUnit = queue.length == 1 ? 'file' : 'files';
       _status = cancelled
-          ? 'Cancelled after $_doneCount/${queue.length} file(s). Saved ${formatExactBytes(saved)}; remaining originals untouched.'
+          ? 'Cancelled after $_doneCount/${queue.length} $totalUnit. Saved ${formatExactBytes(saved)}; remaining originals untouched.$trashNote$exifNote'
           : failed == 0
-              ? 'Finished: $successes/${queue.length} compressed, saved ${formatExactBytes(saved)}.'
-              : 'Finished: $successes compressed, $failed skipped or failed, saved ${formatExactBytes(saved)}.';
+              ? 'Finished: $successes/${queue.length} compressed, saved ${formatExactBytes(saved)}.$trashNote$exifNote'
+              : 'Finished: $successes compressed, $failed skipped or failed, saved ${formatExactBytes(saved)}.$trashNote$exifNote';
     });
   }
 
@@ -215,7 +246,7 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                             },
                     ),
                     ChoiceChip(
-                      label: const Text('Videos (Media3)'),
+                      label: const Text('Videos'),
                       selected: _videoMode,
                       onSelected: _running
                           ? null
@@ -242,7 +273,10 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                             ? null
                             : (v) => setState(() {
                                   _useHeic = v;
-                                  if (v) _useWebP = false;
+                                  if (v) {
+                                    _useWebP = false;
+                                    _replaceOriginal = false;
+                                  }
                                 }),
                       ),
                     ],
@@ -267,25 +301,50 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                       ),
                     ],
                   ),
+                  Wrap(
+                    spacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const Text(
+                        'Size:',
+                        style: TextStyle(fontSize: 12, color: SiftixColors.muted),
+                      ),
+                      for (final opt in const [
+                        (0, 'Original'),
+                        (2560, '2560 px'),
+                        (1920, '1920 px'),
+                      ])
+                        ChoiceChip(
+                          label: Text(opt.$2, style: const TextStyle(fontSize: 11.5)),
+                          visualDensity: VisualDensity.compact,
+                          selected: _maxDimension == opt.$1,
+                          onSelected: _running
+                              ? null
+                              : (_) => setState(() => _maxDimension = opt.$1),
+                        ),
+                    ],
+                  ),
                 ],
                 SwitchListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  value: _replaceOriginal,
+                  value: !_useHeic && _replaceOriginal,
                   title: const Text(
-                    'Replace original',
+                    'Move original to Trash',
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
-                    _replaceOriginal
-                        ? 'Deletes original only after a smaller copy is verified. EXIF kept when supported.'
-                        : 'OFF (recommended): keeps original safe and saves a new copy.',
+                    _useHeic && !_videoMode
+                        ? 'Disabled for HEIC to protect photo metadata. Saves a copy instead.'
+                        : _replaceOriginal
+                            ? 'Saves a smaller copy first, then asks Android to move the original to Trash.'
+                            : 'OFF (recommended): keeps original safe and saves a new copy.',
                     style: const TextStyle(
                       fontSize: 11,
                       color: SiftixColors.muted,
                     ),
                   ),
-                  onChanged: _running
+                  onChanged: _running || (_useHeic && !_videoMode)
                       ? null
                       : (v) async {
                           if (!v) {
@@ -297,13 +356,13 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                             builder: (ctx) => AlertDialog(
                               backgroundColor: SiftixColors.surface,
                               title: const Text(
-                                'Replace original files?',
+                                'Move originals to Trash?',
                                 style: TextStyle(
                                     fontSize: 16, fontWeight: FontWeight.w700),
                               ),
                               content: const Text(
-                                'Original files will be deleted after a smaller copy is verified. '
-                                'Leave this OFF to always keep your originals safe.',
+                                'After saving each smaller copy and verifying metadata, Tuya will ask Android to move the original to Trash. '
+                                'Leave this OFF to always keep originals untouched.',
                                 style: TextStyle(
                                     fontSize: 12.5,
                                     color: SiftixColors.inkSecondary),
@@ -317,7 +376,7 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                                   style: FilledButton.styleFrom(
                                       backgroundColor: SiftixColors.orange),
                                   onPressed: () => Navigator.pop(ctx, true),
-                                  child: const Text('Enable Replace'),
+                                  child: const Text('Enable'),
                                 ),
                               ],
                             ),
@@ -408,12 +467,42 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                                     }
                                   });
                                 },
-                          title: Text(
-                            middleEllipsisFilename(c.name, maxChars: 17),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 12.5, fontWeight: FontWeight.w600),
+                          title: Row(
+                            children: [
+                              if (!_videoMode) ...[
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.file(
+                                    File(c.path),
+                                    width: 40,
+                                    height: 40,
+                                    cacheWidth: 112,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => Container(
+                                      width: 40,
+                                      height: 40,
+                                      color: SiftixColors.surfaceSoft,
+                                      child: const Icon(
+                                        Icons.image_outlined,
+                                        size: 18,
+                                        color: SiftixColors.muted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                              ],
+                              Expanded(
+                                child: Text(
+                                  middleEllipsisFilename(c.name, maxChars: 17),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
                           ),
                           subtitle: InkWell(
                             onTap: () => showDialog<void>(
@@ -428,7 +517,7 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                                 ),
                                 content: SelectableText(
                                   'Path:\n${c.path}\n\nSize: ${formatExactBytes(c.sizeBytes)}\n'
-                                  'Mode: ${_replaceOriginal ? "Replace original" : "Keep original (safe copy)"}',
+                                  'Mode: ${_replaceOriginal ? "Move original to Trash after saving" : "Keep original (safe copy)"}',
                                   style: const TextStyle(fontSize: 12),
                                 ),
                                 actions: [

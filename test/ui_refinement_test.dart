@@ -64,6 +64,11 @@ void main() {
       matching: find.byType(Scrollable),
     );
     expect(find.text('Media Access'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Notifications'),
+      200,
+      scrollable: listView,
+    );
     expect(find.text('Notifications'), findsOneWidget);
 
     await tester.scrollUntilVisible(
@@ -93,6 +98,8 @@ void main() {
       200,
       scrollable: listView,
     );
+    await tester.ensureVisible(find.text('Info'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Info'));
     await tester.pumpAndSettle();
     expect(find.text('About Optional Shizuku'), findsOneWidget);

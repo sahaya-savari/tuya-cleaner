@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/cleaner_modules.dart';
 import '../models/storage_models.dart';
 import '../screens/app_control_screen.dart';
 import '../screens/deduplicator_screen.dart';
@@ -216,7 +217,7 @@ class HomeScreen extends StatelessWidget {
                               ? 'Not scanned yet'
                               : device.items.where((i) => !i.cleaned).isEmpty
                                   ? 'No review items found · Last scan complete'
-                                  : '${device.items.where((i) => !i.cleaned).length} item(s) to review · ${formatBytes(device.reclaimableMb)}',
+                                  : '${device.items.where((i) => !i.cleaned).length} ${device.items.where((i) => !i.cleaned).length == 1 ? 'item' : 'items'} to review · ${formatExactBytes(device.reclaimableBytes)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -294,7 +295,7 @@ class HomeScreen extends StatelessWidget {
                       label: 'Reclaimable',
                       value: notScannedYet
                           ? '—'
-                          : formatBytes(device.reclaimableMb),
+                          : formatExactBytes(device.reclaimableBytes),
                     ),
                   ),
                 ],
@@ -657,7 +658,7 @@ class _QueueRowCard extends StatelessWidget {
                 ),
               ),
               Text(
-                formatBytes(item.sizeMb),
+                formatExactBytes(item.sizeBytes),
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,

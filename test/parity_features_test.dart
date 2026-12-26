@@ -223,7 +223,7 @@ void main() {
       'elapsedMs': 2400,
       'cancelled': false,
     });
-    expect(progress.stageLabel, 'Verifying SHA-256…');
+    expect(progress.stageLabel, 'Comparing file contents…');
     expect(progress.fraction, closeTo(0.3, 0.001));
 
     final group = DuplicateGroup.fromMap({

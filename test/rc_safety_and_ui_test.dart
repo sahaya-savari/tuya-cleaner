@@ -61,13 +61,13 @@ void main() {
     // Select safe must select ONLY stale.tmp (never REVIEW items!)
     await tester.tap(find.text('Select safe'));
     await tester.pumpAndSettle();
-    expect(find.text('8 MB selected'), findsOneWidget);
+    expect(find.text('8.0 MB selected'), findsOneWidget);
     expect(find.text('Clean now'), findsOneWidget);
 
     // Tapping Clean now must open explicit confirmation dialog before any deletion
     await tester.tap(find.text('Clean now'));
     await tester.pumpAndSettle();
-    expect(find.text('Clean 1 selected item(s)?'), findsOneWidget);
+    expect(find.text('Clean 1 selected item?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(controller.currentDevice.items.every((i) => !i.cleaned), true);
@@ -88,7 +88,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
-    expect(find.text('Replace original'), findsOneWidget);
+    expect(find.text('Move original to Trash'), findsOneWidget);
     expect(
       find.text('OFF (recommended): keeps original safe and saves a new copy.'),
       findsOneWidget,
@@ -158,7 +158,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
-    await tester.tap(find.text('Similar (dHash)'));
+    await tester.tap(find.text('Similar photos'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.textContaining('Similarity (Balanced'), findsOneWidget);
