@@ -45,9 +45,6 @@ jobs:
       - name: Run tests
         run: flutter test
 
-      - name: Run Kotlin unit tests (PathSafety)
-        run: cd android && ./gradlew :app:testDebugUnitTest --tests "com.siftix.siftix.PathSafetyTest"
-
       - name: Build release APK (main / manual)
         if: github.event_name != 'pull_request'
         env:
@@ -63,6 +60,9 @@ jobs:
       - name: Build debug APK (pull request verification)
         if: github.event_name == 'pull_request'
         run: flutter build apk --debug
+
+      - name: Run Kotlin unit tests (PathSafety)
+        run: cd android && chmod +x gradlew && ./gradlew :app:testDebugUnitTest --tests "com.siftix.siftix.PathSafetyTest"
 
       - name: Upload debug APK artifact (pull request)
         if: github.event_name == 'pull_request'
