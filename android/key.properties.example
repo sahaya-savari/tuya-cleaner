@@ -1,0 +1,8 @@
+# Copy this file to android/key.properties (gitignored!) for local release signing.
+# NEVER commit real passwords or keystore files to Git.
+# Environment variables (ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD,
+# ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) take precedence in CI/CD.
+storeFile=C:/path/to/tuya-upload-keystore.jks
+storePassword=REPLACE_WITH_STORE_PASSWORD
+keyAlias=tuya_release
+keyPassword=REPLACE_WITH_KEY_PASSWORD

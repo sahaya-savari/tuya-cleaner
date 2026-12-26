@@ -8,6 +8,35 @@ abstract class StorageScannerRepository {
   List<ScheduleTask> loadInitialSchedules();
 }
 
+/// Real-device starter repository with zero fabricated devices, sizes, or tasks.
+/// Used by default on Android so every number shown comes from live native scans.
+class RealDeviceRepository implements StorageScannerRepository {
+  const RealDeviceRepository({this.deviceName = 'This Android Device'});
+
+  final String deviceName;
+
+  @override
+  List<DeviceProfile> loadInitialDevices() {
+    return [
+      DeviceProfile(
+        id: 'dev_live_android',
+        name: deviceName,
+        type: DeviceType.androidPhone,
+        totalStorageGb: 1,
+        usedStorageGb: 0,
+        lastScanLabel: 'Not scanned yet — tap Scan now',
+        reclaimedTotalMb: 0,
+        weeklyBars: const [0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15],
+        trendPercent: 0.0,
+        items: const [],
+      ),
+    ];
+  }
+
+  @override
+  List<ScheduleTask> loadInitialSchedules() => const [];
+}
+
 class SimulatedStorageRepository implements StorageScannerRepository {
   @override
   List<DeviceProfile> loadInitialDevices() {
@@ -58,6 +87,7 @@ class SimulatedStorageRepository implements StorageScannerRepository {
             sizeMb: 295,
             safeToClean: false,
             lastModified: '4 days ago',
+            selected: false,
           ),
           CleanupItem(
             id: 'px_5',
@@ -117,6 +147,7 @@ class SimulatedStorageRepository implements StorageScannerRepository {
             sizeMb: 610,
             safeToClean: false,
             lastModified: '11 days ago',
+            selected: false,
           ),
           CleanupItem(
             id: 'sd_4',
@@ -158,6 +189,7 @@ class SimulatedStorageRepository implements StorageScannerRepository {
             sizeMb: 185,
             safeToClean: false,
             lastModified: '2 days ago',
+            selected: false,
           ),
           CleanupItem(
             id: 'ip_3',

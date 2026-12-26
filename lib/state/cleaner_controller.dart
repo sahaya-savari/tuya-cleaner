@@ -6,16 +6,28 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/storage_repository.dart';
+import '../models/cleaner_modules.dart';
 import '../models/storage_models.dart';
+import '../services/native_storage_bridge.dart';
+import '../theme/siftix_theme.dart';
 
 class CleanerController extends ChangeNotifier {
-  CleanerController({StorageScannerRepository? repository})
-      : _repository = repository ?? SimulatedStorageRepository() {
+  CleanerController({
+    StorageScannerRepository? repository,
+    this._bridge,
+  }) : _repository = repository ??
+            (defaultTargetPlatform == TargetPlatform.android
+                ? const RealDeviceRepository()
+                : SimulatedStorageRepository()) {
     _devices = _repository.loadInitialDevices();
     _schedules = _repository.loadInitialSchedules();
     _exclusions = List<ExclusionRule>.from(_defaultExclusions);
     _selectedDeviceId = _devices.first.id;
     _restoreState();
+    if (defaultTargetPlatform == TargetPlatform.android &&
+        _repository is RealDeviceRepository) {
+      unawaited(refreshRealDeviceInfo());
+    }
   }
 
   static const _prefsKeySchedules = 'tuya_schedules_v1';
@@ -24,6 +36,20 @@ class CleanerController extends ChangeNotifier {
   static const _prefsKeySafeMode = 'tuya_safe_mode_v1';
   static const _prefsKeyCleanedIds = 'tuya_cleaned_ids_v1';
   static const _prefsKeyExclusions = 'tuya_exclusions_v1';
+  static const _prefsKeyCustomRules = 'tuya_custom_rules_v1';
+  static const _prefsKeyReports = 'tuya_reports_v1';
+  static const _prefsKeySwiperSessions = 'tuya_swiper_sessions_v1';
+  static const _prefsKeySpaceSnapshots = 'tuya_space_snapshots_v1';
+  static const _prefsKeyOnboardingDone = 'tuya_onboarding_done_v1';
+  static const _prefsKeyLastScanItems = 'tuya_last_scan_items_v1';
+  static const _prefsKeyLastScanTimeMs = 'tuya_last_scan_time_ms_v1';
+
+  int _lastScanTimeMs = 0;
+  int get lastScanTimeMs => _lastScanTimeMs;
+  bool get isLastScanStale =>
+      _lastScanTimeMs > 0 &&
+      DateTime.now().millisecondsSinceEpoch - _lastScanTimeMs >
+          const Duration(hours: 24).inMilliseconds;
 
   static const List<ExclusionRule> _defaultExclusions = [
     ExclusionRule(
@@ -39,6 +65,74 @@ class CleanerController extends ChangeNotifier {
   ];
 
   final StorageScannerRepository _repository;
+  final NativeStorageBridge? _bridge;
+
+  NativeStorageBridge get _nativeBridge => _bridge ?? NativeStorageBridge();
+
+  String _realDeviceModel = '';
+  String _realAndroidRelease = '';
+  bool _shizukuReady = false;
+  bool _shizukuInstalled = false;
+  bool _shizukuRunning = false;
+
+  String get realDeviceModel => _realDeviceModel;
+  String get realAndroidRelease => _realAndroidRelease;
+  bool get shizukuReady => _shizukuReady;
+  bool get shizukuInstalled => _shizukuInstalled;
+  bool get shizukuRunning => _shizukuRunning;
+
+  Future<void> refreshRealDeviceInfo() async {
+    try {
+      final capsRes = await _nativeBridge.getCapabilities();
+      final volsRes = await _nativeBridge.getVolumes();
+      final schedStatus = await _nativeBridge.getSchedulerStatus();
+      _autoCleanEnabled = schedStatus.enabled;
+      if (capsRes.supported) {
+        final c = capsRes.data;
+        _realDeviceModel = c.deviceModel.trim();
+        _realAndroidRelease = c.release.trim();
+        _shizukuInstalled = c.shizukuInstalled;
+        _shizukuRunning = c.shizukuRunning;
+        _shizukuReady = c.shizukuPermissionGranted;
+      }
+      if (volsRes.supported && volsRes.data.isNotEmpty) {
+        final primary = volsRes.data.first;
+        final totalGb =
+            (primary.totalBytes / (1024 * 1024 * 1024)).clamp(1.0, 4096.0);
+        final usedGb =
+            (primary.usedBytes / (1024 * 1024 * 1024)).clamp(0.0, totalGb);
+        final idx = _devices.indexWhere((d) => d.id == 'dev_live_android');
+        final modelLabel = _realDeviceModel.isNotEmpty
+            ? _realDeviceModel
+            : 'This Android Device';
+        final prev = idx >= 0 ? _devices[idx] : _devices.first;
+        final updated = DeviceProfile(
+          id: 'dev_live_android',
+          name: modelLabel,
+          type: DeviceType.androidPhone,
+          totalStorageGb: totalGb,
+          usedStorageGb: usedGb,
+          lastScanLabel: prev.lastScanLabel,
+          reclaimedTotalMb: prev.reclaimedTotalMb,
+          weeklyBars: prev.weeklyBars,
+          trendPercent: prev.trendPercent,
+          items: prev.items,
+        );
+        if (idx >= 0) {
+          _devices = [
+            for (var i = 0; i < _devices.length; i++)
+              i == idx ? updated : _devices[i],
+          ];
+        } else {
+          _devices = [updated];
+        }
+        _selectedDeviceId = 'dev_live_android';
+      }
+      notifyListeners();
+    } catch (_) {
+      // Safe no-op on platforms without native bridge
+    }
+  }
 
   late List<DeviceProfile> _devices;
   late List<ScheduleTask> _schedules;
@@ -46,16 +140,22 @@ class CleanerController extends ChangeNotifier {
   late String _selectedDeviceId;
 
   int _activeTab = 0;
-  int _selectedDayIndex = 3; // Thu
+  int _selectedDayIndex = DateTime.now().weekday - 1;
   String _searchQuery = '';
   CleanupCategoryId? _selectedCategoryFilter;
 
   ScanPhase _scanPhase = ScanPhase.idle;
   double _scanProgress = 0.0;
   String? _lastToastMessage;
-  bool _autoCleanEnabled = true;
+  bool _autoCleanEnabled = false;
   bool _safeModeEnabled = true;
+  bool _onboardingDone = true;
+  bool _onboardingLoaded = false;
   final Set<String> _cleanedItemIds = {};
+  List<CustomCleanerRule> _customRules = [];
+  List<CleaningReport> _reports = [];
+  List<SwiperSessionRecord> _swiperSessions = [];
+  List<SpaceSnapshot> _spaceSnapshots = [];
 
   // Getters
   int get activeTab => _activeTab;
@@ -67,9 +167,36 @@ class CleanerController extends ChangeNotifier {
   String? get lastToastMessage => _lastToastMessage;
   bool get autoCleanEnabled => _autoCleanEnabled;
   bool get safeModeEnabled => _safeModeEnabled;
+  bool get onboardingDone => _onboardingDone;
+  bool get onboardingLoaded => _onboardingLoaded;
+
+  Future<void> completeOnboarding({bool runScan = false}) async {
+    _onboardingDone = true;
+    _onboardingLoaded = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefsKeyOnboardingDone, true);
+    } catch (_) {}
+    if (runScan) {
+      unawaited(runQuickScan());
+    }
+  }
+
+  Future<void> replayOnboarding() async {
+    _onboardingDone = false;
+    _onboardingLoaded = true;
+    notifyListeners();
+  }
 
   List<DeviceProfile> get devices => List.unmodifiable(_devices);
   List<ExclusionRule> get exclusions => List.unmodifiable(_exclusions);
+  List<CustomCleanerRule> get customRules => List.unmodifiable(_customRules);
+  List<CleaningReport> get reports => List.unmodifiable(_reports);
+  List<SwiperSessionRecord> get swiperSessions =>
+      List.unmodifiable(_swiperSessions);
+  List<SpaceSnapshot> get spaceSnapshots =>
+      List.unmodifiable(_spaceSnapshots);
 
   DeviceProfile get currentDevice => _devices.firstWhere(
         (d) => d.id == _selectedDeviceId,
@@ -160,6 +287,22 @@ class CleanerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _syncNativeSchedulerConfig() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    final active = _exclusions
+        .where((e) => e.enabled)
+        .map((e) => e.pathPrefix)
+        .toList();
+    try {
+      await _nativeBridge.syncSchedulerConfig(
+        exclusions: active,
+        customRules: _customRules,
+      );
+    } catch (_) {
+      // Safe no-op when native channel is unavailable
+    }
+  }
+
   void addExclusionRule({required String pathPrefix, String note = ''}) {
     final trimmed = pathPrefix.trim();
     if (trimmed.isEmpty) return;
@@ -183,21 +326,319 @@ class CleanerController extends ChangeNotifier {
 
     _lastToastMessage = 'Protected "$trimmed"';
     _persistState();
+    unawaited(_syncNativeSchedulerConfig());
     notifyListeners();
   }
 
+  static bool isMandatoryExclusion(ExclusionRule rule) {
+    final norm = rule.pathPrefix.replaceAll('\\', '/').toLowerCase();
+    return rule.id == 'ex_whatsapp' ||
+        rule.id == 'ex_docs' ||
+        norm == '/whatsapp/databases' ||
+        norm.endsWith('/whatsapp/databases') ||
+        norm == '/documents' ||
+        norm.endsWith('/documents');
+  }
+
+  static bool isLikelyMediaPath(String path) => isMediaFilePath(path);
+
   void toggleExclusionRule(String ruleId) {
+    final target = _exclusions.where((r) => r.id == ruleId).firstOrNull;
+    if (target == null || isMandatoryExclusion(target)) return;
     _exclusions = _exclusions
         .map((r) => r.id == ruleId ? r.copyWith(enabled: !r.enabled) : r)
         .toList();
     _persistState();
+    unawaited(_syncNativeSchedulerConfig());
     notifyListeners();
   }
 
   void removeExclusionRule(String ruleId) {
+    final target = _exclusions.where((r) => r.id == ruleId).firstOrNull;
+    if (target == null || isMandatoryExclusion(target)) return;
     _exclusions = _exclusions.where((r) => r.id != ruleId).toList();
     _persistState();
+    unawaited(_syncNativeSchedulerConfig());
     notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Custom SystemCleaner Rules (100% free in Tuya)
+  // ---------------------------------------------------------------------------
+  void addCustomRule(CustomCleanerRule rule) {
+    if (!rule.isValid) return;
+    _customRules = [..._customRules, rule];
+    _lastToastMessage = 'Added rule "${rule.name}"';
+    _persistState();
+    unawaited(_syncNativeSchedulerConfig());
+    notifyListeners();
+  }
+
+  void toggleCustomRule(String ruleId) {
+    _customRules = _customRules
+        .map((r) => r.id == ruleId ? r.copyWith(enabled: !r.enabled) : r)
+        .toList();
+    _persistState();
+    unawaited(_syncNativeSchedulerConfig());
+    notifyListeners();
+  }
+
+  void removeCustomRule(String ruleId) {
+    _customRules = _customRules.where((r) => r.id != ruleId).toList();
+    _persistState();
+    unawaited(_syncNativeSchedulerConfig());
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Cleaning Reports & History
+  // ---------------------------------------------------------------------------
+  void recordReport({
+    required String tool,
+    required int itemsAffected,
+    required int bytesFreed,
+    required String summary,
+  }) {
+    final entry = CleaningReport(
+      id: 'rep_${DateTime.now().millisecondsSinceEpoch}',
+      tool: tool,
+      timestampMs: DateTime.now().millisecondsSinceEpoch,
+      itemsAffected: itemsAffected,
+      bytesFreed: bytesFreed,
+      summary: summary,
+    );
+    _reports = [entry, ..._reports].take(100).toList();
+    _persistState();
+    notifyListeners();
+  }
+
+  void clearReports() {
+    _reports = [];
+    _persistState();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Unlimited Swiper Sessions (100% free & persistent in Tuya)
+  // ---------------------------------------------------------------------------
+  void saveSwiperSession(SwiperSessionRecord session) {
+    final others = _swiperSessions.where((s) => s.id != session.id).toList();
+    _swiperSessions = [session, ...others].take(50).toList();
+    _persistState();
+    notifyListeners();
+  }
+
+  void removeSwiperSession(String sessionId) {
+    _swiperSessions =
+        _swiperSessions.where((s) => s.id != sessionId).toList();
+    _persistState();
+    notifyListeners();
+  }
+
+  void recordSpaceSnapshot({required int freeBytes, required int totalBytes}) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final snap = SpaceSnapshot(
+      recordedAtMs: now,
+      freeBytes: freeBytes,
+      totalBytes: totalBytes,
+    );
+    _spaceSnapshots = [snap, ..._spaceSnapshots].take(60).toList();
+    _persistState();
+    notifyListeners();
+  }
+
+  /// Replaces/inserts a live Android device profile powered by real native scans
+  /// so HomeScreen and the Cleaner Queue tab display actual device data.
+  void syncWithLiveDevice({
+    required List<StorageVolumeInfo> volumes,
+    required List<Map<String, dynamic>> junkItems,
+    required List<Map<String, dynamic>> corpseFolders,
+    required List<AppCacheEntry> appCaches,
+    List<DuplicateGroup> duplicateGroups = const [],
+  }) {
+    if (volumes.isEmpty) return;
+    final primary = volumes.first;
+    final liveItems = <CleanupItem>[];
+
+    for (final item in junkItems) {
+      final path = (item['path'] as String?) ?? '';
+      if (path.isEmpty) continue;
+      final sizeBytes = (item['sizeBytes'] as num?)?.toInt() ?? 0;
+      liveItems.add(
+        CleanupItem(
+          id: 'live_j_${path.hashCode}',
+          category: CleanupCategoryId.residuals,
+          name: (item['name'] as String?) ?? 'Junk item',
+          path: path,
+          sizeMb: (sizeBytes / (1024 * 1024)).round().clamp(0, 999999),
+          sizeBytes: sizeBytes,
+          safeToClean: (item['safe'] as bool?) ?? false,
+          lastModified: '${item['rule'] ?? 'junk'}',
+          selected: (item['safe'] as bool?) ?? false,
+        ),
+      );
+    }
+
+    for (final folder in corpseFolders) {
+      final path = (folder['path'] as String?) ?? '';
+      if (path.isEmpty) continue;
+      final sizeBytes = (folder['sizeBytes'] as num?)?.toInt() ?? 0;
+      liveItems.add(
+        CleanupItem(
+          id: 'live_c_${path.hashCode}',
+          category: CleanupCategoryId.corpses,
+          name: (folder['name'] as String?) ?? 'Orphaned folder',
+          path: path,
+          sizeMb: (sizeBytes / (1024 * 1024)).round().clamp(0, 999999),
+          sizeBytes: sizeBytes,
+          safeToClean: false,
+          lastModified: '${folder['source'] ?? 'leftover'}',
+          selected: false,
+        ),
+      );
+    }
+
+    for (final cache in appCaches) {
+      if (cache.cacheBytes <= 0) continue;
+      final targetPath = cache.cleanablePath.isNotEmpty
+          ? cache.cleanablePath
+          : 'app://${cache.packageName}';
+      liveItems.add(
+        CleanupItem(
+          id: 'live_a_${cache.packageName}',
+          category: CleanupCategoryId.cache,
+          name: '${cache.appLabel} cache',
+          path: targetPath,
+          sizeMb: (cache.cacheBytes / (1024 * 1024)).round().clamp(0, 999999),
+          sizeBytes: cache.cacheBytes,
+          safeToClean: cache.canCleanDirectly,
+          lastModified: cache.canCleanDirectly ? 'Shizuku' : 'Manual settings',
+          selected: cache.canCleanDirectly,
+        ),
+      );
+    }
+
+    for (final group in duplicateGroups) {
+      for (final dupPath in group.safeAutoSelectPaths()) {
+        liveItems.add(
+          CleanupItem(
+            id: 'live_d_${dupPath.hashCode}',
+            category: CleanupCategoryId.duplicates,
+            name: middleEllipsisFilename(dupPath, maxChars: 24),
+            path: dupPath,
+            sizeMb: (group.sizeBytes / (1024 * 1024)).round().clamp(0, 999999),
+            sizeBytes: group.sizeBytes,
+            safeToClean: !group.isSimilar,
+            lastModified: group.isSimilar ? 'Similar — review' : 'Exact copy',
+            selected: false,
+          ),
+        );
+      }
+    }
+
+    _lastScanTimeMs = DateTime.now().millisecondsSinceEpoch;
+
+    final liveId = 'dev_live_android';
+    final totalGb = (primary.totalBytes / (1024 * 1024 * 1024)).clamp(1.0, 4096.0);
+    final usedGb = (primary.usedBytes / (1024 * 1024 * 1024)).clamp(0.0, totalGb);
+    final existingIdx = _devices.indexWhere((d) => d.id == liveId);
+    final reclaimedPrev =
+        existingIdx >= 0 ? _devices[existingIdx].reclaimedTotalMb : 0;
+
+    final liveProfile = DeviceProfile(
+      id: liveId,
+      name: _realDeviceModel.isNotEmpty
+          ? _realDeviceModel
+          : 'This Android Device',
+      type: DeviceType.androidPhone,
+      totalStorageGb: totalGb,
+      usedStorageGb: usedGb,
+      lastScanLabel: 'Just now',
+      reclaimedTotalMb: reclaimedPrev,
+      weeklyBars: const [0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15],
+      trendPercent: 0.0,
+      items: liveItems,
+    );
+
+    if (existingIdx >= 0) {
+      _devices = [
+        for (var i = 0; i < _devices.length; i++)
+          i == existingIdx ? liveProfile : _devices[i],
+      ];
+    } else {
+      _devices = [liveProfile, ..._devices];
+    }
+    _selectedDeviceId = liveId;
+    recordSpaceSnapshot(
+      freeBytes: primary.freeBytes,
+      totalBytes: primary.totalBytes,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Backup / Restore (JSON export & import — 100% free in Tuya)
+  // ---------------------------------------------------------------------------
+  String exportSettingsJson() {
+    return const JsonEncoder.withIndent('  ').convert({
+      'schemaVersion': 1,
+      'app': 'tuya-cleaner',
+      'exportedAtMs': DateTime.now().millisecondsSinceEpoch,
+      'autoCleanEnabled': _autoCleanEnabled,
+      'safeModeEnabled': _safeModeEnabled,
+      'exclusions': _exclusions.map((e) => e.toJson()).toList(),
+      'customRules': _customRules.map((r) => r.toMap()).toList(),
+      'schedules': _schedules.map((s) => s.toJson()).toList(),
+      'swiperSessions': _swiperSessions.map((s) => s.toJson()).toList(),
+    });
+  }
+
+  bool importSettingsJson(String rawJson) {
+    try {
+      final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
+      if (decoded['autoCleanEnabled'] is bool) {
+        _autoCleanEnabled = decoded['autoCleanEnabled'] as bool;
+      }
+      if (decoded['safeModeEnabled'] is bool) {
+        _safeModeEnabled = decoded['safeModeEnabled'] as bool;
+      }
+      final exList = decoded['exclusions'];
+      if (exList is List<dynamic>) {
+        _exclusions = exList
+            .whereType<Map<String, dynamic>>()
+            .map(ExclusionRule.fromJson)
+            .toList();
+      }
+      final rulesList = decoded['customRules'];
+      if (rulesList is List<dynamic>) {
+        _customRules = rulesList
+            .whereType<Map<String, dynamic>>()
+            .map(CustomCleanerRule.fromJson)
+            .toList();
+      }
+      final schList = decoded['schedules'];
+      if (schList is List<dynamic>) {
+        _schedules = schList
+            .whereType<Map<String, dynamic>>()
+            .map(ScheduleTask.fromJson)
+            .toList();
+      }
+      final swList = decoded['swiperSessions'];
+      if (swList is List<dynamic>) {
+        _swiperSessions = swList
+            .whereType<Map<String, dynamic>>()
+            .map(SwiperSessionRecord.fromJson)
+            .toList();
+      }
+      _lastToastMessage = 'Backup restored successfully';
+      _persistState();
+      unawaited(_syncNativeSchedulerConfig());
+      notifyListeners();
+      return true;
+    } catch (_) {
+      _lastToastMessage = 'Invalid backup file';
+      notifyListeners();
+      return false;
+    }
   }
 
   void toggleItemSelection(String itemId) {
@@ -231,8 +672,61 @@ class CleanerController extends ChangeNotifier {
       return;
     }
     _scanPhase = ScanPhase.scanning;
-    _scanProgress = 0.5;
+    _scanProgress = 0.25;
     notifyListeners();
+
+    if (_repository is RealDeviceRepository &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      final activeExclusions = _exclusions
+          .where((e) => e.enabled)
+          .map((e) => e.pathPrefix)
+          .toList();
+      final volsRes = await _nativeBridge.getVolumes();
+      _scanProgress = 0.55;
+      notifyListeners();
+
+      final sweep = await _nativeBridge.runOneTapSweep(
+        exclusions: activeExclusions,
+        customRules: _customRules,
+      );
+      if (sweep.supported && volsRes.supported && volsRes.data.isNotEmpty) {
+        final sData = sweep.data;
+        final junk = ((sData['junkItems'] as List<dynamic>?) ?? const [])
+            .whereType<Map>()
+            .map((m) => Map<String, dynamic>.from(m))
+            .toList();
+        final corpses =
+            ((sData['corpseFolders'] as List<dynamic>?) ?? const [])
+                .whereType<Map>()
+                .map((m) => Map<String, dynamic>.from(m))
+                .toList();
+        final caches = ((sData['appCaches'] as List<dynamic>?) ?? const [])
+            .whereType<Map>()
+            .map((m) => AppCacheEntry.fromMap(m))
+            .toList();
+        syncWithLiveDevice(
+          volumes: volsRes.data,
+          junkItems: junk,
+          corpseFolders: corpses,
+          appCaches: caches,
+        );
+        _scanPhase = ScanPhase.ready;
+        _scanProgress = 1.0;
+        final mb = currentDevice.reclaimableMb;
+        _lastToastMessage = currentDevice.items.isEmpty
+            ? 'Scan complete — nothing safe to clean right now.'
+            : 'Found ${currentDevice.items.length} items (${formatBytes(mb)})';
+        notifyListeners();
+        return;
+      }
+
+      _scanPhase = ScanPhase.idle;
+      _scanProgress = 0.0;
+      _lastToastMessage =
+          'Could not read device storage. Grant permissions and try again.';
+      notifyListeners();
+      return;
+    }
 
     await Future<void>.delayed(const Duration(milliseconds: 180));
 
@@ -261,13 +755,133 @@ class CleanerController extends ChangeNotifier {
     final selectedItems = currentDevice.items
         .where((i) => !i.cleaned && i.selected && !isPathProtected(i.path))
         .toList();
-    final selectedMb = selectedItems.fold<int>(0, (s, i) => s + i.sizeMb);
-    if (selectedMb <= 0 || _scanPhase == ScanPhase.cleaning) return;
+    if (selectedItems.isEmpty || _scanPhase == ScanPhase.cleaning) return;
 
     _scanPhase = ScanPhase.cleaning;
-    _scanProgress = 0.6;
+    _scanProgress = 0.5;
     notifyListeners();
 
+    if (_repository is RealDeviceRepository &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      final paths = selectedItems
+          .map((i) => i.path)
+          .where((p) => p.isNotEmpty && !p.startsWith('app://'))
+          .toList();
+      if (paths.isEmpty) {
+        _scanPhase = ScanPhase.idle;
+        _scanProgress = 0.0;
+        _lastToastMessage =
+            'Selected items require Settings or Shizuku to clear.';
+        notifyListeners();
+        return;
+      }
+
+      final activeExclusions = _exclusions
+          .where((e) => e.enabled)
+          .map((e) => e.pathPrefix)
+          .toList();
+      final mediaPaths = paths.where(isLikelyMediaPath).toList();
+      final nonMediaPaths =
+          paths.where((p) => !isLikelyMediaPath(p)).toList();
+
+      final removedSet = <String>{};
+      var trashedCount = 0;
+      var skippedMediaCount = 0;
+      if (mediaPaths.isNotEmpty) {
+        final trashRes = await _nativeBridge.trashMediaByPathsDetailed(
+          mediaPaths,
+          exclusions: activeExclusions,
+        );
+        if (trashRes.ok && trashRes.trashedPaths.isNotEmpty) {
+          removedSet.addAll(trashRes.trashedPaths);
+          trashedCount = trashRes.trashedCount;
+          skippedMediaCount = trashRes.skippedPaths.length;
+        } else {
+          // Never fall back to permanent deletion if Trash was cancelled or failed.
+          skippedMediaCount = mediaPaths.length;
+        }
+      }
+
+      DeleteResult delRes = const DeleteResult();
+      if (nonMediaPaths.isNotEmpty) {
+        delRes = await _nativeBridge.deleteFiles(
+          paths: nonMediaPaths,
+          exclusions: activeExclusions,
+        );
+        removedSet.addAll(delRes.deletedPaths);
+      }
+
+      final freedMb = (delRes.freedBytes / (1024 * 1024)).round();
+
+      final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
+      if (idx != -1 && removedSet.isNotEmpty) {
+        final updatedItems = _devices[idx].items.map((item) {
+          if (removedSet.contains(item.path)) {
+            _cleanedItemIds.add(item.id);
+            return item.copyWith(cleaned: true, selected: false);
+          }
+          return item;
+        }).toList();
+        final newUsed = (_devices[idx].usedStorageGb - freedMb / 1024)
+            .clamp(0.0, _devices[idx].totalStorageGb);
+        _devices[idx] = _devices[idx].copyWith(
+          items: updatedItems,
+          usedStorageGb: newUsed,
+          reclaimedTotalMb: _devices[idx].reclaimedTotalMb + freedMb,
+          lastScanLabel: 'Cleaned just now',
+        );
+        final parts = <String>[];
+        if (trashedCount > 0) parts.add('$trashedCount trashed');
+        if (delRes.deletedCount > 0) parts.add('${delRes.deletedCount} deleted');
+        if (delRes.failedPaths.isNotEmpty) {
+          parts.add('${delRes.failedPaths.length} failed');
+        }
+        if (delRes.skippedProtected.isNotEmpty) {
+          parts.add('${delRes.skippedProtected.length} protected');
+        }
+        if (skippedMediaCount > 0) {
+          parts.add('$skippedMediaCount media kept');
+        }
+        recordReport(
+          tool: 'Queue',
+          itemsAffected: trashedCount + delRes.deletedCount,
+          bytesFreed: delRes.freedBytes,
+          summary: parts.join(', '),
+        );
+      }
+
+      _scanPhase = ScanPhase.idle;
+      _scanProgress = 0.0;
+      if (trashedCount > 0 || delRes.deletedCount > 0) {
+        final parts = <String>[];
+        if (trashedCount > 0) {
+          parts.add(
+              'Moved $trashedCount ${trashedCount == 1 ? 'media file' : 'media files'} to Trash');
+        }
+        if (delRes.deletedCount > 0) {
+          parts.add(
+              'Deleted ${delRes.deletedCount} ${delRes.deletedCount == 1 ? 'file' : 'files'} (${formatExactBytes(delRes.freedBytes)})');
+        }
+        if (skippedMediaCount > 0) {
+          parts.add('$skippedMediaCount media skipped');
+        }
+        if (delRes.failedPaths.isNotEmpty) {
+          parts.add('${delRes.failedPaths.length} failed');
+        }
+        _lastToastMessage = parts.join(' · ');
+      } else if (skippedMediaCount > 0 && nonMediaPaths.isEmpty) {
+        _lastToastMessage =
+            'Trash cancelled or unavailable for $skippedMediaCount selected media ${skippedMediaCount == 1 ? 'file' : 'files'}.';
+      } else {
+        _lastToastMessage =
+            'No files removed (${delRes.failedPaths.length + skippedMediaCount} skipped or blocked).';
+      }
+      await _persistState();
+      notifyListeners();
+      return;
+    }
+
+    final selectedMb = selectedItems.fold<int>(0, (s, i) => s + i.sizeMb);
     await Future<void>.delayed(const Duration(milliseconds: 120));
 
     final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
@@ -360,43 +974,33 @@ class CleanerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void removeScheduleTask(String taskId) {
+    final before = _schedules.length;
+    _schedules = _schedules.where((task) => task.id != taskId).toList();
+    if (_schedules.length < before) {
+      _lastToastMessage = 'Schedule removed';
+      _persistState();
+      notifyListeners();
+    }
+  }
+
   void addDeviceProfile({
     required String name,
     required DeviceType type,
     required double totalStorageGb,
   }) {
     final newId = 'dev_${DateTime.now().millisecondsSinceEpoch}';
-    final used = (totalStorageGb * 0.62).clamp(1.0, totalStorageGb);
     final profile = DeviceProfile(
       id: newId,
       name: name.trim().isEmpty ? 'New ${type.label}' : name.trim(),
       type: type,
       totalStorageGb: totalStorageGb,
-      usedStorageGb: used,
+      usedStorageGb: 0.0,
       lastScanLabel: 'Not scanned yet',
       reclaimedTotalMb: 0,
-      weeklyBars: const [0.25, 0.38, 0.45, 0.32, 0.60, 0.48, 0.54, 0.40],
-      trendPercent: 1.25,
-      items: [
-        CleanupItem(
-          id: '${newId}_1',
-          category: CleanupCategoryId.cache,
-          name: 'System & App Temp Cache',
-          path: '/storage/cache',
-          sizeMb: 520,
-          safeToClean: true,
-          lastModified: 'Today',
-        ),
-        CleanupItem(
-          id: '${newId}_2',
-          category: CleanupCategoryId.residuals,
-          name: 'Residual Logs & Thumbnails',
-          path: '/storage/.thumbnails',
-          sizeMb: 240,
-          safeToClean: true,
-          lastModified: '5 days ago',
-        ),
-      ],
+      weeklyBars: const [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+      trendPercent: 0.0,
+      items: const [],
     );
 
     _devices = [..._devices, profile];
@@ -428,8 +1032,10 @@ class CleanerController extends ChangeNotifier {
       if (savedDevice != null && _devices.any((d) => d.id == savedDevice)) {
         _selectedDeviceId = savedDevice;
       }
-      _autoCleanEnabled = prefs.getBool(_prefsKeyAutoClean) ?? true;
+      _autoCleanEnabled = prefs.getBool(_prefsKeyAutoClean) ?? false;
       _safeModeEnabled = prefs.getBool(_prefsKeySafeMode) ?? true;
+      _onboardingDone = prefs.getBool(_prefsKeyOnboardingDone) ?? false;
+      _onboardingLoaded = true;
 
       final savedExclusions = prefs.getString(_prefsKeyExclusions);
       if (savedExclusions != null && savedExclusions.isNotEmpty) {
@@ -460,10 +1066,78 @@ class CleanerController extends ChangeNotifier {
             .map((e) => ScheduleTask.fromJson(e as Map<String, dynamic>))
             .toList();
       }
+
+      final savedCustomRules = prefs.getString(_prefsKeyCustomRules);
+      if (savedCustomRules != null && savedCustomRules.isNotEmpty) {
+        final decoded = jsonDecode(savedCustomRules) as List<dynamic>;
+        _customRules = decoded
+            .map((e) => CustomCleanerRule.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+
+      final savedReports = prefs.getString(_prefsKeyReports);
+      if (savedReports != null && savedReports.isNotEmpty) {
+        final decoded = jsonDecode(savedReports) as List<dynamic>;
+        _reports = decoded
+            .map((e) => CleaningReport.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+
+      final savedSwiper = prefs.getString(_prefsKeySwiperSessions);
+      if (savedSwiper != null && savedSwiper.isNotEmpty) {
+        final decoded = jsonDecode(savedSwiper) as List<dynamic>;
+        _swiperSessions = decoded
+            .map((e) => SwiperSessionRecord.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+
+      final savedSnapshots = prefs.getString(_prefsKeySpaceSnapshots);
+      if (savedSnapshots != null && savedSnapshots.isNotEmpty) {
+        final decoded = jsonDecode(savedSnapshots) as List<dynamic>;
+        _spaceSnapshots = decoded
+            .map((e) => SpaceSnapshot.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+
+      _lastScanTimeMs = prefs.getInt(_prefsKeyLastScanTimeMs) ?? 0;
+      final savedScanItems = prefs.getString(_prefsKeyLastScanItems);
+      if (savedScanItems != null && savedScanItems.isNotEmpty) {
+        final decoded = jsonDecode(savedScanItems) as List<dynamic>;
+        final restoredItems = decoded
+            .whereType<Map<String, dynamic>>()
+            .map(CleanupItem.fromJson)
+            .where((item) => item.id.isNotEmpty && item.path.isNotEmpty)
+            .toList();
+        final liveIdx = _devices.indexWhere((d) => d.id == 'dev_live_android');
+        if (liveIdx >= 0 && restoredItems.isNotEmpty) {
+          final ageLabel = _formatScanAge(_lastScanTimeMs);
+          _devices = [
+            for (var i = 0; i < _devices.length; i++)
+              i == liveIdx
+                  ? _devices[i].copyWith(
+                      items: restoredItems,
+                      lastScanLabel: ageLabel,
+                    )
+                  : _devices[i],
+          ];
+        }
+      }
       notifyListeners();
     } catch (_) {
-      // Ignore corrupt preferences in demo mode
+      _onboardingLoaded = true;
+      notifyListeners();
     }
+  }
+
+  String _formatScanAge(int timestampMs) {
+    if (timestampMs <= 0) return 'Not scanned yet';
+    final diff = DateTime.now().difference(
+      DateTime.fromMillisecondsSinceEpoch(timestampMs),
+    );
+    if (diff.inMinutes < 2) return 'Just now';
+    if (diff.inHours < 1) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return 'Re-scan (${diff.inDays}d ago)';
   }
 
   Future<void> _persistState() async {
@@ -473,6 +1147,16 @@ class CleanerController extends ChangeNotifier {
       await prefs.setBool(_prefsKeyAutoClean, _autoCleanEnabled);
       await prefs.setBool(_prefsKeySafeMode, _safeModeEnabled);
       await prefs.setStringList(_prefsKeyCleanedIds, _cleanedItemIds.toList());
+      await prefs.setInt(_prefsKeyLastScanTimeMs, _lastScanTimeMs);
+      final liveIdx = _devices.indexWhere((d) => d.id == 'dev_live_android');
+      if (liveIdx >= 0 && _lastScanTimeMs > 0) {
+        final itemsToSave =
+            _devices[liveIdx].items.where((i) => !i.cleaned).take(300).toList();
+        await prefs.setString(
+          _prefsKeyLastScanItems,
+          jsonEncode(itemsToSave.map((i) => i.toFullJson()).toList()),
+        );
+      }
       await prefs.setString(
         _prefsKeyExclusions,
         jsonEncode(_exclusions.map((e) => e.toJson()).toList()),
@@ -480,6 +1164,22 @@ class CleanerController extends ChangeNotifier {
       await prefs.setString(
         _prefsKeySchedules,
         jsonEncode(_schedules.map((s) => s.toJson()).toList()),
+      );
+      await prefs.setString(
+        _prefsKeyCustomRules,
+        jsonEncode(_customRules.map((r) => r.toMap()).toList()),
+      );
+      await prefs.setString(
+        _prefsKeyReports,
+        jsonEncode(_reports.map((r) => r.toJson()).toList()),
+      );
+      await prefs.setString(
+        _prefsKeySwiperSessions,
+        jsonEncode(_swiperSessions.map((s) => s.toJson()).toList()),
+      );
+      await prefs.setString(
+        _prefsKeySpaceSnapshots,
+        jsonEncode(_spaceSnapshots.map((s) => s.toJson()).toList()),
       );
     } catch (_) {
       // Non-fatal persistence failure

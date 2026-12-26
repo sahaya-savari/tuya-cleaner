@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../models/cleaner_modules.dart';
 import '../models/storage_models.dart';
 import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
-import '../widgets/quick_action_sheet.dart';
+import 'legal_about_screen.dart';
 
 class DevicesSettingsScreen extends StatelessWidget {
   const DevicesSettingsScreen({super.key, required this.controller});
@@ -17,7 +18,7 @@ class DevicesSettingsScreen extends StatelessWidget {
     final activeId = controller.currentDevice.id;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 110),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 164),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -27,30 +28,19 @@ class DevicesSettingsScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Devices',
+                    'Device & Settings',
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${formatBytes(controller.totalReclaimedAllDevicesMb)} freed across ${devices.length} devices',
+                    controller.totalReclaimedAllDevicesMb > 0
+                        ? '${formatBytes(controller.totalReclaimedAllDevicesMb)} freed on ${controller.currentDevice.name}'
+                        : 'Real device storage & safety preferences',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            FilledButton.icon(
-              onPressed: () => showAddDeviceDialog(context, controller),
-              icon: const Icon(Icons.add_rounded, size: 17),
-              label: const Text('Add'),
-              style: FilledButton.styleFrom(
-                backgroundColor: SiftixColors.ink,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(SiftixRadii.pill),
-                ),
               ),
             ),
           ],
@@ -116,7 +106,7 @@ class DevicesSettingsScreen extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  '${device.type.label} · ${device.lastScanLabel}',
+                                  '${device.type.label}${controller.realAndroidRelease.isNotEmpty ? " ${controller.realAndroidRelease}" : ""} · ${device.lastScanLabel}',
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     color: SiftixColors.muted,
@@ -165,10 +155,15 @@ class DevicesSettingsScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '${formatBytes(device.reclaimableMb)} junk',
-                            style: const TextStyle(
+                            device.lastScanLabel.startsWith('Not scanned')
+                                ? 'Not scanned yet'
+                                : '${formatBytes(device.reclaimableMb)} junk',
+                            style: TextStyle(
                               fontSize: 11.5,
-                              color: SiftixColors.orange,
+                              color: device.lastScanLabel
+                                      .startsWith('Not scanned')
+                                  ? SiftixColors.muted
+                                  : SiftixColors.orange,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -213,28 +208,29 @@ class DevicesSettingsScreen extends StatelessWidget {
             children: [
               SwitchListTile(
                 value: controller.autoCleanEnabled,
-                onChanged: controller.toggleAutoClean,
-                activeThumbColor: SiftixColors.ink,
+                onChanged: (value) async {
+                  controller.toggleAutoClean(value);
+                  final bridge = NativeStorageBridge();
+                  final excl = controller.exclusions
+                      .where((e) => e.enabled)
+                      .map((e) => e.pathPrefix)
+                      .toList();
+                  await bridge.syncSchedulerConfig(
+                    exclusions: excl,
+                    customRules: controller.customRules,
+                  );
+                  await bridge.scheduleSweep(
+                    enabled: value,
+                    intervalHours: 24,
+                    requireCharging: true,
+                  );
+                },
                 title: const Text(
-                  'Scheduled Auto-Clean',
+                  'Scheduled Auto-Scan',
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                 ),
                 subtitle: const Text(
-                  'Run safe cache sweeps automatically',
-                  style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
-                ),
-              ),
-              const Divider(height: 1, indent: 16, endIndent: 16, color: SiftixColors.divider),
-              SwitchListTile(
-                value: controller.safeModeEnabled,
-                onChanged: controller.toggleSafeMode,
-                activeThumbColor: SiftixColors.ink,
-                title: const Text(
-                  'Safe Review Mode',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                ),
-                subtitle: const Text(
-                  'Ask before removing photos, videos, or APKs',
+                  'Run background scans and notify you (never deletes automatically)',
                   style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
                 ),
               ),
@@ -251,22 +247,6 @@ class DevicesSettingsScreen extends StatelessWidget {
                 ),
                 subtitle: const Text(
                   'Install the newest signed APK directly over Tuya',
-                  style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
-                ),
-              ),
-              const Divider(height: 1, indent: 16, endIndent: 16, color: SiftixColors.divider),
-              ListTile(
-                onTap: controller.resetDemoData,
-                leading: const Icon(
-                  Icons.restart_alt_rounded,
-                  color: SiftixColors.inkSecondary,
-                ),
-                title: const Text(
-                  'Reset Demo Storage Data',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                ),
-                subtitle: const Text(
-                  'Restore initial files across all devices',
                   style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
                 ),
               ),
@@ -293,7 +273,13 @@ class DevicesSettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text(
+            'Always skipped by Smart Scan, SystemCleaner, Deduplicator, Large Files, and Media Squeeze.',
+            style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+          ),
+        ),
         Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(SiftixRadii.card),
@@ -341,31 +327,184 @@ class DevicesSettingsScreen extends StatelessWidget {
                                 color: SiftixColors.muted,
                               ),
                             ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Switch(
-                                  value: rule.enabled,
-                                  activeThumbColor: SiftixColors.ink,
-                                  onChanged: (_) =>
-                                      controller.toggleExclusionRule(rule.id),
-                                ),
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.delete_outline_rounded,
-                                    size: 18,
-                                    color: SiftixColors.muted,
+                            trailing: CleanerController.isMandatoryExclusion(rule)
+                                ? Container(
+                                    margin: const EdgeInsets.only(right: 8),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: SiftixColors.greenSoft,
+                                      borderRadius: BorderRadius.circular(99),
+                                    ),
+                                    child: const Text(
+                                      'Always protected',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: SiftixColors.green,
+                                      ),
+                                    ),
+                                  )
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Switch(
+                                        value: rule.enabled,
+                                        onChanged: (_) => controller
+                                            .toggleExclusionRule(rule.id),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 18,
+                                          color: SiftixColors.muted,
+                                        ),
+                                        onPressed: () => controller
+                                            .removeExclusionRule(rule.id),
+                                      ),
+                                    ],
                                   ),
-                                  onPressed: () =>
-                                      controller.removeExclusionRule(rule.id),
-                                ),
-                              ],
-                            ),
                           ),
                         ],
                       );
                     }),
                   ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'About & Legal',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(SiftixRadii.card),
+            boxShadow: SiftixShadows.card,
+          ),
+          child: Material(
+            color: SiftixColors.surface,
+            borderRadius: BorderRadius.circular(SiftixRadii.card),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AboutCollaborateScreen(
+                        onReplayOnboarding: controller.replayOnboarding,
+                      ),
+                    ),
+                  ),
+                  leading: const Icon(
+                    Icons.handshake_outlined,
+                    color: SiftixColors.ink,
+                  ),
+                  title: const Text(
+                    'Open Source & Collaborate',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text(
+                    'GitHub repo, issues, GPL-3.0 & contributors',
+                    style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 19,
+                    color: SiftixColors.mutedLight,
+                  ),
+                ),
+                const Divider(
+                  height: 1,
+                  indent: 56,
+                  endIndent: 16,
+                  color: SiftixColors.divider,
+                ),
+                ListTile(
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const LegalDocumentScreen(
+                        title: 'Terms & Conditions',
+                        subtitle: 'Tuya Cleaner · GPL-3.0 open-source terms',
+                        sections: LegalDocuments.termsConditions,
+                        externalUrl: LegalDocuments.licenseUrl,
+                      ),
+                    ),
+                  ),
+                  leading: const Icon(
+                    Icons.description_outlined,
+                    color: SiftixColors.ink,
+                  ),
+                  title: const Text(
+                    'Terms & Conditions',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 19,
+                    color: SiftixColors.mutedLight,
+                  ),
+                ),
+                const Divider(
+                  height: 1,
+                  indent: 56,
+                  endIndent: 16,
+                  color: SiftixColors.divider,
+                ),
+                ListTile(
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const LegalDocumentScreen(
+                        title: 'Privacy Policy',
+                        subtitle: 'Tuya Cleaner · Local-first privacy guarantee',
+                        sections: LegalDocuments.privacyPolicy,
+                        externalUrl: LegalDocuments.repoUrl,
+                      ),
+                    ),
+                  ),
+                  leading: const Icon(
+                    Icons.privacy_tip_outlined,
+                    color: SiftixColors.ink,
+                  ),
+                  title: const Text(
+                    'Privacy Policy',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 19,
+                    color: SiftixColors.mutedLight,
+                  ),
+                ),
+                const Divider(
+                  height: 1,
+                  indent: 56,
+                  endIndent: 16,
+                  color: SiftixColors.divider,
+                ),
+                ListTile(
+                  onTap: controller.replayOnboarding,
+                  leading: const Icon(
+                    Icons.waving_hand_outlined,
+                    color: SiftixColors.ink,
+                  ),
+                  title: const Text(
+                    'Replay Welcome & Permissions',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 19,
+                    color: SiftixColors.mutedLight,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -441,8 +580,8 @@ class DevicesSettingsScreen extends StatelessWidget {
     final current = (res['currentVersion'] as String?) ?? '1.0.0';
     final latestTag = (res['latestTag'] as String?) ?? '';
     final apkUrl = (res['apkUrl'] as String?) ?? '';
-    final cleanLatest = latestTag.replaceFirst(RegExp(r'^v'), '');
-    final hasUpdate = ok && cleanLatest.isNotEmpty && cleanLatest != current;
+    final hasUpdate =
+        ok && latestTag.isNotEmpty && isNewerVersion(latestTag, current);
 
     await showDialog<void>(
       context: context,

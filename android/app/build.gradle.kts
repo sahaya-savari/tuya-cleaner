@@ -1,17 +1,42 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val keystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
-val keystorePassword: String? = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-val keyAliasValue: String? = System.getenv("ANDROID_KEY_ALIAS")
-val keyPasswordValue: String? = System.getenv("ANDROID_KEY_PASSWORD")
+// Prefer CI environment variables; fall back to local gitignored android/key.properties.
+val localKeyProps = Properties().apply {
+    val propsFile = rootProject.file("key.properties")
+    if (propsFile.isFile) {
+        propsFile.inputStream().use { load(it) }
+    }
+}
+val keystorePath: String? =
+    System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+        ?: localKeyProps.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+val keystorePassword: String? =
+    System.getenv("ANDROID_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+        ?: localKeyProps.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+val keyAliasValue: String? =
+    System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+        ?: localKeyProps.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+val keyPasswordValue: String? =
+    System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+        ?: localKeyProps.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
 val hasReleaseSigning = !keystorePath.isNullOrBlank() &&
     !keystorePassword.isNullOrBlank() &&
     !keyAliasValue.isNullOrBlank() &&
-    !keyPasswordValue.isNullOrBlank()
+    !keyPasswordValue.isNullOrBlank() &&
+    file(keystorePath).isFile
+
+if (!hasReleaseSigning) {
+    logger.warn(
+        "TUYA RELEASE SIGNING: No release keystore configured (set ANDROID_KEYSTORE_* env vars " +
+            "or android/key.properties). Release APK will be DEBUG-SIGNED for verification only."
+    )
+}
 
 android {
     namespace = "com.siftix.siftix"
@@ -23,9 +48,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        aidl = true
+    }
+
     defaultConfig {
         applicationId = "com.siftix.siftix"
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(flutter.minSdkVersion, 28)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -53,6 +82,7 @@ android {
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
             )
         }
     }
@@ -66,4 +96,17 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    val shizukuVersion = "13.1.5"
+    val media3Version = "1.11.2"
+    implementation("dev.rikka.shizuku:api:$shizukuVersion")
+    implementation("dev.rikka.shizuku:provider:$shizukuVersion")
+    implementation("androidx.media3:media3-transformer:$media3Version")
+    implementation("androidx.media3:media3-effect:$media3Version")
+    implementation("androidx.media3:media3-common:$media3Version")
+    implementation("androidx.heifwriter:heifwriter:1.1.0")
+    implementation("androidx.exifinterface:exifinterface:1.4.1")
+    testImplementation("junit:junit:4.13.2")
 }

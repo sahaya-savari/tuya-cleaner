@@ -1,23 +1,17 @@
-# Tuya
+# Tuya Cleaner
 
-Modern, lightweight multi-device storage & SD cleaner built with **Flutter** (Android & iOS).
+A calm, privacy-first, open-source (**GPL-3.0**) Android storage cleaner built with **Flutter + native Kotlin** — no ads, no paywalls, no root required, and optional **Shizuku** support for deeper unrooted cleanup.
 
-## Optimizations Applied
-- Zero heavy blur (`BackdropFilter` removed from navigation bar)
-- Zero unnecessary animations (`AnimatedSwitcher`, `AnimatedCrossFade`, `TweenAnimationBuilder`, and `AnimatedContainer` replaced with crisp instant widgets)
-- `IndexedStack` preserves tab scroll position and filters with minimal rebuilds
-- `RepaintBoundary` isolates custom chart rendering
-- Persistent **Protected Paths (Exclusions)** automatically guard matched folders from scanning/cleaning
+- **Package:** `com.siftix.siftix`
+- **Branch:** `feat/sd-cleaner-full-parity`
+- **Repository:** https://github.com/sahaya-savari/tuya-cleaner
 
-## SD-Cleaner Architecture Ready for Native Implementation
-All UI screens talk to [`StorageScannerRepository`](lib/data/storage_repository.dart). Replace `SimulatedStorageRepository` with platform channels/plugins for:
-1. **Leftovers / CorpseFinder** — Orphaned `Android/data` & `OBB` folder scanning (Android Storage Access Framework / Shizuku or root where supported)
-2. **SystemCleaner** — Temp files, crash logs, `.thumbnails`, old APK archives
-3. **AppCleaner** — Reclaimable cache inspection via `UsageStatsManager` / `StorageStatsManager`
-4. **Deduplicator** — Exact hash-based photo & file duplicate grouping
-5. **Storage Analyzer** — Folder tree size breakdown
-6. **Scheduler** — Automated background sweeps (`WorkManager` on Android, `BGTaskScheduler` on iOS)
-7. **Exclusions (Built-in)** — Persistent path whitelist in `Devices > Protected Paths`
+## Documentation & Release Report
+- Latest release / readiness report: **[RELEASE_V1.0.1_FINAL_REPORT.md](RELEASE_V1.0.1_FINAL_REPORT.md)**
+- Complete documentation suite: **[docs/README.md](docs/README.md)**
 
-## Releases
-Every push to `main` runs `.github/workflows/build-android.yml` to test and publish a signed/release Android APK under **GitHub Releases**.
+## Legal & Open Source
+- [LICENSE](LICENSE) (GPL-3.0)
+- [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
+- [TERMS.md](TERMS.md)
+- [CONTRIBUTING.md](CONTRIBUTING.md)

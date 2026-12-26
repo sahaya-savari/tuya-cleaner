@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../models/cleaner_modules.dart';
 import '../models/storage_models.dart';
+import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 import '../widgets/quick_action_sheet.dart';
@@ -10,22 +12,30 @@ class ScheduleScreen extends StatelessWidget {
 
   final CleanerController controller;
 
-  static const _days = [
-    (label: 'Mon', date: '21'),
-    (label: 'Tue', date: '22'),
-    (label: 'Wed', date: '23'),
-    (label: 'Thu', date: '24'),
-    (label: 'Fri', date: '25'),
-    (label: 'Sat', date: '26'),
-    (label: 'Sun', date: '27'),
+  static const _monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
   ];
+  static const _dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  List<({String label, String date})> _currentWeekDays() {
+    final now = DateTime.now();
+    final monday = now.subtract(Duration(days: now.weekday - 1));
+    return List.generate(7, (i) {
+      final d = monday.add(Duration(days: i));
+      return (label: _dayLabels[i], date: '${d.day}');
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final tasks = controller.schedulesForSelectedDay;
+    final days = _currentWeekDays();
+    final now = DateTime.now();
+    final monthLabel = '${_monthNames[now.month - 1]} ${now.year}';
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 110),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 132),
       children: [
         // Top Header (matches right screen of reference image)
         Row(
@@ -50,42 +60,49 @@ class ScheduleScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
+        _LiveSchedulerStatusCard(controller: controller),
+        const SizedBox(height: 14),
 
         // Month selector + Device chip
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Row(
+            Row(
               children: [
                 Text(
-                  'December 2026',
-                  style: TextStyle(
+                  monthLabel,
+                  style: const TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,
                     color: SiftixColors.ink,
                   ),
                 ),
-                SizedBox(width: 4),
-                Icon(
+                const SizedBox(width: 4),
+                const Icon(
                   Icons.unfold_more_rounded,
                   size: 16,
                   color: SiftixColors.muted,
                 ),
               ],
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: SiftixColors.surface,
-                borderRadius: BorderRadius.circular(SiftixRadii.pill),
-              ),
-              child: Text(
-                controller.currentDevice.name,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: SiftixColors.inkSecondary,
+            const SizedBox(width: 8),
+            Flexible(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: SiftixColors.surface,
+                  borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                ),
+                child: Text(
+                  controller.currentDevice.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: SiftixColors.inkSecondary,
+                  ),
                 ),
               ),
             ),
@@ -96,7 +113,7 @@ class ScheduleScreen extends StatelessWidget {
         // 7-Day Horizontal Strip
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: List.generate(_days.length, (i) {
+          children: List.generate(days.length, (i) {
             final active = controller.selectedDayIndex == i;
             return GestureDetector(
               onTap: () => controller.setSelectedDay(i),
@@ -111,7 +128,7 @@ class ScheduleScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     Text(
-                      _days[i].label,
+                      days[i].label,
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
@@ -122,7 +139,7 @@ class ScheduleScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      _days[i].date,
+                      days[i].date,
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight:
@@ -156,13 +173,14 @@ class ScheduleScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'No auto-cleans on ${_days[controller.selectedDayIndex].label}',
+                  'No scan reminders on ${days[controller.selectedDayIndex].label}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Tap + to schedule a sweep for this day.',
-                  style: TextStyle(fontSize: 12, color: SiftixColors.muted),
+                Text(
+                  'Add a reminder note for ${days[controller.selectedDayIndex].label}, or configure automatic background scans above.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, color: SiftixColors.muted),
                 ),
                 const SizedBox(height: 14),
                 FilledButton(
@@ -173,7 +191,7 @@ class ScheduleScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(SiftixRadii.pill),
                     ),
                   ),
-                  child: const Text('Add schedule'),
+                  child: const Text('Add reminder'),
                 ),
               ],
             ),
@@ -211,6 +229,7 @@ class ScheduleScreen extends StatelessWidget {
                           controller.toggleScheduleExpanded(task.id),
                       onCycleStatus: () =>
                           controller.cycleScheduleStatus(task.id),
+                      onDelete: () => controller.removeScheduleTask(task.id),
                     ),
                   ),
                 ],
@@ -218,6 +237,178 @@ class ScheduleScreen extends StatelessWidget {
             );
           }),
       ],
+    );
+  }
+}
+
+class _LiveSchedulerStatusCard extends StatefulWidget {
+  const _LiveSchedulerStatusCard({required this.controller});
+
+  final CleanerController controller;
+
+  @override
+  State<_LiveSchedulerStatusCard> createState() =>
+      _LiveSchedulerStatusCardState();
+}
+
+class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
+  final _bridge = NativeStorageBridge();
+  SchedulerStatus? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final s = await _bridge.getSchedulerStatus();
+    if (!mounted) return;
+    setState(() => _status = s);
+  }
+
+  Future<void> _configureAutoScan() async {
+    final current = _status ?? const SchedulerStatus();
+    var enabled = current.enabled;
+    var intervalHours = current.intervalHours > 0 ? current.intervalHours : 24;
+    var requireCharging = current.requireCharging;
+
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: SiftixColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            'Configure Auto-Scan',
+            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: enabled,
+                title: const Text('Enable background scan',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                subtitle: const Text(
+                  'Notifies you when reviewable files are found. Never deletes automatically.',
+                  style: TextStyle(fontSize: 11, color: SiftixColors.muted),
+                ),
+                onChanged: (v) => setDialogState(() => enabled = v),
+              ),
+              const SizedBox(height: 8),
+              const Text('Repeat every',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final opt in const [
+                    (24, 'Daily'),
+                    (72, '3 days'),
+                    (168, 'Weekly'),
+                  ])
+                    ChoiceChip(
+                      label: Text(opt.$2),
+                      selected: intervalHours == opt.$1,
+                      onSelected: (_) =>
+                          setDialogState(() => intervalHours = opt.$1),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: requireCharging,
+                title: const Text('Only while charging',
+                    style: TextStyle(fontSize: 13)),
+                onChanged: (v) =>
+                    setDialogState(() => requireCharging = v ?? true),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: SiftixColors.ink),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (save != true || !mounted) return;
+
+    widget.controller.toggleAutoClean(enabled);
+    final excl = widget.controller.exclusions
+        .where((e) => e.enabled)
+        .map((e) => e.pathPrefix)
+        .toList();
+    await _bridge.syncSchedulerConfig(
+      exclusions: excl,
+      customRules: widget.controller.customRules,
+    );
+    await _bridge.scheduleSweep(
+      enabled: enabled,
+      intervalHours: intervalHours,
+      requireCharging: requireCharging,
+    );
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = _status;
+    final lastText = (st != null && st.lastRunMs > 0)
+        ? 'Last scan found ${st.lastCount} ${st.lastCount == 1 ? 'item' : 'items'} (${formatExactBytes(st.lastBytes)})'
+        : 'No background scan completed yet';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: SiftixColors.surface,
+        borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
+        border: Border.all(color: SiftixColors.border),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.schedule_rounded,
+              color: SiftixColors.ink, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  st?.enabled == true
+                      ? 'Auto-Scan ON (every ${st?.intervalHours ?? 24}h${st?.requireCharging == true ? ", charging" : ""})'
+                      : 'Auto-Scan OFF · Paused',
+                  style: const TextStyle(
+                      fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  st?.enabled == true
+                      ? '$lastText · Android battery rules may delay exact run time.'
+                      : '$lastText · Scans only and never deletes files automatically.',
+                  style:
+                      const TextStyle(fontSize: 11, color: SiftixColors.muted),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: _configureAutoScan,
+            child: const Text('Configure', style: TextStyle(fontSize: 11.5)),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -255,11 +446,13 @@ class _TimelineTaskCard extends StatelessWidget {
     required this.task,
     required this.onToggleExpand,
     required this.onCycleStatus,
+    required this.onDelete,
   });
 
   final ScheduleTask task;
   final VoidCallback onToggleExpand;
   final VoidCallback onCycleStatus;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -322,6 +515,29 @@ class _TimelineTaskCard extends StatelessWidget {
                                   Icons.more_horiz_rounded,
                                   size: 14,
                                   color: SiftixColors.muted,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Semantics(
+                              label: 'Remove schedule ${task.title}',
+                              button: true,
+                              child: GestureDetector(
+                                onTap: onDelete,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: SiftixColors.surfaceSoft,
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 14,
+                                    color: SiftixColors.muted,
+                                  ),
                                 ),
                               ),
                             ),

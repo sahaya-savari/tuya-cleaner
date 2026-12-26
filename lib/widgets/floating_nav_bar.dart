@@ -18,7 +18,7 @@ class FloatingNavBar extends StatelessWidget {
     (icon: Icons.home_rounded, label: 'Home'),
     (icon: Icons.cleaning_services_rounded, label: 'Clean'),
     (icon: Icons.calendar_today_rounded, label: 'Schedule'),
-    (icon: Icons.devices_rounded, label: 'Devices'),
+    (icon: Icons.settings_rounded, label: 'Settings'),
   ];
 
   @override
@@ -26,14 +26,14 @@ class FloatingNavBar extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Flexible(
               child: Container(
-                height: 60,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                height: 64,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(
                   color: SiftixColors.surface,
                   borderRadius: BorderRadius.circular(SiftixRadii.pill),
@@ -43,30 +43,36 @@ class FloatingNavBar extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: List.generate(_items.length, (i) {
-                    return _NavButton(
-                      icon: _items[i].icon,
-                      label: _items[i].label,
-                      selected: activeIndex == i,
-                      onTap: () => onSelect(i),
+                    return Expanded(
+                      child: _NavButton(
+                        icon: _items[i].icon,
+                        label: _items[i].label,
+                        selected: activeIndex == i,
+                        onTap: () => onSelect(i),
+                      ),
                     );
                   }),
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-            Material(
-              color: SiftixColors.ink,
-              shape: const CircleBorder(),
-              child: InkWell(
-                onTap: onAddPressed,
-                customBorder: const CircleBorder(),
-                child: const SizedBox(
-                  width: 60,
-                  height: 60,
-                  child: Icon(
-                    Icons.add_rounded,
-                    color: SiftixColors.surface,
-                    size: 28,
+            const SizedBox(width: 10),
+            Semantics(
+              button: true,
+              label: 'Quick actions',
+              child: Material(
+                color: SiftixColors.ink,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  onTap: onAddPressed,
+                  customBorder: const CircleBorder(),
+                  child: const SizedBox(
+                    width: 58,
+                    height: 58,
+                    child: Icon(
+                      Icons.add_rounded,
+                      color: SiftixColors.surface,
+                      size: 27,
+                    ),
                   ),
                 ),
               ),
@@ -101,16 +107,36 @@ class _NavButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(SiftixRadii.pill),
         child: Container(
-          width: 48,
-          height: 44,
+          height: 52,
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
           decoration: BoxDecoration(
             color: selected ? SiftixColors.canvas : Colors.transparent,
             borderRadius: BorderRadius.circular(SiftixRadii.pill),
           ),
-          child: Icon(
-            icon,
-            size: 22,
-            color: selected ? SiftixColors.ink : SiftixColors.mutedLight,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: selected ? SiftixColors.ink : SiftixColors.mutedLight,
+              ),
+              const SizedBox(height: 2),
+              ExcludeSemantics(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    color: selected ? SiftixColors.ink : SiftixColors.mutedLight,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

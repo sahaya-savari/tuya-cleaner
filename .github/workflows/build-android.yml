@@ -3,6 +3,8 @@ name: Build Android APK
 on:
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +18,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -28,6 +30,7 @@ jobs:
           cache: true
 
       - name: Decode permanent signing keystore
+        if: github.event_name != 'pull_request'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
@@ -36,34 +39,55 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos
+
       - name: Run tests
         run: flutter test
 
-      - name: Build release APK
+      - name: Build release APK (main / manual)
+        if: github.event_name != 'pull_request'
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/tuya-release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          flutter build apk --release \
+          flutter build apk --release --split-per-abi \
             --build-name="1.0.${{ github.run_number }}" \
             --build-number="${{ github.run_number }}"
 
+      - name: Build debug APK (pull request verification)
+        if: github.event_name == 'pull_request'
+        run: flutter build apk --debug
+
+      - name: Run Kotlin unit tests (PathSafety)
+        run: cd android && chmod +x gradlew && ./gradlew :app:testDebugUnitTest --tests "com.siftix.siftix.PathSafetyTest"
+
+      - name: Upload debug APK artifact (pull request)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tuya-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 7
+
       - name: Upload APK artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: tuya-android-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-*-release.apk
           retention-days: 30
 
       - name: Publish APK to latest release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v1.0.${{ github.run_number }}"
-          cp build/app/outputs/flutter-apk/app-release.apk Tuya-${TAG}.apk
-          gh release create "$TAG" "Tuya-${TAG}.apk" \
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "Tuya-${TAG}-arm64-v8a.apk"
+          gh release create "$TAG" "Tuya-${TAG}-arm64-v8a.apk" \
             --title "Tuya ${TAG}" \
-            --notes "Permanently signed Android release APK. Future updates install directly over this app." \
+            --notes "Permanently signed Android arm64-v8a release APK (split-per-abi). Future updates install directly over this app." \
             --latest
