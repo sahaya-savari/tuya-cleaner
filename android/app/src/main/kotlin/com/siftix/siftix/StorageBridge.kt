@@ -347,9 +347,9 @@ class StorageBridge(
             }
             "importBackupJson" -> importBackupJson(result)
             "runOneTapSweep" -> {
-                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                val exclusionsByModule = call.argument<Map<String, List<String>>>("exclusionsByModule") ?: emptyMap()
                 val customRules = call.argument<List<Map<String, Any>>>("customRules") ?: emptyList()
-                runAsync(result) { runOneTapSweep(exclusions, customRules) }
+                runAsync(result) { runOneTapSweep(exclusionsByModule, customRules) }
             }
             "openUsageAccessSettings" -> {
                 startSettingsIntent(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -2709,12 +2709,12 @@ class StorageBridge(
     // 12. One-Tap Sweep Summary
     // -------------------------------------------------------------------------
     private fun runOneTapSweep(
-        exclusions: List<String>,
+        exclusionsByModule: Map<String, List<String>>,
         customRules: List<Map<String, Any>>
     ): Map<String, Any> {
-        val junk = scanSystemJunkInternal(exclusions, customRules)
-        val corpses = scanCorpseFolders(exclusions)
-        val caches = scanAppCaches(exclusions)
+        val junk = scanSystemJunkInternal(exclusionsByModule["systemCleaner"] ?: emptyList(), customRules)
+        val corpses = scanCorpseFolders(exclusionsByModule["corpseFinder"] ?: emptyList())
+        val caches = scanAppCaches(exclusionsByModule["appCleaner"] ?: emptyList())
 
         val junkBytes = junk.sumOf { (it["sizeBytes"] as Long) }
         val corpseList = (corpses["folders"] as? List<*>) ?: emptyList<Any>()

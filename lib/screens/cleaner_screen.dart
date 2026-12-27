@@ -28,7 +28,10 @@ class _CleanerScreenState extends State<CleanerScreen> {
     final isCleaning = controller.scanPhase == ScanPhase.cleaning;
     final notScannedYet = device.lastScanLabel.startsWith('Not scanned');
     final hasSafeItems = device.items.any(
-      (i) => !i.cleaned && i.safeToClean && !controller.isPathProtected(i.path),
+      (i) =>
+          !i.cleaned &&
+          i.safeToClean &&
+          !controller.isPathProtected(i.path, moduleId: 'systemCleaner'),
     );
 
     return Stack(
@@ -135,7 +138,7 @@ class _CleanerScreenState extends State<CleanerScreen> {
                     children: [
                       _FilterChipPill(
                         label:
-                            'All (${device.items.where((i) => !i.cleaned && !controller.isPathProtected(i.path)).length})',
+                            'All (${device.items.where((i) => !i.cleaned && !controller.isPathProtected(i.path, moduleId: 'systemCleaner')).length})',
                         selected: controller.selectedCategoryFilter == null,
                         onTap: () => controller.setCategoryFilter(null),
                       ),
@@ -145,7 +148,10 @@ class _CleanerScreenState extends State<CleanerScreen> {
                             .where(
                               (i) =>
                                   !i.cleaned &&
-                                  !controller.isPathProtected(i.path) &&
+                                  !controller.isPathProtected(
+                                    i.path,
+                                    moduleId: 'systemCleaner',
+                                  ) &&
                                   i.category == cat,
                             )
                             .length;

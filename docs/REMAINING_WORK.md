@@ -6,7 +6,7 @@
 4. **P1 - Notifications and widgets:** Verify scheduled notification delivery and both Scan/Review widget actions on physical Android devices.
 5. **P2 - Accessibility and responsive UI:** Check TalkBack, narrow 360 dp layouts, and 1.35x-2.0x text scale across main and tool screens.
 6. **P2 - Compatibility coverage:** Expand beyond launch/navigation smoke checks on API 28 emulator, API 35 OnePlus CPH2569, and API 37 emulator to the remaining Android/OEM matrix.
-7. **P2 - Parity completion:** Expand independently authored System Cleaner coverage where safe, review AppCleaner/CorpseFinder device-specific capability gaps, and add scoped per-module exclusions where they can be enforced consistently in Flutter, Kotlin, and JobScheduler.
+7. **P2 - Parity completion:** Expand independently authored System Cleaner coverage where safe and review AppCleaner/CorpseFinder device-specific capability gaps. Verify scoped exclusions on-device across every tool and scheduled scans.
 8. **P3 - Tooling migrations:** Address remaining Flutter/Gradle/AGP deprecation and configuration notices.
 
 Automated checks, exact artifact identity, and current device evidence are recorded in [the final verification report](FINAL_VERIFICATION_2026-12-27.md) and [the audit test matrix](audit/TEST_MATRIX.md). See [release readiness](audit/RELEASE_READINESS.md) for release blockers.

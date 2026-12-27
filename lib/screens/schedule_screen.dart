@@ -422,10 +422,7 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
     if (save != true || !mounted) return;
 
     widget.controller.toggleAutoClean(enabled);
-    final excl = widget.controller.exclusions
-        .where((e) => e.enabled)
-        .map((e) => e.pathPrefix)
-        .toList();
+    final excl = widget.controller.exclusionsFor('systemCleaner');
     await _bridge.syncSchedulerConfig(
       exclusions: excl,
       customRules: widget.controller.customRules,

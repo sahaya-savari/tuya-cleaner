@@ -357,12 +357,21 @@ class ExclusionRule {
     required this.pathPrefix,
     required this.note,
     this.enabled = true,
+    this.moduleScopes,
   });
 
   final String id;
   final String pathPrefix;
   final String note;
   final bool enabled;
+
+  /// Null means this rule applies to every module (legacy and explicit all).
+  final Set<String>? moduleScopes;
+
+  bool appliesTo(String? moduleId) =>
+      moduleId == null ||
+      moduleScopes == null ||
+      moduleScopes!.contains(moduleId);
 
   bool matches(String path) {
     if (!enabled) return false;
@@ -390,12 +399,13 @@ class ExclusionRule {
     return segments.contains(rule);
   }
 
-  ExclusionRule copyWith({bool? enabled}) {
+  ExclusionRule copyWith({bool? enabled, Set<String>? moduleScopes}) {
     return ExclusionRule(
       id: id,
       pathPrefix: pathPrefix,
       note: note,
       enabled: enabled ?? this.enabled,
+      moduleScopes: moduleScopes ?? this.moduleScopes,
     );
   }
 
@@ -404,6 +414,7 @@ class ExclusionRule {
     'pathPrefix': pathPrefix,
     'note': note,
     'enabled': enabled,
+    if (moduleScopes != null) 'moduleScopes': moduleScopes!.toList()..sort(),
   };
 
   factory ExclusionRule.fromJson(Map<String, dynamic> json) {
@@ -412,6 +423,9 @@ class ExclusionRule {
       pathPrefix: json['pathPrefix'] as String,
       note: (json['note'] as String?) ?? '',
       enabled: (json['enabled'] as bool?) ?? true,
+      moduleScopes: (json['moduleScopes'] as List<dynamic>?)
+          ?.map((e) => e.toString())
+          .toSet(),
     );
   }
 }

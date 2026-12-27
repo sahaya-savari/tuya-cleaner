@@ -47,10 +47,8 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
     _loadCandidates();
   }
 
-  List<String> get _exclusions => widget.controller.exclusions
-      .where((e) => e.enabled)
-      .map((e) => e.pathPrefix)
-      .toList();
+  List<String> get _exclusions =>
+      widget.controller.exclusionsFor('mediaSqueeze');
 
   Future<void> _loadCandidates() async {
     setState(() {

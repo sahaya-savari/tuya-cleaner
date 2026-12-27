@@ -151,7 +151,7 @@ void main() {
         false,
       );
       expect(
-        (await bridge.runOneTapSweep(exclusions: const [])).supported,
+        (await bridge.runOneTapSweep(exclusionsByModule: const {})).supported,
         false,
       );
       expect(await bridge.trashMedia(const ['content://media/1']), false);

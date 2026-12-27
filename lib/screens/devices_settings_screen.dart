@@ -334,7 +334,7 @@ class DevicesSettingsScreen extends StatelessWidget {
         Padding(
           padding: EdgeInsets.only(bottom: 8),
           child: Text(
-            'Always skipped by Smart Scan, SystemCleaner, Deduplicator, Large Files, and Media Squeeze.',
+            'Skipped by the selected tools during scans and delete checks.',
             style: TextStyle(
               fontSize: 11.5,
               color: SiftixPalette.of(context).muted,
@@ -389,7 +389,7 @@ class DevicesSettingsScreen extends StatelessWidget {
                               ),
                             ),
                             subtitle: Text(
-                              rule.note,
+                              '${rule.moduleScopes == null ? 'All tools' : '${rule.moduleScopes!.length} tools'} · ${rule.note}',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: SiftixPalette.of(context).muted,
@@ -636,57 +636,98 @@ class DevicesSettingsScreen extends StatelessWidget {
   ) {
     final pathCtrl = TextEditingController();
     final noteCtrl = TextEditingController();
+    const scopeLabels = <String, String>{
+      'appCleaner': 'App Cleaner',
+      'deduplicator': 'Deduplicator',
+      'corpseFinder': 'Corpse Finder',
+      'systemCleaner': 'System Cleaner',
+      'storageAnalyzer': 'Storage',
+      'mediaSqueeze': 'Media Squeeze',
+      'largeFiles': 'Large Files',
+      'swiper': 'Swiper',
+      'messengerJunk': 'Messenger Junk',
+    };
+    final selectedScopes = scopeLabels.keys.toSet();
     return showDialog<void>(
       context: context,
       builder: (dialogCtx) {
-        return AlertDialog(
-          backgroundColor: SiftixPalette.of(context).surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: const Text(
-            'Protect Path',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: pathCtrl,
-                decoration: const InputDecoration(
-                  hintText: '/DCIM/Camera',
-                  labelText: 'Folder or path keyword',
-                ),
+        return StatefulBuilder(
+          builder: (dialogCtx, setDialogState) => AlertDialog(
+            backgroundColor: SiftixPalette.of(context).surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: const Text(
+              'Protect Path',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: pathCtrl,
+                    decoration: const InputDecoration(
+                      hintText: '/DCIM/Camera',
+                      labelText: 'Folder or path keyword',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: noteCtrl,
+                    decoration: const InputDecoration(
+                      hintText: 'Keep original photos safe',
+                      labelText: 'Note (optional)',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Apply to tools', style: TextStyle(fontSize: 12)),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 0,
+                    children: scopeLabels.entries.map((entry) {
+                      final selected = selectedScopes.contains(entry.key);
+                      return FilterChip(
+                        label: Text(entry.value),
+                        selected: selected,
+                        onSelected: (value) => setDialogState(() {
+                          if (value) {
+                            selectedScopes.add(entry.key);
+                          } else if (selectedScopes.length > 1) {
+                            selectedScopes.remove(entry.key);
+                          }
+                        }),
+                      );
+                    }).toList(),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: noteCtrl,
-                decoration: const InputDecoration(
-                  hintText: 'Keep original photos safe',
-                  labelText: 'Note (optional)',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: SiftixPalette.of(context).ink,
                 ),
+                onPressed: () {
+                  controller.addExclusionRule(
+                    pathPrefix: pathCtrl.text,
+                    note: noteCtrl.text,
+                    moduleScopes: selectedScopes.length == scopeLabels.length
+                        ? null
+                        : selectedScopes,
+                  );
+                  Navigator.pop(dialogCtx);
+                },
+                child: const Text('Save'),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: SiftixPalette.of(context).ink,
-              ),
-              onPressed: () {
-                controller.addExclusionRule(
-                  pathPrefix: pathCtrl.text,
-                  note: noteCtrl.text,
-                );
-                Navigator.pop(dialogCtx);
-              },
-              child: const Text('Save'),
-            ),
-          ],
         );
       },
     );

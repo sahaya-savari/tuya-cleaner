@@ -45,10 +45,7 @@ class _SwiperScreenState extends State<SwiperScreen> {
     _loadMedia();
   }
 
-  List<String> get _exclusions => widget.controller.exclusions
-      .where((e) => e.enabled)
-      .map((e) => e.pathPrefix)
-      .toList();
+  List<String> get _exclusions => widget.controller.exclusionsFor('swiper');
 
   Future<void> _loadMedia() async {
     setState(() {

@@ -31,3 +31,4 @@
 - The physical pass covered basic navigation only. Cleanup, Trash, OEM storage permissions, codecs, reboot behavior, Shizuku, large text scales, and accessibility still need dedicated device journeys.
 - Release signing is not configured in this workspace. The generated APK is a debug build and is not a release artifact.
 - The shared preview is source and widget-test verified; video poster extraction and external file opening still need device verification across MediaStore providers and file types.
+- The Protected Paths editor now offers compact tool-scope chips. Existing exclusions default to all tools, and saved rules show whether they apply globally or to selected tools.

@@ -252,13 +252,21 @@ class CleanerController extends ChangeNotifier {
     orElse: () => _devices.first,
   );
 
-  bool isPathProtected(String path) =>
-      _exclusions.any((rule) => rule.matches(path));
+  bool isPathProtected(String path, {String? moduleId}) =>
+      _exclusions.any((rule) => rule.appliesTo(moduleId) && rule.matches(path));
+
+  List<String> exclusionsFor(String moduleId) => _exclusions
+      .where((rule) => rule.enabled && rule.appliesTo(moduleId))
+      .map((rule) => rule.pathPrefix)
+      .toList();
 
   List<CleanupItem> get filteredItems {
     final query = _searchQuery.trim().toLowerCase();
     return currentDevice.items.where((item) {
-      if (item.cleaned || isPathProtected(item.path)) return false;
+      if (item.cleaned ||
+          isPathProtected(item.path, moduleId: 'systemCleaner')) {
+        return false;
+      }
       if (_selectedCategoryFilter != null &&
           item.category != _selectedCategoryFilter) {
         return false;
@@ -288,7 +296,10 @@ class CleanerController extends ChangeNotifier {
 
   int categorySizeMb(CleanupCategoryId category) => currentDevice.items
       .where(
-        (i) => !i.cleaned && !isPathProtected(i.path) && i.category == category,
+        (i) =>
+            !i.cleaned &&
+            !isPathProtected(i.path, moduleId: 'systemCleaner') &&
+            i.category == category,
       )
       .fold(0, (sum, i) => sum + i.sizeMb);
 
@@ -346,10 +357,7 @@ class CleanerController extends ChangeNotifier {
 
   Future<void> _syncNativeSchedulerConfig() async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
-    final active = _exclusions
-        .where((e) => e.enabled)
-        .map((e) => e.pathPrefix)
-        .toList();
+    final active = exclusionsFor('systemCleaner');
     try {
       await _nativeBridge.syncSchedulerConfig(
         exclusions: active,
@@ -360,20 +368,27 @@ class CleanerController extends ChangeNotifier {
     }
   }
 
-  void addExclusionRule({required String pathPrefix, String note = ''}) {
+  void addExclusionRule({
+    required String pathPrefix,
+    String note = '',
+    Set<String>? moduleScopes,
+  }) {
     final trimmed = pathPrefix.trim();
     if (trimmed.isEmpty) return;
     final rule = ExclusionRule(
       id: 'ex_${DateTime.now().millisecondsSinceEpoch}',
       pathPrefix: trimmed,
       note: note.trim().isEmpty ? 'Protected by user' : note.trim(),
+      moduleScopes: moduleScopes,
     );
     _exclusions = [..._exclusions, rule];
 
     // Unselect any currently matched items across all devices.
     _devices = _devices.map((device) {
       final updated = device.items.map((item) {
-        if (!item.cleaned && rule.matches(item.path)) {
+        if (!item.cleaned &&
+            rule.appliesTo('systemCleaner') &&
+            rule.matches(item.path)) {
           return item.copyWith(selected: false);
         }
         return item;
@@ -708,7 +723,8 @@ class CleanerController extends ChangeNotifier {
     final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
     if (idx == -1) return;
     final updatedItems = _devices[idx].items.map((item) {
-      if (item.id == itemId && !isPathProtected(item.path)) {
+      if (item.id == itemId &&
+          !isPathProtected(item.path, moduleId: 'systemCleaner')) {
         return item.copyWith(selected: !item.selected);
       }
       return item;
@@ -722,7 +738,9 @@ class CleanerController extends ChangeNotifier {
     if (idx == -1) return;
     final updatedItems = _devices[idx].items
         .map(
-          (item) => item.cleaned || isPathProtected(item.path)
+          (item) =>
+              item.cleaned ||
+                  isPathProtected(item.path, moduleId: 'systemCleaner')
               ? item.copyWith(selected: false)
               : item.copyWith(selected: item.safeToClean),
         )
@@ -741,16 +759,16 @@ class CleanerController extends ChangeNotifier {
 
     if (_repository is RealDeviceRepository &&
         defaultTargetPlatform == TargetPlatform.android) {
-      final activeExclusions = _exclusions
-          .where((e) => e.enabled)
-          .map((e) => e.pathPrefix)
-          .toList();
       final volsRes = await _nativeBridge.getVolumes();
       _scanProgress = 0.55;
       notifyListeners();
 
       final sweep = await _nativeBridge.runOneTapSweep(
-        exclusions: activeExclusions,
+        exclusionsByModule: {
+          'systemCleaner': exclusionsFor('systemCleaner'),
+          'corpseFinder': exclusionsFor('corpseFinder'),
+          'appCleaner': exclusionsFor('appCleaner'),
+        },
         customRules: _customRules,
       );
       if (sweep.supported && volsRes.supported && volsRes.data.isNotEmpty) {
@@ -816,7 +834,12 @@ class CleanerController extends ChangeNotifier {
 
   Future<void> cleanSelectedItems() async {
     final selectedItems = currentDevice.items
-        .where((i) => !i.cleaned && i.selected && !isPathProtected(i.path))
+        .where(
+          (i) =>
+              !i.cleaned &&
+              i.selected &&
+              !isPathProtected(i.path, moduleId: 'systemCleaner'),
+        )
         .toList();
     if (selectedItems.isEmpty || _scanPhase == ScanPhase.cleaning) return;
 
@@ -839,10 +862,7 @@ class CleanerController extends ChangeNotifier {
         return;
       }
 
-      final activeExclusions = _exclusions
-          .where((e) => e.enabled)
-          .map((e) => e.pathPrefix)
-          .toList();
+      final activeExclusions = exclusionsFor('systemCleaner');
       final mediaPaths = paths.where(isLikelyMediaPath).toList();
       final nonMediaPaths = paths.where((p) => !isLikelyMediaPath(p)).toList();
 
@@ -962,7 +982,9 @@ class CleanerController extends ChangeNotifier {
     final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
     if (idx != -1) {
       final updatedItems = _devices[idx].items.map((item) {
-        if (!item.cleaned && item.selected && !isPathProtected(item.path)) {
+        if (!item.cleaned &&
+            item.selected &&
+            !isPathProtected(item.path, moduleId: 'systemCleaner')) {
           _cleanedItemIds.add(item.id);
           return item.copyWith(cleaned: true, selected: false);
         }

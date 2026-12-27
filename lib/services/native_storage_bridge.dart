@@ -516,14 +516,14 @@ class NativeStorageBridge {
   }
 
   Future<NativeScanResult<Map<String, dynamic>>> runOneTapSweep({
-    required List<String> exclusions,
+    required Map<String, List<String>> exclusionsByModule,
     List<CustomCleanerRule> customRules = const [],
   }) async {
     try {
       final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
         'runOneTapSweep',
         {
-          'exclusions': exclusions,
+          'exclusionsByModule': exclusionsByModule,
           'customRules': customRules.map((r) => r.toMap()).toList(),
         },
       );

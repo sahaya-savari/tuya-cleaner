@@ -58,10 +58,7 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
     }
   }
 
-  List<String> get _exclusions => widget.controller.exclusions
-      .where((e) => e.enabled)
-      .map((e) => e.pathPrefix)
-      .toList();
+  List<String> get _exclusions => widget.controller.exclusionsFor('largeFiles');
 
   Future<void> _load() async {
     setState(() {
@@ -101,12 +98,20 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
     );
     if (!mounted) return;
 
-    final combined = <MediaCandidate>[
-      ...videosRes.data,
-      ...imagesRes.data
-          .map(MediaCandidate.fromMap)
-          .where((c) => c.path.isNotEmpty),
-    ].where((c) => !widget.controller.isPathProtected(c.path)).toList();
+    final combined =
+        <MediaCandidate>[
+              ...videosRes.data,
+              ...imagesRes.data
+                  .map(MediaCandidate.fromMap)
+                  .where((c) => c.path.isNotEmpty),
+            ]
+            .where(
+              (c) => !widget.controller.isPathProtected(
+                c.path,
+                moduleId: 'largeFiles',
+              ),
+            )
+            .toList();
 
     setState(() {
       _items = combined;
@@ -198,7 +203,9 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
     if (!mounted || confirmed != true) return;
 
     final safePaths = _selected
-        .where((p) => !widget.controller.isPathProtected(p))
+        .where(
+          (p) => !widget.controller.isPathProtected(p, moduleId: 'largeFiles'),
+        )
         .toList();
     if (safePaths.isEmpty) {
       setState(() => _status = 'Selected items are protected.');

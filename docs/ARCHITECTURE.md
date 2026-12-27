@@ -40,3 +40,4 @@ Native Android Kotlin (android/app/src/main/kotlin/com/siftix/siftix/)
 - `Media Squeeze` video transcoding enforces a 180s timeout with `transformer.cancel()`.
 - `MainActivity.onNewIntent()` dispatches dynamic shortcuts (`appcontrol`, `swiper`, `onetap`) on warm start as well as cold start.
 - Deduplicator and Media Squeeze share `lib/widgets/file_preview_sheet.dart`; the MethodChannel supplies video poster frames and launches MediaStore-backed Open with Android intents.
+- Path exclusions carry optional tool scopes; old settings and backups with no scope field retain global behavior. Native scanners receive the matching module list, and scheduled sweeps use the System Cleaner scope.

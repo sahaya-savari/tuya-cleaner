@@ -67,9 +67,13 @@ class _ModulesPanelState extends State<ModulesPanel> {
     super.dispose();
   }
 
-  List<String> get _activeExclusions => widget.controller.exclusions
+  List<String> _exclusionsFor(String moduleId) =>
+      widget.controller.exclusionsFor(moduleId);
+
+  List<String> get _allExclusions => widget.controller.exclusions
       .where((e) => e.enabled)
       .map((e) => e.pathPrefix)
+      .toSet()
       .toList();
 
   void _showSystemRuleDetails(Map<String, dynamic> finding) {
@@ -438,11 +442,21 @@ class _ModulesPanelState extends State<ModulesPanel> {
       _selectedPaths.clear();
     });
     final res = await _bridge.runOneTapSweep(
-      exclusions: _activeExclusions,
+      exclusionsByModule: {
+        for (final id in const [
+          'systemCleaner',
+          'corpseFinder',
+          'appCleaner',
+          'deduplicator',
+        ])
+          id: _exclusionsFor(id),
+      },
       customRules: widget.controller.customRules,
     );
     final vols = await _bridge.getVolumes();
-    final dups = await _bridge.scanDuplicates(exclusions: _activeExclusions);
+    final dups = await _bridge.scanDuplicates(
+      exclusions: _exclusionsFor('deduplicator'),
+    );
     if (!mounted) return;
     if (!res.supported) {
       setState(() {
@@ -487,7 +501,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
 
     // Also keep native scheduler synced with user's live exclusions & custom rules.
     _bridge.syncSchedulerConfig(
-      exclusions: _activeExclusions,
+      exclusions: _exclusionsFor('systemCleaner'),
       customRules: widget.controller.customRules,
     );
 
@@ -529,7 +543,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
         final initialPath = vols.data.isNotEmpty ? vols.data.first.path : '';
         final dirs = await _bridge.listDirectoryEntries(
           path: initialPath,
-          exclusions: _activeExclusions,
+          exclusions: _exclusionsFor('storageAnalyzer'),
         );
         if (vols.data.isNotEmpty) {
           final primary = vols.data.first;
@@ -556,7 +570,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
           );
         }
       case CleanerModuleType.appCleaner:
-        final res = await _bridge.scanAppCaches(exclusions: _activeExclusions);
+        final res = await _bridge.scanAppCaches(
+          exclusions: _exclusionsFor('appCleaner'),
+        );
         if (!mounted) return;
         setState(() {
           _appCaches = res.data;
@@ -583,7 +599,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
         );
       case CleanerModuleType.corpseFinder:
         final res = await _bridge.scanCorpseFolders(
-          exclusions: _activeExclusions,
+          exclusions: _exclusionsFor('corpseFinder'),
         );
         if (!mounted) return;
         setState(() {
@@ -599,7 +615,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
         }
       case CleanerModuleType.systemCleaner:
         final res = await _bridge.scanSystemJunk(
-          exclusions: _activeExclusions,
+          exclusions: _exclusionsFor('systemCleaner'),
           customRules: widget.controller.customRules,
           includeEmptyDirs: _includeEmptyDirs,
           includeApks: _includeApks,
@@ -638,7 +654,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
     setState(
       () => _statusMessage = 'Scanning visually similar photos (dHash)...',
     );
-    final res = await _bridge.scanSimilarPhotos(exclusions: _activeExclusions);
+    final res = await _bridge.scanSimilarPhotos(
+      exclusions: _exclusionsFor('deduplicator'),
+    );
     if (!mounted) return;
     setState(() {
       _similarPhotos = res.data;
@@ -652,7 +670,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
     if (path.isEmpty) return;
     final res = await _bridge.listDirectoryEntries(
       path: path,
-      exclusions: _activeExclusions,
+      exclusions: _exclusionsFor('storageAnalyzer'),
     );
     if (!mounted) return;
     setState(() {
@@ -674,7 +692,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
     final parent = _storagePathStack.last;
     final res = await _bridge.listDirectoryEntries(
       path: parent,
-      exclusions: _activeExclusions,
+      exclusions: _exclusionsFor('storageAnalyzer'),
     );
     if (!mounted) return;
     setState(() {
@@ -730,7 +748,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
     if (confirmed != true) return;
     final res = await _bridge.deleteFiles(
       paths: targets,
-      exclusions: _activeExclusions,
+      exclusions: _allExclusions,
       useShizuku: true,
     );
     if (!mounted) return;
@@ -785,7 +803,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
 
   Future<void> _scanMessengerJunk() async {
     setState(() => _statusMessage = 'Scanning Android/media app caches...');
-    final res = await _bridge.scanMessengerJunk(exclusions: _activeExclusions);
+    final res = await _bridge.scanMessengerJunk(
+      exclusions: _exclusionsFor('messengerJunk'),
+    );
     if (!mounted) return;
     setState(() {
       _systemJunk = res.data;
@@ -799,7 +819,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
     setState(() => _statusMessage = 'Scanning SAF folder...');
     final res = await _bridge.scanSafFolder(
       treeUri: uri,
-      exclusions: _activeExclusions,
+      exclusions: _exclusionsFor('systemCleaner'),
     );
     if (!mounted) return;
     setState(() {
@@ -983,8 +1003,14 @@ class _ModulesPanelState extends State<ModulesPanel> {
       final uri = '${f['uri']}';
       final name = '${f['name']}';
       final docId = '${f['docId'] ?? name}';
-      if (widget.controller.isPathProtected(name) ||
-          widget.controller.isPathProtected(docId)) {
+      if (widget.controller.isPathProtected(
+            name,
+            moduleId: 'storageAnalyzer',
+          ) ||
+          widget.controller.isPathProtected(
+            docId,
+            moduleId: 'storageAnalyzer',
+          )) {
         failed.add('$name (protected)');
         continue;
       }

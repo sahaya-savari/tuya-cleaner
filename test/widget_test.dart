@@ -140,6 +140,27 @@ void main() {
     expect(controller.filteredItems.length, lessThan(initialCount));
   });
 
+  test('scoped exclusions stay backward compatible and module-specific', () {
+    const scoped = ExclusionRule(
+      id: 'ex_camera',
+      pathPrefix: '/DCIM/Camera',
+      note: 'Keep originals',
+      moduleScopes: {'mediaSqueeze'},
+    );
+    final restored = ExclusionRule.fromJson(scoped.toJson());
+    expect(restored.moduleScopes, {'mediaSqueeze'});
+    expect(restored.appliesTo('mediaSqueeze'), true);
+    expect(restored.appliesTo('deduplicator'), false);
+
+    const legacy = ExclusionRule(
+      id: 'legacy',
+      pathPrefix: '/Documents',
+      note: 'Old backup',
+    );
+    expect(ExclusionRule.fromJson(legacy.toJson()).moduleScopes, isNull);
+    expect(legacy.appliesTo('swiper'), true);
+  });
+
   test('DuplicateGroup and SqueezeResult math are safe', () {
     const group = DuplicateGroup(
       hash: 'abc123',

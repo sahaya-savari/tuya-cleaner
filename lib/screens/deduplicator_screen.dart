@@ -84,10 +84,8 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
     _elapsedTimer = null;
   }
 
-  List<String> get _exclusions => widget.controller.exclusions
-      .where((e) => e.enabled)
-      .map((e) => e.pathPrefix)
-      .toList();
+  List<String> get _exclusions =>
+      widget.controller.exclusionsFor('deduplicator');
 
   Future<void> _cancelScan() async {
     if (!_loading || _cancelling) return;
@@ -704,7 +702,7 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                               final sel = _selected.contains(p);
                               final isKeeper = i == keepIdx;
                               final isProtected = widget.controller
-                                  .isPathProtected(p);
+                                  .isPathProtected(p, moduleId: 'deduplicator');
                               return Container(
                                 color: sel
                                     ? SiftixPalette.of(context).orangeSoft
