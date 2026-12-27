@@ -5,6 +5,7 @@ import '../models/storage_models.dart';
 import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
+import '../widgets/feature_tour.dart';
 import 'legal_about_screen.dart';
 
 class DevicesSettingsScreen extends StatelessWidget {
@@ -18,7 +19,12 @@ class DevicesSettingsScreen extends StatelessWidget {
     final activeId = controller.currentDevice.id;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 164),
+      padding: const EdgeInsets.fromLTRB(
+        SiftixSpacing.screen,
+        SiftixSpacing.sm,
+        SiftixSpacing.screen,
+        164,
+      ),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -45,7 +51,7 @@ class DevicesSettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: SiftixSpacing.md),
 
         // Multi-device switcher cards
         ...devices.map((device) {
@@ -53,7 +59,7 @@ class DevicesSettingsScreen extends StatelessWidget {
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Material(
-              color: SiftixColors.surface,
+              color: SiftixPalette.of(context).surface,
               borderRadius: BorderRadius.circular(SiftixRadii.card),
               child: InkWell(
                 onTap: () => controller.selectDevice(device.id),
@@ -64,7 +70,7 @@ class DevicesSettingsScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(SiftixRadii.card),
                     border: Border.all(
                       color: isSelected
-                          ? SiftixColors.ink
+                          ? SiftixPalette.of(context).ink
                           : Colors.transparent,
                       width: 1.5,
                     ),
@@ -80,15 +86,20 @@ class DevicesSettingsScreen extends StatelessWidget {
                             height: 42,
                             decoration: BoxDecoration(
                               color: isSelected
-                                  ? SiftixColors.ink
-                                  : SiftixColors.surfaceSoft,
+                                  ? SiftixPalette.of(context).ink
+                                  : SiftixPalette.of(context).surfaceSoft,
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: Icon(
                               device.type.icon,
-                              color: isSelected
+                              color:
+                                  isSelected &&
+                                      Theme.of(context).brightness ==
+                                          Brightness.dark
+                                  ? const Color(0xFF111210)
+                                  : isSelected
                                   ? Colors.white
-                                  : SiftixColors.ink,
+                                  : SiftixPalette.of(context).ink,
                               size: 20,
                             ),
                           ),
@@ -99,17 +110,17 @@ class DevicesSettingsScreen extends StatelessWidget {
                               children: [
                                 Text(
                                   device.name,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.w700,
-                                    color: SiftixColors.ink,
+                                    color: SiftixPalette.of(context).ink,
                                   ),
                                 ),
                                 Text(
                                   '${device.type.label}${controller.realAndroidRelease.isNotEmpty ? " ${controller.realAndroidRelease}" : ""} · ${device.lastScanLabel}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11.5,
-                                    color: SiftixColors.muted,
+                                    color: SiftixPalette.of(context).muted,
                                   ),
                                 ),
                               ],
@@ -122,22 +133,23 @@ class DevicesSettingsScreen extends StatelessWidget {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: SiftixColors.greenSoft,
-                                borderRadius:
-                                    BorderRadius.circular(SiftixRadii.pill),
+                                color: SiftixPalette.of(context).greenSoft,
+                                borderRadius: BorderRadius.circular(
+                                  SiftixRadii.pill,
+                                ),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'Active',
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
-                                  color: SiftixColors.green,
+                                  color: SiftixPalette.of(context).green,
                                 ),
                               ),
                             ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -146,9 +158,9 @@ class DevicesSettingsScreen extends StatelessWidget {
                               '${device.usedStorageGb.toStringAsFixed(1)} GB of ${device.totalStorageGb.round()} GB used',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
-                                color: SiftixColors.inkSecondary,
+                                color: SiftixPalette.of(context).inkSecondary,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -160,10 +172,10 @@ class DevicesSettingsScreen extends StatelessWidget {
                                 : '${formatBytes(device.reclaimableMb)} junk',
                             style: TextStyle(
                               fontSize: 11.5,
-                              color: device.lastScanLabel
-                                      .startsWith('Not scanned')
-                                  ? SiftixColors.muted
-                                  : SiftixColors.orange,
+                              color:
+                                  device.lastScanLabel.startsWith('Not scanned')
+                                  ? SiftixPalette.of(context).muted
+                                  : SiftixPalette.of(context).orange,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -175,10 +187,11 @@ class DevicesSettingsScreen extends StatelessWidget {
                         child: LinearProgressIndicator(
                           value: device.usedRatio,
                           minHeight: 5,
-                          backgroundColor: SiftixColors.surfaceMuted,
+                          backgroundColor: SiftixPalette.of(context)
+                              .surfaceMuted,
                           color: device.usedRatio > 0.78
-                              ? SiftixColors.orange
-                              : SiftixColors.ink,
+                              ? SiftixPalette.of(context).orange
+                              : SiftixPalette.of(context).ink,
                         ),
                       ),
                     ],
@@ -188,73 +201,117 @@ class DevicesSettingsScreen extends StatelessWidget {
             ),
           );
         }),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
 
-        Text(
-          'Preferences',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 10),
+        Text('Preferences', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(SiftixRadii.card),
             boxShadow: SiftixShadows.card,
           ),
           child: Material(
-            color: SiftixColors.surface,
+            color: SiftixPalette.of(context).surface,
             borderRadius: BorderRadius.circular(SiftixRadii.card),
             clipBehavior: Clip.antiAlias,
             child: Column(
-            children: [
-              SwitchListTile(
-                value: controller.autoCleanEnabled,
-                onChanged: (value) async {
-                  controller.toggleAutoClean(value);
-                  final bridge = NativeStorageBridge();
-                  final excl = controller.exclusions
-                      .where((e) => e.enabled)
-                      .map((e) => e.pathPrefix)
-                      .toList();
-                  await bridge.syncSchedulerConfig(
-                    exclusions: excl,
-                    customRules: controller.customRules,
-                  );
-                  await bridge.scheduleSweep(
-                    enabled: value,
-                    intervalHours: 24,
-                    requireCharging: true,
-                  );
-                },
-                title: const Text(
-                  'Scheduled Auto-Scan',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              children: [
+                ListTile(
+                  minVerticalPadding: 8,
+                  leading: const Icon(Icons.palette_outlined),
+                  title: const Text('Appearance'),
+                  subtitle: const Text(
+                    'Warm light, charcoal dark, or follow device',
+                  ),
+                  trailing: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: controller.themeModePreference,
+                      borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'system',
+                          child: Text('System'),
+                        ),
+                        DropdownMenuItem(value: 'light', child: Text('Light')),
+                        DropdownMenuItem(value: 'dark', child: Text('Dark')),
+                      ],
+                      onChanged: (value) {
+                        if (value != null)
+                          controller.setThemeModePreference(value);
+                      },
+                    ),
+                  ),
                 ),
-                subtitle: const Text(
-                  'Run background scans and notify you (never deletes automatically)',
-                  style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+                const Divider(height: 1, indent: 56, endIndent: 16),
+                SwitchListTile(
+                  value: controller.autoCleanEnabled,
+                  onChanged: (value) async {
+                    controller.toggleAutoClean(value);
+                    final bridge = NativeStorageBridge();
+                    final schedule = await bridge.getSchedulerStatus();
+                    final excl = controller.exclusions
+                        .where((e) => e.enabled)
+                        .map((e) => e.pathPrefix)
+                        .toList();
+                    await bridge.syncSchedulerConfig(
+                      exclusions: excl,
+                      customRules: controller.customRules,
+                    );
+                    await bridge.scheduleSweep(
+                      enabled: value,
+                      intervalHours: schedule.intervalHours > 0
+                          ? schedule.intervalHours
+                          : 24,
+                      requireCharging: schedule.requireCharging,
+                    );
+                  },
+                  title: const Text(
+                    'Scheduled Auto-Scan',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Run background scans and notify you (never deletes automatically)',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: SiftixPalette.of(context).muted,
+                    ),
+                  ),
                 ),
-              ),
-              const Divider(height: 1, indent: 16, endIndent: 16, color: SiftixColors.divider),
-              ListTile(
-                onTap: () => _checkForUpdates(context),
-                leading: const Icon(
-                  Icons.system_update_rounded,
-                  color: SiftixColors.ink,
+                Divider(
+                  height: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: SiftixPalette.of(context).divider,
                 ),
-                title: const Text(
-                  'Check for Updates',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                ListTile(
+                  onTap: () => _checkForUpdates(context),
+                  leading: Icon(
+                    Icons.system_update_rounded,
+                    color: SiftixPalette.of(context).ink,
+                  ),
+                  title: const Text(
+                    'Check for Updates',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Install the newest signed APK directly over Tuya',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: SiftixPalette.of(context).muted,
+                    ),
+                  ),
                 ),
-                subtitle: const Text(
-                  'Install the newest signed APK directly over Tuya',
-                  style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
-                ),
-              ),
-            ],
-          ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -267,17 +324,20 @@ class DevicesSettingsScreen extends StatelessWidget {
               icon: const Icon(Icons.add_rounded, size: 17),
               label: const Text('Add'),
               style: TextButton.styleFrom(
-                foregroundColor: SiftixColors.ink,
+                foregroundColor: SiftixPalette.of(context).ink,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
               ),
             ),
           ],
         ),
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(bottom: 8),
           child: Text(
             'Always skipped by Smart Scan, SystemCleaner, Deduplicator, Large Files, and Media Squeeze.',
-            style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: SiftixPalette.of(context).muted,
+            ),
           ),
         ),
         Container(
@@ -286,15 +346,18 @@ class DevicesSettingsScreen extends StatelessWidget {
             boxShadow: SiftixShadows.card,
           ),
           child: Material(
-            color: SiftixColors.surface,
+            color: SiftixPalette.of(context).surface,
             borderRadius: BorderRadius.circular(SiftixRadii.card),
             clipBehavior: Clip.antiAlias,
             child: controller.exclusions.isEmpty
-                ? const Padding(
+                ? Padding(
                     padding: EdgeInsets.all(16),
                     child: Text(
                       'No excluded folders yet. Tap Add to protect a path.',
-                      style: TextStyle(fontSize: 12.5, color: SiftixColors.muted),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: SiftixPalette.of(context).muted,
+                      ),
                     ),
                   )
                 : Column(
@@ -303,31 +366,36 @@ class DevicesSettingsScreen extends StatelessWidget {
                       return Column(
                         children: [
                           if (i > 0)
-                            const Divider(
+                            Divider(
                               height: 1,
                               indent: 16,
                               endIndent: 16,
-                              color: SiftixColors.divider,
+                              color: SiftixPalette.of(context).divider,
                             ),
                           ListTile(
-                            contentPadding:
-                                const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                            contentPadding: const EdgeInsets.fromLTRB(
+                              16,
+                              4,
+                              8,
+                              4,
+                            ),
                             title: Text(
                               rule.pathPrefix,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
-                                color: SiftixColors.ink,
+                                color: SiftixPalette.of(context).ink,
                               ),
                             ),
                             subtitle: Text(
                               rule.note,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
-                                color: SiftixColors.muted,
+                                color: SiftixPalette.of(context).muted,
                               ),
                             ),
-                            trailing: CleanerController.isMandatoryExclusion(rule)
+                            trailing:
+                                CleanerController.isMandatoryExclusion(rule)
                                 ? Container(
                                     margin: const EdgeInsets.only(right: 8),
                                     padding: const EdgeInsets.symmetric(
@@ -335,15 +403,16 @@ class DevicesSettingsScreen extends StatelessWidget {
                                       vertical: 4,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: SiftixColors.greenSoft,
+                                      color: SiftixPalette.of(context)
+                                          .greenSoft,
                                       borderRadius: BorderRadius.circular(99),
                                     ),
-                                    child: const Text(
+                                    child: Text(
                                       'Always protected',
                                       style: TextStyle(
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.w700,
-                                        color: SiftixColors.green,
+                                        color: SiftixPalette.of(context).green,
                                       ),
                                     ),
                                   )
@@ -356,10 +425,11 @@ class DevicesSettingsScreen extends StatelessWidget {
                                             .toggleExclusionRule(rule.id),
                                       ),
                                       IconButton(
-                                        icon: const Icon(
+                                        icon: Icon(
                                           Icons.delete_outline_rounded,
                                           size: 18,
-                                          color: SiftixColors.muted,
+                                          color: SiftixPalette.of(context)
+                                              .muted,
                                         ),
                                         onPressed: () => controller
                                             .removeExclusionRule(rule.id),
@@ -373,11 +443,8 @@ class DevicesSettingsScreen extends StatelessWidget {
                   ),
           ),
         ),
-        const SizedBox(height: 18),
-        Text(
-          'About & Legal',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
+        const SizedBox(height: 16),
+        Text('About & Legal', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
@@ -385,7 +452,7 @@ class DevicesSettingsScreen extends StatelessWidget {
             boxShadow: SiftixShadows.card,
           ),
           child: Material(
-            color: SiftixColors.surface,
+            color: SiftixPalette.of(context).surface,
             borderRadius: BorderRadius.circular(SiftixRadii.card),
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -399,29 +466,35 @@ class DevicesSettingsScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.handshake_outlined,
-                    color: SiftixColors.ink,
+                    color: SiftixPalette.of(context).ink,
                   ),
                   title: const Text(
                     'Open Source & Collaborate',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  subtitle: const Text(
+                  subtitle: Text(
                     'GitHub repo, issues, GPL-3.0 & contributors',
-                    style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: SiftixPalette.of(context).muted,
+                    ),
                   ),
-                  trailing: const Icon(
+                  trailing: Icon(
                     Icons.chevron_right_rounded,
                     size: 19,
-                    color: SiftixColors.mutedLight,
+                    color: SiftixPalette.of(context).mutedLight,
                   ),
                 ),
-                const Divider(
+                Divider(
                   height: 1,
                   indent: 56,
                   endIndent: 16,
-                  color: SiftixColors.divider,
+                  color: SiftixPalette.of(context).divider,
                 ),
                 ListTile(
                   onTap: () => Navigator.push(
@@ -435,25 +508,28 @@ class DevicesSettingsScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.description_outlined,
-                    color: SiftixColors.ink,
+                    color: SiftixPalette.of(context).ink,
                   ),
                   title: const Text(
                     'Terms & Conditions',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  trailing: const Icon(
+                  trailing: Icon(
                     Icons.chevron_right_rounded,
                     size: 19,
-                    color: SiftixColors.mutedLight,
+                    color: SiftixPalette.of(context).mutedLight,
                   ),
                 ),
-                const Divider(
+                Divider(
                   height: 1,
                   indent: 56,
                   endIndent: 16,
-                  color: SiftixColors.divider,
+                  color: SiftixPalette.of(context).divider,
                 ),
                 ListTile(
                   onTap: () => Navigator.push(
@@ -461,46 +537,88 @@ class DevicesSettingsScreen extends StatelessWidget {
                     MaterialPageRoute(
                       builder: (_) => const LegalDocumentScreen(
                         title: 'Privacy Policy',
-                        subtitle: 'Tuya Cleaner · Local-first privacy guarantee',
+                        subtitle:
+                            'Tuya Cleaner · Local-first privacy guarantee',
                         sections: LegalDocuments.privacyPolicy,
                         externalUrl: LegalDocuments.repoUrl,
                       ),
                     ),
                   ),
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.privacy_tip_outlined,
-                    color: SiftixColors.ink,
+                    color: SiftixPalette.of(context).ink,
                   ),
                   title: const Text(
                     'Privacy Policy',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  trailing: const Icon(
+                  trailing: Icon(
                     Icons.chevron_right_rounded,
                     size: 19,
-                    color: SiftixColors.mutedLight,
+                    color: SiftixPalette.of(context).mutedLight,
                   ),
                 ),
-                const Divider(
+                Divider(
                   height: 1,
                   indent: 56,
                   endIndent: 16,
-                  color: SiftixColors.divider,
+                  color: SiftixPalette.of(context).divider,
+                ),
+                ListTile(
+                  onTap: () {
+                    controller.markFeatureTourSeen();
+                    showFeatureTour(context);
+                  },
+                  leading: Icon(
+                    Icons.explore_outlined,
+                    color: SiftixPalette.of(context).ink,
+                  ),
+                  title: const Text(
+                    'Replay app tour',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'A short guide to tabs and cleanup',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: SiftixPalette.of(context).muted,
+                    ),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 19,
+                    color: SiftixPalette.of(context).mutedLight,
+                  ),
+                ),
+                Divider(
+                  height: 1,
+                  indent: 56,
+                  endIndent: 16,
+                  color: SiftixPalette.of(context).divider,
                 ),
                 ListTile(
                   onTap: controller.replayOnboarding,
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.waving_hand_outlined,
-                    color: SiftixColors.ink,
+                    color: SiftixPalette.of(context).ink,
                   ),
                   title: const Text(
                     'Replay Welcome & Permissions',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  trailing: const Icon(
+                  trailing: Icon(
                     Icons.chevron_right_rounded,
                     size: 19,
-                    color: SiftixColors.mutedLight,
+                    color: SiftixPalette.of(context).mutedLight,
                   ),
                 ),
               ],
@@ -521,7 +639,7 @@ class DevicesSettingsScreen extends StatelessWidget {
       context: context,
       builder: (dialogCtx) {
         return AlertDialog(
-          backgroundColor: SiftixColors.surface,
+          backgroundColor: SiftixPalette.of(context).surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
@@ -539,7 +657,7 @@ class DevicesSettingsScreen extends StatelessWidget {
                   labelText: 'Folder or path keyword',
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               TextField(
                 controller: noteCtrl,
                 decoration: const InputDecoration(
@@ -555,7 +673,9 @@ class DevicesSettingsScreen extends StatelessWidget {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: SiftixColors.ink),
+              style: FilledButton.styleFrom(
+                backgroundColor: SiftixPalette.of(context).ink,
+              ),
               onPressed: () {
                 controller.addExclusionRule(
                   pathPrefix: pathCtrl.text,
@@ -587,7 +707,7 @@ class DevicesSettingsScreen extends StatelessWidget {
       context: context,
       builder: (dialogCtx) {
         return AlertDialog(
-          backgroundColor: SiftixColors.surface,
+          backgroundColor: SiftixPalette.of(context).surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
@@ -595,17 +715,20 @@ class DevicesSettingsScreen extends StatelessWidget {
             !ok
                 ? 'Update Check'
                 : hasUpdate
-                    ? 'Update Available ($latestTag)'
-                    : 'Up to Date',
+                ? 'Update Available ($latestTag)'
+                : 'Up to Date',
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
           ),
           content: Text(
             !ok
                 ? '${res['message'] ?? 'Unable to check releases.'}'
                 : hasUpdate
-                    ? 'Installed: v$current\nLatest: $latestTag\n\nDownload and tap the APK to update Tuya directly without losing data.'
-                    : 'You are already running the latest version (v$current).',
-            style: const TextStyle(fontSize: 13, color: SiftixColors.inkSecondary),
+                ? 'Installed: v$current\nLatest: $latestTag\n\nDownload and tap the APK to update Tuya directly without losing data.'
+                : 'You are already running the latest version (v$current).',
+            style: TextStyle(
+              fontSize: 13,
+              color: SiftixPalette.of(context).inkSecondary,
+            ),
           ),
           actions: [
             TextButton(
@@ -614,7 +737,9 @@ class DevicesSettingsScreen extends StatelessWidget {
             ),
             if (hasUpdate && apkUrl.isNotEmpty)
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: SiftixColors.ink),
+                style: FilledButton.styleFrom(
+                  backgroundColor: SiftixPalette.of(context).ink,
+                ),
                 onPressed: () {
                   Navigator.pop(dialogCtx);
                   bridge.openUrl(apkUrl);

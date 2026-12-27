@@ -814,10 +814,10 @@ class StorageBridge(
                         }
                         lowerName == "lost.dir" -> {
                             val sz = PathSafety.safeDirSize(file)
-                            if (sz > 0L) results.add(junkEntry("LOST.DIR recovery fragments", file.absolutePath, sz, "lost_dir", true))
+                            if (sz > 0L) results.add(junkEntry("LOST.DIR recovery fragments", file.absolutePath, sz, "lost_dir", false))
                         }
                         lowerName in adFolders -> {
-                            results.add(junkEntry("Ad cache (${file.name})", file.absolutePath, PathSafety.safeDirSize(file), "ad_cache", true))
+                            results.add(junkEntry("Ad cache (${file.name})", file.absolutePath, PathSafety.safeDirSize(file), "ad_cache", false))
                         }
                         lowerName.startsWith(".trash-") || lowerName == ".trash" ||
                             lowerName == ".trashes" || lowerName == ".spotlight-v100" ||
@@ -842,13 +842,18 @@ class StorageBridge(
                             results.add(junkEntry(file.name, file.absolutePath, size, "os_clutter", true))
                         }
                         includeTrashed && lowerName.startsWith(".trashed-") -> {
-                            results.add(junkEntry(file.name, file.absolutePath, size, "trashed", true))
+                            results.add(junkEntry(file.name, file.absolutePath, size, "trashed", false))
                         }
-                        ext in tempExtensions || lowerName.startsWith("sdm_write_test-") -> {
-                            results.add(junkEntry(file.name, file.absolutePath, size, "temp_files", true))
+                        SystemCleanerRuleCatalog.isStalePartialDownload(file.name, ageMs) -> {
+                            results.add(junkEntry(file.name, file.absolutePath, size, "partial_downloads", false))
                         }
-                        (ext in logExtensions || lowerName.endsWith(".txt.old")) && !inBrowserDb -> {
-                            results.add(junkEntry(file.name, file.absolutePath, size, "log_files", true))
+                        (ext in tempExtensions || lowerName.startsWith("sdm_write_test-")) &&
+                            SystemCleanerRuleCatalog.isStaleTemporaryFile(ageMs) -> {
+                            results.add(junkEntry(file.name, file.absolutePath, size, "temp_files", false))
+                        }
+                        (ext in logExtensions || lowerName.endsWith(".txt.old")) &&
+                            !inBrowserDb && SystemCleanerRuleCatalog.isStaleLogFile(ageMs) -> {
+                            results.add(junkEntry(file.name, file.absolutePath, size, "log_files", false))
                         }
                         includeApks && (ext == "apk" || ext == "apks") && !PathSafety.isUnderBackupDir(file) -> {
                             val verdict = inspectApkRedundancy(file, installedVersions, ageMs > sevenDaysMs)
@@ -882,12 +887,20 @@ class StorageBridge(
     }
 
     private fun junkEntry(name: String, path: String, sizeBytes: Long, rule: String, safe: Boolean): Map<String, Any> {
+        val ruleInfo = SystemCleanerRuleCatalog.info(rule)
+        val conservativeSafe = safe && !ruleInfo.reviewRequired
         return mapOf(
             "name" to name,
             "path" to path,
             "sizeBytes" to sizeBytes,
             "rule" to rule,
-            "safe" to safe
+            "ruleId" to if (rule.startsWith("custom:")) "custom" else rule,
+            "ruleTitle" to ruleInfo.title,
+            "explanation" to ruleInfo.explanation,
+            "provenance" to ruleInfo.provenance,
+            "catalogVersion" to SystemCleanerRuleCatalog.VERSION,
+            "reviewRequired" to ruleInfo.reviewRequired,
+            "safe" to conservativeSafe
         )
     }
 
@@ -1028,10 +1041,23 @@ class StorageBridge(
                     val path = obj.optString("path")
                     val sz = obj.optLong("sizeBytes", 0L)
                     if (pkg.isEmpty() || sz <= 0L) continue
+                    val pathsJson = obj.optJSONArray("paths")
+                    val cachePaths = if (pathsJson == null) {
+                        listOf(path).filter { it.isNotEmpty() }
+                    } else {
+                        (0 until pathsJson.length())
+                            .map { pathsJson.optString(it) }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                    }
                     val existing = entries[pkg]
                     if (existing != null) {
-                        existing["cleanablePath"] = path
-                        existing["cleanableBytes"] = sz
+                        val mergedPaths = ((existing["cleanablePaths"] as? List<*>)
+                            ?.filterIsInstance<String>() ?: emptyList()) + cachePaths
+                        existing["cleanablePaths"] = mergedPaths.distinct()
+                        existing["cleanablePath"] = mergedPaths.firstOrNull() ?: path
+                        existing["cleanableBytes"] =
+                            ((existing["cleanableBytes"] as? Long) ?: 0L) + sz
                         existing["source"] = "storage_stats+shizuku"
                     } else {
                         val label = try {
@@ -1044,7 +1070,8 @@ class StorageBridge(
                             "appLabel" to label,
                             "cacheBytes" to sz,
                             "dataBytes" to 0L,
-                            "cleanablePath" to path,
+                            "cleanablePath" to (cachePaths.firstOrNull() ?: path),
+                            "cleanablePaths" to cachePaths,
                             "cleanableBytes" to sz,
                             "source" to "shizuku"
                         )
@@ -1103,11 +1130,15 @@ class StorageBridge(
                     val obj = arr.optJSONObject(i) ?: continue
                     val p = obj.optString("path")
                     if (p.isEmpty()) continue
+                    val assessment = CorpseConfidence.assess(p, "shizuku")
                     foundByPath[PathSafety.normalizePath(p)] = mapOf(
                         "name" to obj.optString("name"),
+                        "packageName" to obj.optString("name"),
                         "path" to p,
                         "sizeBytes" to obj.optLong("sizeBytes", 0L),
-                        "source" to "shizuku"
+                        "source" to "shizuku",
+                        "confidence" to assessment.level,
+                        "confidenceReason" to assessment.reason
                     )
                 }
             } catch (_: Throwable) {
@@ -1140,11 +1171,15 @@ class StorageBridge(
                 if (installed.contains(name)) continue
                 val canon = PathSafety.normalizePath(dir.absolutePath)
                 if (foundByPath.containsKey(canon) || PathSafety.isExcluded(canon, exclusions)) continue
+                val assessment = CorpseConfidence.assess(dir.absolutePath, "standard")
                 foundByPath[canon] = mapOf(
                     "name" to name,
+                    "packageName" to name,
                     "path" to dir.absolutePath,
                     "sizeBytes" to PathSafety.safeDirSize(dir),
-                    "source" to "standard"
+                    "source" to "standard",
+                    "confidence" to assessment.level,
+                    "confidenceReason" to assessment.reason
                 )
             }
         }
@@ -1739,6 +1774,26 @@ class StorageBridge(
                 sampleSize *= 2
             }
         }
+        val runtime = Runtime.getRuntime()
+        val availableHeapBytes =
+            (runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())).coerceAtLeast(0L)
+        if (!SqueezeMemoryPolicy.fitsAvailableHeap(
+                bounds.outWidth,
+                bounds.outHeight,
+                sampleSize,
+                maxDimension,
+                availableHeapBytes
+            )
+        ) {
+            return mapOf(
+                "success" to false,
+                "reason" to "This photo is too large to compress safely at the selected resolution. Choose a smaller output size and try again.",
+                "originalBytes" to source.length(),
+                "compressedBytes" to 0L,
+                "originalWidth" to bounds.outWidth,
+                "originalHeight" to bounds.outHeight
+            )
+        }
         val decoded = try {
             BitmapFactory.decodeFile(
                 source.absolutePath,
@@ -1814,6 +1869,18 @@ class StorageBridge(
             )
         } finally {
             bitmap.recycle()
+        }
+
+        val outputBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(tempOut.absolutePath, outputBounds)
+        if (outputBounds.outWidth <= 0 || outputBounds.outHeight <= 0) {
+            tempOut.delete()
+            return mapOf(
+                "success" to false,
+                "reason" to "The compressed output could not be verified. The original was left untouched.",
+                "originalBytes" to originalBytes,
+                "compressedBytes" to 0L
+            )
         }
 
         val compressedBytes = tempOut.length()

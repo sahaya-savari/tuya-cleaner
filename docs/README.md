@@ -1,6 +1,10 @@
+> Current-source implementation and verification status is recorded in [UI_UX_IMPLEMENTATION_REPORT.md](UI_UX_IMPLEMENTATION_REPORT.md), [audit/TEST_MATRIX.md](audit/TEST_MATRIX.md), [audit/PRODUCTION_SECURITY_AUDIT.md](audit/PRODUCTION_SECURITY_AUDIT.md), and [audit/RELEASE_READINESS.md](audit/RELEASE_READINESS.md). Older evidence is labeled as historical where it does not describe this checkout.
+
+> Latest local check results: [FINAL_VERIFICATION_2026-12-27.md](FINAL_VERIFICATION_2026-12-27.md).
+
 # Tuya Cleaner — Final Documentation Index
 
-Welcome to the consolidated documentation for **Tuya Cleaner** (`com.siftix.siftix`, branch `feat/sd-cleaner-full-parity`, Android 15 live-verified on OnePlus `CPH2569`).
+Welcome to the consolidated documentation for **Tuya Cleaner** (`com.siftix.siftix`). The current audit branch has automated coverage and an API 37 emulator launch check. Physical-device verification remains open.
 
 ## Documentation Map
 
@@ -15,6 +19,7 @@ Welcome to the consolidated documentation for **Tuya Cleaner** (`com.siftix.sift
 | [TESTING_REPORT.md](TESTING_REPORT.md) | Exact automated test results (Flutter, Kotlin JVM, XML, format check) |
 | [DEVICE_TEST_REPORT.md](DEVICE_TEST_REPORT.md) | Real hardware verification on OnePlus `CPH2569` (Android 15) |
 | [UI_UX_REVIEW.md](UI_UX_REVIEW.md) | Design system, live visual polish fixes, responsiveness, accessibility |
+| [UI_UX_IMPLEMENTATION_REPORT.md](UI_UX_IMPLEMENTATION_REPORT.md) | Current compact UI, theme, animation, navigation, feedback, and verification summary |
 | [BUILD_AND_RELEASE_REPORT.md](BUILD_AND_RELEASE_REPORT.md) | Debug & split release APK details, SHA-256, signing blocker |
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Verified limitations, blockers, and technical debt |
 | [REMAINING_WORK.md](REMAINING_WORK.md) | Actionable prioritized tasks with acceptance criteria |

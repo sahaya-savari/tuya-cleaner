@@ -22,13 +22,20 @@ class HomeScreen extends StatelessWidget {
     final isScanning = controller.scanPhase == ScanPhase.scanning;
     final notScannedYet = device.lastScanLabel.startsWith('Not scanned');
     final hasRealCapacity = device.totalStorageGb > 1.5;
-    final freeGb =
-        (device.totalStorageGb - device.usedStorageGb).clamp(0.0, device.totalStorageGb);
+    final freeGb = (device.totalStorageGb - device.usedStorageGb).clamp(
+      0.0,
+      device.totalStorageGb,
+    );
     final queueItems = device.items.where((i) => !i.cleaned).take(5).toList();
     final bridge = NativeStorageBridge();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 136),
+      padding: const EdgeInsets.fromLTRB(
+        SiftixSpacing.screen,
+        SiftixSpacing.xs,
+        SiftixSpacing.screen,
+        136,
+      ),
       children: [
         // Top Header: Tuya brand mark + wordmark + real device model
         Row(
@@ -38,7 +45,7 @@ class HomeScreen extends StatelessWidget {
               height: 38,
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: SiftixColors.ink,
+                color: const Color(0xFF1A1A1A),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Image.asset(
@@ -54,10 +61,8 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   Text(
                     kAppName,
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontSize: 24,
-                          height: 1.05,
-                        ),
+                    style: Theme.of(context).textTheme.headlineMedium
+                        ?.copyWith(fontSize: 24, height: 1.05),
                   ),
                   const SizedBox(height: 2),
                   Row(
@@ -66,7 +71,7 @@ class HomeScreen extends StatelessWidget {
                       Icon(
                         device.type.icon,
                         size: 13,
-                        color: SiftixColors.muted,
+                        color: SiftixPalette.of(context).muted,
                       ),
                       const SizedBox(width: 5),
                       Flexible(
@@ -83,17 +88,17 @@ class HomeScreen extends StatelessWidget {
                         height: 7,
                         decoration: BoxDecoration(
                           color: controller.shizukuReady
-                              ? SiftixColors.greenBright
-                              : SiftixColors.mutedLight,
+                              ? SiftixPalette.of(context).greenBright
+                              : SiftixPalette.of(context).mutedLight,
                           shape: BoxShape.circle,
                         ),
                       ),
                       const SizedBox(width: 4),
                       Text(
                         controller.shizukuReady ? 'Shizuku' : 'Standard',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: SiftixColors.muted,
+                          color: SiftixPalette.of(context).muted,
                         ),
                       ),
                     ],
@@ -114,13 +119,13 @@ class HomeScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
 
         // Real Storage Hero Card (zero fake graphs or percentages)
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: SiftixColors.surface,
+            color: SiftixPalette.of(context).surface,
             borderRadius: BorderRadius.circular(SiftixRadii.card),
             boxShadow: SiftixShadows.card,
           ),
@@ -136,12 +141,12 @@ class HomeScreen extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Free space',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: SiftixColors.muted,
+                          color: SiftixPalette.of(context).muted,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -152,17 +157,17 @@ class HomeScreen extends StatelessWidget {
                                 '${animated.toStringAsFixed(1)} GB free',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: SiftixTheme.displayFontFamily,
                                   fontSize: 27,
                                   fontWeight: FontWeight.w700,
-                                  color: SiftixColors.ink,
+                                  color: SiftixPalette.of(context).ink,
                                   letterSpacing: -0.7,
                                   fontFeatures: SiftixTheme.tabularNumbers,
                                 ),
                               ),
                             )
-                          : const Text(
+                          : Text(
                               'Checking storage...',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -170,7 +175,7 @@ class HomeScreen extends StatelessWidget {
                                 fontFamily: SiftixTheme.displayFontFamily,
                                 fontSize: 24,
                                 fontWeight: FontWeight.w700,
-                                color: SiftixColors.ink,
+                                color: SiftixPalette.of(context).ink,
                                 letterSpacing: -0.5,
                               ),
                             ),
@@ -179,16 +184,16 @@ class HomeScreen extends StatelessWidget {
                   if (hasRealCapacity)
                     Text(
                       '${device.usedStorageGb.toStringAsFixed(1)} GB used / ${device.totalStorageGb.toStringAsFixed(0)} GB',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: SiftixColors.inkSecondary,
+                        color: SiftixPalette.of(context).inkSecondary,
                         fontFeatures: SiftixTheme.tabularNumbers,
                       ),
                     ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               ClipRRect(
                 borderRadius: BorderRadius.circular(99),
                 child: LinearProgressIndicator(
@@ -196,13 +201,14 @@ class HomeScreen extends StatelessWidget {
                       ? controller.scanProgress
                       : (hasRealCapacity ? device.usedRatio : 0.0),
                   minHeight: 7,
-                  backgroundColor: SiftixColors.surfaceMuted,
-                  color: isScanning || (hasRealCapacity && device.usedRatio > 0.85)
-                      ? SiftixColors.orange
-                      : SiftixColors.ink,
+                  backgroundColor: SiftixPalette.of(context).surfaceMuted,
+                  color:
+                      isScanning || (hasRealCapacity && device.usedRatio > 0.85)
+                      ? SiftixPalette.of(context).orange
+                      : SiftixPalette.of(context).ink,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   if (isScanning) ...[
@@ -214,16 +220,16 @@ class HomeScreen extends StatelessWidget {
                       isScanning
                           ? 'Scanning media & accessible folders…'
                           : notScannedYet
-                              ? 'Not scanned yet'
-                              : device.items.where((i) => !i.cleaned).isEmpty
-                                  ? 'No review items found · Last scan complete'
-                                  : '${device.items.where((i) => !i.cleaned).length} ${device.items.where((i) => !i.cleaned).length == 1 ? 'item' : 'items'} to review · ${formatExactBytes(device.reclaimableBytes)}',
+                          ? 'Not scanned yet'
+                          : device.items.where((i) => !i.cleaned).isEmpty
+                          ? 'No review items found · Last scan complete'
+                          : '${device.items.where((i) => !i.cleaned).length} ${device.items.where((i) => !i.cleaned).length == 1 ? 'item' : 'items'} to review · ${formatExactBytes(device.reclaimableBytes)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: SiftixColors.inkSecondary,
+                        color: SiftixPalette.of(context).inkSecondary,
                         fontFeatures: SiftixTheme.tabularNumbers,
                       ),
                     ),
@@ -231,34 +237,38 @@ class HomeScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 3),
-              const Text(
+              Text(
                 'Scope: media & accessible folders. Shizuku & root remain optional.',
                 style: TextStyle(
                   fontSize: 11,
-                  color: SiftixColors.muted,
+                  color: SiftixPalette.of(context).muted,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
                 height: 46,
                 child: FilledButton.icon(
                   onPressed: isScanning ? null : controller.runQuickScan,
                   style: FilledButton.styleFrom(
-                    backgroundColor: SiftixColors.orange,
-                    disabledBackgroundColor: SiftixColors.surfaceMuted,
-                    foregroundColor: Colors.white,
+                    backgroundColor: SiftixPalette.of(context).orange,
+                    disabledBackgroundColor: SiftixPalette.of(context)
+                        .surfaceMuted,
+                    foregroundColor:
+                        Theme.of(context).brightness == Brightness.dark
+                        ? SiftixPalette.of(context).ink
+                        : Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(SiftixRadii.pill),
                     ),
                   ),
                   icon: isScanning
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 14,
                           height: 14,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: SiftixColors.inkSecondary,
+                            color: SiftixPalette.of(context).inkSecondary,
                           ),
                         )
                       : const Icon(Icons.radar_rounded, size: 18),
@@ -271,9 +281,9 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              const Divider(height: 1, color: SiftixColors.divider),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
+              Divider(height: 1, color: SiftixPalette.of(context).divider),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
@@ -302,11 +312,11 @@ class HomeScreen extends StatelessWidget {
               ),
               if (notScannedYet) ...[
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Stats appear after your first scan.',
                   style: TextStyle(
                     fontSize: 10.5,
-                    color: SiftixColors.mutedLight,
+                    color: SiftixPalette.of(context).mutedLight,
                   ),
                 ),
               ],
@@ -316,18 +326,15 @@ class HomeScreen extends StatelessWidget {
         const SizedBox(height: 16),
 
         // Clean 2×2 Tools Grid
-        Text(
-          'Tools',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 10),
+        Text('Tools', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
               child: _ToolGridCard(
                 icon: Icons.filter_none_rounded,
-                iconBg: SiftixColors.greenSoft,
-                iconColor: SiftixColors.green,
+                iconBg: SiftixPalette.of(context).greenSoft,
+                iconColor: SiftixPalette.of(context).green,
                 title: 'Duplicates',
                 subtitle: 'Exact & similar',
                 onTap: () => Navigator.push(
@@ -345,31 +352,29 @@ class HomeScreen extends StatelessWidget {
             Expanded(
               child: _ToolGridCard(
                 icon: Icons.swipe_rounded,
-                iconBg: SiftixColors.orangeSoft,
-                iconColor: SiftixColors.orange,
+                iconBg: SiftixPalette.of(context).orangeSoft,
+                iconColor: SiftixPalette.of(context).orange,
                 title: 'Swiper',
                 subtitle: 'Swipe to review',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => SwiperScreen(
-                      controller: controller,
-                      bridge: bridge,
-                    ),
+                    builder: (_) =>
+                        SwiperScreen(controller: controller, bridge: bridge),
                   ),
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
               child: _ToolGridCard(
                 icon: Icons.compress_rounded,
-                iconBg: SiftixColors.blueSoft,
-                iconColor: SiftixColors.blue,
+                iconBg: SiftixPalette.of(context).blueSoft,
+                iconColor: SiftixPalette.of(context).blue,
                 title: 'Media Squeeze',
                 subtitle: 'Shrink big files',
                 onTap: () => Navigator.push(
@@ -387,8 +392,8 @@ class HomeScreen extends StatelessWidget {
             Expanded(
               child: _ToolGridCard(
                 icon: Icons.apps_rounded,
-                iconBg: SiftixColors.surfaceSoft,
-                iconColor: SiftixColors.ink,
+                iconBg: SiftixPalette.of(context).surfaceSoft,
+                iconColor: SiftixPalette.of(context).ink,
                 title: 'AppControl',
                 subtitle: 'Apps & APK export',
                 onTap: () => Navigator.push(
@@ -401,16 +406,13 @@ class HomeScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
 
         // Latest Scan Results (truthful empty state before first scan)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Scan Results',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            Text('Scan Results', style: Theme.of(context).textTheme.titleLarge),
             if (queueItems.isNotEmpty)
               TextButton(
                 onPressed: () {
@@ -418,7 +420,7 @@ class HomeScreen extends StatelessWidget {
                   controller.setTab(1);
                 },
                 style: TextButton.styleFrom(
-                  foregroundColor: SiftixColors.inkSecondary,
+                  foregroundColor: SiftixPalette.of(context).inkSecondary,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   minimumSize: const Size(0, 28),
                 ),
@@ -434,7 +436,7 @@ class HomeScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: SiftixColors.surface,
+              color: SiftixPalette.of(context).surface,
               borderRadius: BorderRadius.circular(SiftixRadii.card),
               boxShadow: SiftixShadows.card,
             ),
@@ -445,17 +447,15 @@ class HomeScreen extends StatelessWidget {
                   height: 42,
                   decoration: BoxDecoration(
                     color: notScannedYet
-                        ? SiftixColors.surfaceSoft
-                        : SiftixColors.greenSoft,
+                        ? SiftixPalette.of(context).surfaceSoft
+                        : SiftixPalette.of(context).greenSoft,
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    notScannedYet
-                        ? Icons.search_rounded
-                        : Icons.check_rounded,
+                    notScannedYet ? Icons.search_rounded : Icons.check_rounded,
                     color: notScannedYet
-                        ? SiftixColors.ink
-                        : SiftixColors.green,
+                        ? SiftixPalette.of(context).ink
+                        : SiftixPalette.of(context).green,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -464,9 +464,9 @@ class HomeScreen extends StatelessWidget {
                     notScannedYet
                         ? 'Not scanned yet — tap Scan Phone.'
                         : 'Nothing to clean from last scan.',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w600,
-                      color: SiftixColors.ink,
+                      color: SiftixPalette.of(context).ink,
                     ),
                   ),
                 ),
@@ -505,7 +505,7 @@ class _CircleIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final btn = Material(
-      color: SiftixColors.surface,
+      color: SiftixPalette.of(context).surface,
       shape: const CircleBorder(),
       elevation: 0,
       child: InkWell(
@@ -518,7 +518,7 @@ class _CircleIconButton extends StatelessWidget {
             shape: BoxShape.circle,
             boxShadow: SiftixShadows.card,
           ),
-          child: Icon(icon, size: 19, color: SiftixColors.ink),
+          child: Icon(icon, size: 19, color: SiftixPalette.of(context).ink),
         ),
       ),
     );
@@ -547,7 +547,7 @@ class _ToolGridCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: SiftixColors.surface,
+      color: SiftixPalette.of(context).surface,
       borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
       child: InkWell(
         onTap: onTap,
@@ -575,10 +575,10 @@ class _ToolGridCard extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  color: SiftixColors.ink,
+                  color: SiftixPalette.of(context).ink,
                 ),
               ),
               const SizedBox(height: 2),
@@ -586,9 +586,9 @@ class _ToolGridCard extends StatelessWidget {
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
-                  color: SiftixColors.muted,
+                  color: SiftixPalette.of(context).muted,
                 ),
               ),
             ],
@@ -608,7 +608,7 @@ class _QueueRowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: SiftixColors.surface,
+      color: SiftixPalette.of(context).surface,
       borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
       child: InkWell(
         onTap: onTap,
@@ -626,8 +626,8 @@ class _QueueRowCard extends StatelessWidget {
                 height: 36,
                 decoration: BoxDecoration(
                   color: item.safeToClean
-                      ? SiftixColors.greenBright
-                      : SiftixColors.orange,
+                      ? SiftixPalette.of(context).greenBright
+                      : SiftixPalette.of(context).orange,
                   borderRadius: BorderRadius.circular(99),
                 ),
               ),
@@ -640,18 +640,18 @@ class _QueueRowCard extends StatelessWidget {
                       item.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: SiftixColors.ink,
+                        color: SiftixPalette.of(context).ink,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '${item.category.title} · ${item.safeToClean ? 'Safe to clean' : 'Review first'}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: SiftixColors.muted,
+                        color: SiftixPalette.of(context).muted,
                       ),
                     ),
                   ],
@@ -659,10 +659,10 @@ class _QueueRowCard extends StatelessWidget {
               ),
               Text(
                 formatExactBytes(item.sizeBytes),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: SiftixColors.ink,
+                  color: SiftixPalette.of(context).ink,
                 ),
               ),
             ],
@@ -686,17 +686,20 @@ class _MiniStat extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 10.5, color: SiftixColors.muted),
+          style: TextStyle(
+            fontSize: 10.5,
+            color: SiftixPalette.of(context).muted,
+          ),
         ),
         const SizedBox(height: 1),
         Text(
           value,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w700,
-            color: SiftixColors.ink,
+            color: SiftixPalette.of(context).ink,
             fontFeatures: SiftixTheme.tabularNumbers,
           ),
         ),

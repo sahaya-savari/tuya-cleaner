@@ -18,6 +18,7 @@ class MiniTrendChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = SiftixPalette.of(context);
     return SizedBox(
       height: 76,
       width: double.infinity,
@@ -26,6 +27,10 @@ class MiniTrendChart extends StatelessWidget {
           values: values,
           peakIndex: peakIndex,
           accentColor: accentColor,
+          inkColor: palette.ink,
+          mutedColor: palette.muted,
+          surfaceColor: palette.surface,
+          barColor: palette.surfaceMuted,
         ),
       ),
     );
@@ -37,11 +42,19 @@ class _MiniTrendPainter extends CustomPainter {
     required this.values,
     required this.peakIndex,
     required this.accentColor,
+    required this.inkColor,
+    required this.mutedColor,
+    required this.surfaceColor,
+    required this.barColor,
   });
 
   final List<double> values;
   final int peakIndex;
   final Color accentColor;
+  final Color inkColor;
+  final Color mutedColor;
+  final Color surfaceColor;
+  final Color barColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -63,9 +76,7 @@ class _MiniTrendPainter extends CustomPainter {
       barTops.add(top);
 
       final barPaint = Paint()
-        ..color = i == peakIndex
-            ? SiftixColors.ink
-            : SiftixColors.surfaceMuted.withValues(alpha: 0.9)
+        ..color = i == peakIndex ? inkColor : barColor.withValues(alpha: 0.9)
         ..style = PaintingStyle.fill;
 
       final rect = RRect.fromRectAndCorners(
@@ -96,7 +107,7 @@ class _MiniTrendPainter extends CustomPainter {
     canvas.drawPath(path, linePaint);
 
     // Draw nodes and peak percentage labels
-    final nodeFill = Paint()..color = SiftixColors.surface;
+    final nodeFill = Paint()..color = surfaceColor;
     final nodeStroke = Paint()
       ..color = accentColor
       ..style = PaintingStyle.stroke
@@ -114,12 +125,15 @@ class _MiniTrendPainter extends CustomPainter {
           style: TextStyle(
             fontSize: 9.5,
             fontWeight: i == peakIndex ? FontWeight.w700 : FontWeight.w600,
-            color: i == peakIndex ? SiftixColors.ink : SiftixColors.muted,
+            color: i == peakIndex ? inkColor : mutedColor,
           ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      final labelTop = (min(barTops[i], p.dy) - tp.height - 4).clamp(0.0, size.height - tp.height);
+      final labelTop = (min(barTops[i], p.dy) - tp.height - 4).clamp(
+        0.0,
+        size.height - tp.height,
+      );
       tp.paint(canvas, Offset(p.dx - tp.width / 2, labelTop));
     }
   }
@@ -128,6 +142,10 @@ class _MiniTrendPainter extends CustomPainter {
   bool shouldRepaint(covariant _MiniTrendPainter oldDelegate) {
     return oldDelegate.values != values ||
         oldDelegate.peakIndex != peakIndex ||
-        oldDelegate.accentColor != accentColor;
+        oldDelegate.accentColor != accentColor ||
+        oldDelegate.inkColor != inkColor ||
+        oldDelegate.mutedColor != mutedColor ||
+        oldDelegate.surfaceColor != surfaceColor ||
+        oldDelegate.barColor != barColor;
   }
 }

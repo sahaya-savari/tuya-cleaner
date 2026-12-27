@@ -7,6 +7,7 @@ import '../models/cleaner_modules.dart';
 import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
+import '../widgets/cleanup_result_sheet.dart';
 
 class SwiperScreen extends StatefulWidget {
   const SwiperScreen({
@@ -142,25 +143,47 @@ class _SwiperScreenState extends State<SwiperScreen> {
       widget.controller.recordReport(
         tool: 'Swiper',
         itemsAffected: count,
-        bytesFreed: bytes,
-        summary: 'Moved $count media file(s) to Android Trash (30-day recovery)',
+        bytesFreed: 0,
+        summary:
+            'Moved $count media file(s) to Android Trash (30-day recovery)',
       );
       widget.controller.removeSwiperSession(_sessionId);
       setState(() {
-        _status =
-            'Moved $count file(s) (${formatExactBytes(bytes)}) to Trash.';
+        _status = 'Moved $count file(s) (${formatExactBytes(bytes)}) to Trash.';
         _trashedUris.clear();
         _trashedBytes = 0;
       });
+      await showCleanupResultSheet(
+        context,
+        CleanupOutcome(
+          deleted: 0,
+          trashed: count,
+          skipped: 0,
+          failed: 0,
+          bytesFreed: 0,
+        ),
+        title: 'Swiper result',
+      );
     } else {
       setState(() => _status = 'Trash request cancelled or unavailable.');
+      await showCleanupResultSheet(
+        context,
+        CleanupOutcome(
+          deleted: 0,
+          trashed: 0,
+          skipped: _trashedUris.length,
+          failed: 0,
+          bytesFreed: 0,
+        ),
+        title: 'Nothing moved',
+      );
     }
   }
 
   Future<void> _showSavedSessions() async {
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: SiftixColors.canvas,
+      backgroundColor: SiftixPalette.of(context).canvas,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -181,40 +204,53 @@ class _SwiperScreenState extends State<SwiperScreen> {
                   ),
                   const SizedBox(height: 8),
                   if (sessions.isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 20),
                       child: Text(
                         'No saved sessions yet.',
-                        style: TextStyle(color: SiftixColors.muted),
+                        style: TextStyle(
+                          color: SiftixPalette.of(context).muted,
+                        ),
                       ),
                     )
                   else
-                    ...sessions.take(10).map((s) => ListTile(
-                          dense: true,
-                          title: Text(s.label,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w600)),
-                          subtitle: Text(
-                              '${s.currentIndex}/${s.totalItems} · kept ${s.keptCount} · trash ${s.trashedCount}'),
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            setState(() {
-                              _sessionId = s.id;
-                              _index = s.currentIndex.clamp(0, _items.length);
-                              _kept = s.keptCount;
-                              _trashedUris
-                                ..clear()
-                                ..addAll(s.trashedUris);
-                              _status = 'Resumed session (${s.currentIndex}/${s.totalItems}).';
-                            });
-                          },
-                          trailing: IconButton(
-                            icon: const Icon(Icons.delete_outline_rounded,
-                                size: 18),
-                            onPressed: () =>
-                                widget.controller.removeSwiperSession(s.id),
+                    ...sessions
+                        .take(10)
+                        .map(
+                          (s) => ListTile(
+                            dense: true,
+                            title: Text(
+                              s.label,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${s.currentIndex}/${s.totalItems} · kept ${s.keptCount} · trash ${s.trashedCount}',
+                            ),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              setState(() {
+                                _sessionId = s.id;
+                                _index = s.currentIndex.clamp(0, _items.length);
+                                _kept = s.keptCount;
+                                _trashedUris
+                                  ..clear()
+                                  ..addAll(s.trashedUris);
+                                _status =
+                                    'Resumed session (${s.currentIndex}/${s.totalItems}).';
+                              });
+                            },
+                            trailing: IconButton(
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                              ),
+                              onPressed: () =>
+                                  widget.controller.removeSwiperSession(s.id),
+                            ),
                           ),
-                        )),
+                        ),
                 ],
               ),
             );
@@ -239,9 +275,9 @@ class _SwiperScreenState extends State<SwiperScreen> {
       _ensureVideoThumb(current.path);
     }
     return Scaffold(
-      backgroundColor: SiftixColors.canvas,
+      backgroundColor: SiftixPalette.of(context).canvas,
       appBar: AppBar(
-        backgroundColor: SiftixColors.canvas,
+        backgroundColor: SiftixPalette.of(context).canvas,
         surfaceTintColor: Colors.transparent,
         title: const Text(
           'Swiper',
@@ -322,227 +358,237 @@ class _SwiperScreenState extends State<SwiperScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             if (_status != null)
               Container(
                 width: double.infinity,
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: SiftixColors.surface,
+                  color: SiftixPalette.of(context).surface,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: SiftixColors.border),
+                  border: Border.all(color: SiftixPalette.of(context).border),
                 ),
                 child: Text(
                   _status!,
-                  style: const TextStyle(fontSize: 12, color: SiftixColors.ink),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: SiftixPalette.of(context).ink,
+                  ),
                 ),
               ),
             Expanded(
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : current == null
-                      ? Center(
-                          child: _needsMediaPerm
-                              ? Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.photo_library_outlined,
-                                      size: 40,
-                                      color: SiftixColors.muted,
+                  ? Center(
+                      child: _needsMediaPerm
+                          ? Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.photo_library_outlined,
+                                  size: 40,
+                                  color: SiftixPalette.of(context).muted,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Media permission required',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Grant access to review photos and videos.',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: SiftixPalette.of(context).muted,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: SiftixPalette.of(context)
+                                        .ink,
+                                  ),
+                                  onPressed: () async {
+                                    await widget.bridge
+                                        .requestRuntimePermissions();
+                                    await _loadMedia();
+                                  },
+                                  child: const Text('Grant Permission'),
+                                ),
+                              ],
+                            )
+                          : _items.isEmpty
+                          ? const SizedBox.shrink()
+                          : Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(24),
+                              decoration: BoxDecoration(
+                                color: SiftixPalette.of(context).surface,
+                                borderRadius: BorderRadius.circular(
+                                  SiftixRadii.card,
+                                ),
+                                boxShadow: SiftixShadows.card,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.check_circle_outline_rounded,
+                                    size: 40,
+                                    color: SiftixPalette.of(context).green,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Session complete',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Kept $_kept · Marked ${_trashedUris.length} for Trash (${formatExactBytes(_trashedBytes)})',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: SiftixPalette.of(context)
+                                          .inkSecondary,
                                     ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      'Media permission required',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: SiftixPalette.of(context)
+                                          .ink,
                                     ),
-                                    const SizedBox(height: 4),
-                                    const Text(
-                                      'Grant access to review photos and videos.',
-                                      style: TextStyle(
-                                          fontSize: 12,
-                                          color: SiftixColors.muted),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    FilledButton(
-                                      style: FilledButton.styleFrom(
-                                          backgroundColor: SiftixColors.ink),
-                                      onPressed: () async {
-                                        await widget.bridge
-                                            .requestRuntimePermissions();
-                                        await _loadMedia();
-                                      },
-                                      child: const Text('Grant Permission'),
-                                    ),
-                                  ],
-                                )
-                              : _items.isEmpty
-                                  ? const SizedBox.shrink()
-                                  : Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.all(24),
-                                      decoration: BoxDecoration(
-                                        color: SiftixColors.surface,
-                                        borderRadius: BorderRadius.circular(
-                                            SiftixRadii.card),
-                                        boxShadow: SiftixShadows.card,
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Icon(
-                                            Icons.check_circle_outline_rounded,
-                                            size: 40,
-                                            color: SiftixColors.green,
-                                          ),
-                                          const SizedBox(height: 10),
-                                          Text(
-                                            'Session complete',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleLarge,
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            'Kept $_kept · Marked ${_trashedUris.length} for Trash (${formatExactBytes(_trashedBytes)})',
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              color: SiftixColors.inkSecondary,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 14),
-                                          FilledButton(
-                                            style: FilledButton.styleFrom(
-                                              backgroundColor: SiftixColors.ink,
-                                            ),
-                                            onPressed: _loadMedia,
-                                            child: const Text('Start another batch'),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                        )
-                      : GestureDetector(
-                          onHorizontalDragEnd: (details) {
-                            final vx = details.primaryVelocity ?? 0;
-                            if (vx < -200) {
-                              _decide(true);
-                            } else if (vx > 200) {
-                              _decide(false);
-                            }
-                          },
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: SiftixColors.surface,
-                              borderRadius:
-                                  BorderRadius.circular(SiftixRadii.card),
-                              boxShadow: SiftixShadows.card,
+                                    onPressed: _loadMedia,
+                                    child: const Text('Start another batch'),
+                                  ),
+                                ],
+                              ),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                    )
+                  : GestureDetector(
+                      onHorizontalDragEnd: (details) {
+                        final vx = details.primaryVelocity ?? 0;
+                        if (vx < -200) {
+                          _decide(true);
+                        } else if (vx > 200) {
+                          _decide(false);
+                        }
+                      },
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: SiftixPalette.of(context).surface,
+                          borderRadius: BorderRadius.circular(SiftixRadii.card),
+                          boxShadow: SiftixShadows.card,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: Container(
+                                  width: double.infinity,
+                                  color: SiftixPalette.of(context).surfaceSoft,
+                                  child: current.isVideo
+                                      ? (_videoThumbs[current.path] != null
+                                            ? Image.memory(
+                                                _videoThumbs[current.path]!,
+                                                fit: BoxFit.contain,
+                                              )
+                                            : Center(
+                                                child: Icon(
+                                                  Icons.videocam_rounded,
+                                                  size: 64,
+                                                  color: SiftixPalette.of(
+                                                    context,
+                                                  ).inkSecondary,
+                                                ),
+                                              ))
+                                      : Image.file(
+                                          File(current.path),
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, _, _) => Center(
+                                            child: Icon(
+                                              Icons.image_outlined,
+                                              size: 56,
+                                              color: SiftixPalette.of(context)
+                                                  .muted,
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
                               children: [
                                 Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(16),
-                                    child: Container(
-                                      width: double.infinity,
-                                      color: SiftixColors.surfaceSoft,
-                                      child: current.isVideo
-                                          ? (_videoThumbs[current.path] != null
-                                              ? Image.memory(
-                                                  _videoThumbs[current.path]!,
-                                                  fit: BoxFit.contain,
-                                                )
-                                              : const Center(
-                                                  child: Icon(
-                                                    Icons.videocam_rounded,
-                                                    size: 64,
-                                                    color: SiftixColors
-                                                        .inkSecondary,
-                                                  ),
-                                                ))
-                                          : Image.file(
-                                              File(current.path),
-                                              fit: BoxFit.contain,
-                                              errorBuilder: (_, _, _) =>
-                                                  const Center(
-                                                child: Icon(
-                                                  Icons.image_outlined,
-                                                  size: 56,
-                                                  color: SiftixColors.muted,
-                                                ),
-                                              ),
-                                            ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        middleEllipsisFilename(
+                                          current.name,
+                                          maxChars: 24,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      Text(
+                                        '${formatExactBytes(current.sizeBytes)} · ${relativeStoragePath(current.path, folderOnly: true)}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: SiftixPalette.of(context)
+                                              .muted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: SiftixPalette.of(context)
+                                        .surfaceSoft,
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: Text(
+                                    '${_index + 1} of ${_items.length}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: SiftixPalette.of(context).ink,
+                                      fontFeatures: SiftixTheme.tabularNumbers,
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 12),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            middleEllipsisFilename(
-                                              current.name,
-                                              maxChars: 24,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                          Text(
-                                            '${formatExactBytes(current.sizeBytes)} · ${relativeStoragePath(current.path, folderOnly: true)}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              color: SiftixColors.muted,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: SiftixColors.surfaceSoft,
-                                        borderRadius: BorderRadius.circular(99),
-                                      ),
-                                      child: Text(
-                                        '${_index + 1} of ${_items.length}',
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: SiftixColors.ink,
-                                          fontFeatures:
-                                              SiftixTheme.tabularNumbers,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
                               ],
                             ),
-                          ),
+                          ],
                         ),
+                      ),
+                    ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             Row(
               children: [
                 Semantics(
@@ -564,8 +610,10 @@ class _SwiperScreenState extends State<SwiperScreen> {
                       icon: const Icon(Icons.delete_outline_rounded),
                       label: const Text('Trash'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: SiftixColors.orange,
-                        side: const BorderSide(color: SiftixColors.orange),
+                        foregroundColor: SiftixPalette.of(context).orange,
+                        side: BorderSide(
+                          color: SiftixPalette.of(context).orange,
+                        ),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
@@ -581,7 +629,7 @@ class _SwiperScreenState extends State<SwiperScreen> {
                       icon: const Icon(Icons.check_rounded),
                       label: const Text('Keep'),
                       style: FilledButton.styleFrom(
-                        backgroundColor: SiftixColors.green,
+                        backgroundColor: SiftixPalette.of(context).green,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
@@ -590,12 +638,12 @@ class _SwiperScreenState extends State<SwiperScreen> {
               ],
             ),
             if (_trashedUris.isNotEmpty) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: SiftixColors.ink,
+                    backgroundColor: SiftixPalette.of(context).ink,
                     padding: const EdgeInsets.symmetric(vertical: 13),
                   ),
                   onPressed: _commitTrash,

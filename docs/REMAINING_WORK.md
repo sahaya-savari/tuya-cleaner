@@ -1,8 +1,13 @@
-# Remaining Work — Tuya Cleaner
+# Remaining Work
 
-1. **P0 — Production Release Signing (`Blocked`):** Configure `ANDROID_KEYSTORE_*` env vars or gitignored `android/key.properties` per `artifacts/production/SIGNING_INSTRUCTIONS.md`, rebuild split release APKs, verify non-debug cert via `apksigner verify --print-certs`.
-2. **P1 — Authorized Shizuku Live Test (`Blocked`):** Start & authorize Shizuku on your own phone to verify `Android/data`, `Android/obb`, `am force-stop`, and optional `pm trim-caches`.
-3. **P1 — Live Synthetic Deletion & Compression Verification (`Not tested`):** Run Review Queue SAFE/REVIEW deletion + Cancel and Media Squeeze WebP/HEIC/Media3 encoding + Cancel using disposable synthetic files only.
-4. **P2 — Additional Hardware Coverage (`Not tested`):** Test clean `armeabi-v7a` install, physical Android 16 hardware, 24h `ScheduledSweepJobService` trigger, and reboot persistence.
-5. **P2 — Cleanly Reference Audit (`Blocked`):** Supply Cleanly APK, installer, or official link if comparative parity audit is still desired.
-6. **P3 — Optional Enhancements:** Custom schedule interval selector UI, per-module exclusion scoping, dark theme, `package:material_ui` migration, AGP 9 built-in Kotlin migration, and Play flavor `CacheClearAccessibilityService` policy review.
+1. **P0 — Production release signing:** Build with the original production key, verify its certificate fingerprint, and test upgrade continuity. Release packaging fails closed without credentials.
+2. **P1 — Physical-device verification:** Run synthetic cleanup, Trash cancellation/partial failure, Shizuku, permission-revocation, reboot, low-space, and large-media journeys on supported Android versions.
+3. **P1 — Media fixtures:** Verify EXIF/orientation, HEIC, corrupt inputs, encoder failures, cancellation, and storage-full behavior on real Android codecs.
+4. **P1 — Notification and widget journeys:** Verify scheduled notification delivery and both Scan/Review widget actions on physical Android devices.
+5. **P2 — Accessibility and responsive UI:** Check TalkBack, narrow 360 dp layouts, and 1.35x–2.0x text scale across main and tool screens.
+6. **P2 — Supply-chain checks:** Run dependency vulnerability and secret scans; resolve or document findings.
+7. **P2 — Android lint:** Retry `:app:lintDebug` when Google Maven dependencies are reachable; the latest local attempt could not resolve AndroidX test and Robolectric artifacts because `dl.google.com` DNS was unavailable.
+8. **P3 — Tooling migrations:** Address Flutter Material import deprecations and Gradle/AGP legacy API warnings.
+9. **P3 — Product follow-up:** Consider custom schedule intervals, scoped per-module exclusions, and additional capability-aware fallbacks.
+
+The API 37 emulator check and current automated results are recorded in [the audit test matrix](audit/TEST_MATRIX.md). See [release readiness](audit/RELEASE_READINESS.md) for release blockers.

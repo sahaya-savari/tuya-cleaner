@@ -1,4 +1,6 @@
 # Testing Report — Tuya Cleaner
+> **Historical evidence:** This report describes an earlier source/build checkpoint and is not validation of the current audit branch. See [the current audit](audit/PRODUCTION_SECURITY_AUDIT.md) and [release readiness](audit/RELEASE_READINESS.md).
+
 
 - **Date:** December 26, 2026
 - **Branch:** `feat/sd-cleaner-full-parity` (`HEAD ffcee43`, `main` untouched at `81abb51`)
@@ -22,3 +24,7 @@
 
 ## Known Tooling Note
 On Windows, `:shared_preferences_android` Kotlin daemon occasionally locks incremental cache files. Running `gradlew.bat --stop`, removing `build/shared_preferences_android/kotlin`, and passing `"-Pkotlin.incremental=false"` resolves it cleanly without modifying `android/gradle.properties`.
+
+## Follow-up verification — 2026-12-27
+
+The values above belong to the historical checkpoint identified at the top of this report. Current results are in [FINAL_VERIFICATION_2026-12-27.md](FINAL_VERIFICATION_2026-12-27.md): 35 Flutter tests passed, analyzer produced zero errors and 32 informational notices, `lib/` and `test/` format check passed, and Kotlin unit tests passed with `--rerun-tasks`. Android lint was attempted but blocked by unavailable Google Maven DNS. The current debug APK was launched on an API 37 emulator; physical-device and release signing checks remain open.

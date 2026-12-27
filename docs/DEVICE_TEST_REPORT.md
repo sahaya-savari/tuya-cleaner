@@ -1,6 +1,8 @@
 # Device Test Report — OnePlus CPH2569 (Android 15)
+> **Historical evidence:** This report describes an earlier source/build checkpoint and is not validation of the current audit branch. See [the current audit](audit/PRODUCTION_SECURITY_AUDIT.md) and [release readiness](audit/RELEASE_READINESS.md).
 
-- **Device:** OnePlus `CPH2569` (`OP5953L1`), serial `5a1f8528`
+
+- **Device:** OnePlus `CPH2569` (`OP5953L1`), serial `[redacted]`
 - **OS / ABI / Display:** Android `15` (SDK `35`), `arm64-v8a` (`arm64-v8a,armeabi-v7a,armeabi`), `1080×2412`, `480 dpi`, `font_scale=1.15`
 - **Installed Build:** `tuya-cleaner-arm64-v8a-release-debugsigned.apk` (`21,198,627` B, `SHA-256`: `14DD755C8083950E381C6C9D9066E9A90A35A89C0AE282EFF3A91DFE889B27AF`, cert `CN=Android Debug` `db6c8a91…cadd0`)
 - **Install Method:** Safe in-place `adb install -r` (**`Success`**, exit `0`; zero uninstalls, zero data cleared, Instagram untouched)

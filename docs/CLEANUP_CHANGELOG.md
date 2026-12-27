@@ -1,3 +1,5 @@
+> Historical cleanup log: the branch and HEAD below identify the 2026-12-26 documentation cleanup checkpoint, not the current audit branch.
+
 # Cleanup Changelog — Tuya Cleaner
 
 - **Date:** December 26, 2026

@@ -287,6 +287,26 @@ class PathSafetyTest {
     }
 
     @Test
+    fun safeDeleteDetailed_reportsTargetThatDisappearsAfterPreflightAsIncomplete() {
+        val base = tempFolder.newFolder("disappears_after_scan")
+        val vanished = File(base, "vanished.tmp").apply { writeBytes(ByteArray(12)) }
+        val remaining = File(base, "remaining.tmp").apply { writeBytes(ByteArray(20)) }
+        var removedByConcurrentActor = false
+
+        val outcome = PathSafety.safeDeleteDetailed(base, emptyList()) { item ->
+            if (!removedByConcurrentActor && item == vanished) {
+                removedByConcurrentActor = vanished.delete()
+            }
+        }
+
+        assertFalse(outcome.allSucceeded)
+        assertEquals(1, outcome.skippedMissing.size)
+        assertTrue(outcome.skippedMissing.single().endsWith("vanished.tmp"))
+        assertTrue(remaining.exists().not())
+        assertFalse(base.exists())
+    }
+
+    @Test
     fun safeDeleteDetailed_enforcesAllowedRootsAndPrefixCollisions() {
         val allowed = tempFolder.newFolder("allowed_root")
         val siblingPrefix = tempFolder.newFolder("allowed_root_extra")
@@ -302,5 +322,18 @@ class PathSafetyTest {
         assertTrue(good.allSucceeded)
         assertEquals(22L, good.freedBytes)
         assertFalse(inside.exists())
+    }
+
+    @Test
+    fun squeezeMemoryPolicy_boundsFullResolutionAndExplicitDownscaleEstimates() {
+        val twelveMp = SqueezeMemoryPolicy.estimatedPeakBytes(4000, 3000, 1, 0)
+        val fortyEightMp = SqueezeMemoryPolicy.estimatedPeakBytes(8000, 6000, 1, 0)
+        val veryLargeDownscaled = SqueezeMemoryPolicy.estimatedPeakBytes(60000, 40000, 32, 1920)
+
+        assertEquals(48_000_000L, twelveMp)
+        assertEquals(192_000_000L, fortyEightMp)
+        assertTrue(veryLargeDownscaled < twelveMp)
+        assertTrue(SqueezeMemoryPolicy.fitsAvailableHeap(4000, 3000, 1, 0, 256_000_000L))
+        assertFalse(SqueezeMemoryPolicy.fitsAvailableHeap(8000, 6000, 1, 0, 256_000_000L))
     }
 }

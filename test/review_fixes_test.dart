@@ -60,8 +60,9 @@ void main() {
     );
 
     controller.addExclusionRule(pathPrefix: '/CustomSafe', note: 'Mine');
-    final custom = controller.exclusions
-        .firstWhere((e) => e.pathPrefix == '/CustomSafe');
+    final custom = controller.exclusions.firstWhere(
+      (e) => e.pathPrefix == '/CustomSafe',
+    );
     expect(CleanerController.isMandatoryExclusion(custom), false);
     controller.toggleExclusionRule(custom.id);
     expect(

@@ -4,6 +4,7 @@ import '../models/cleaner_modules.dart';
 import '../models/storage_models.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
+import '../widgets/cleanup_result_sheet.dart';
 import '../widgets/modules_panel.dart';
 import '../widgets/tuya_motion.dart';
 
@@ -33,7 +34,12 @@ class _CleanerScreenState extends State<CleanerScreen> {
     return Stack(
       children: [
         ListView(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 200),
+          padding: const EdgeInsets.fromLTRB(
+            SiftixSpacing.screen,
+            SiftixSpacing.md,
+            SiftixSpacing.screen,
+            200,
+          ),
           children: [
             Row(
               children: [
@@ -61,12 +67,14 @@ class _CleanerScreenState extends State<CleanerScreen> {
                         ? 'Select all safe items'
                         : 'No safe candidates available yet',
                     child: TextButton(
-                      onPressed:
-                          hasSafeItems ? controller.selectAllSafeItems : null,
+                      onPressed: hasSafeItems
+                          ? controller.selectAllSafeItems
+                          : null,
                       style: TextButton.styleFrom(
-                        backgroundColor: SiftixColors.surface,
-                        foregroundColor: SiftixColors.ink,
-                        disabledForegroundColor: SiftixColors.mutedLight,
+                        backgroundColor: SiftixPalette.of(context).surface,
+                        foregroundColor: SiftixPalette.of(context).ink,
+                        disabledForegroundColor: SiftixPalette.of(context)
+                            .mutedLight,
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(SiftixRadii.pill),
@@ -83,15 +91,15 @@ class _CleanerScreenState extends State<CleanerScreen> {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
 
             // Instant Queue / Tools switcher (zero animation overhead)
             Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: SiftixColors.surface,
+                color: SiftixPalette.of(context).surface,
                 borderRadius: BorderRadius.circular(SiftixRadii.pill),
-                border: Border.all(color: SiftixColors.border),
+                border: Border.all(color: SiftixPalette.of(context).border),
               ),
               child: Row(
                 children: [
@@ -112,7 +120,7 @@ class _CleanerScreenState extends State<CleanerScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
 
             if (_showModules)
               ModulesPanel(controller: controller)
@@ -125,20 +133,21 @@ class _CleanerScreenState extends State<CleanerScreen> {
                     padding: const EdgeInsets.only(right: 20),
                     scrollDirection: Axis.horizontal,
                     children: [
-                    _FilterChipPill(
-                      label:
-                          'All (${device.items.where((i) => !i.cleaned && !controller.isPathProtected(i.path)).length})',
-                      selected: controller.selectedCategoryFilter == null,
-                      onTap: () => controller.setCategoryFilter(null),
-                    ),
-                    const SizedBox(width: 8),
-                    ...CleanupCategoryId.values.map(
-                      (cat) {
+                      _FilterChipPill(
+                        label:
+                            'All (${device.items.where((i) => !i.cleaned && !controller.isPathProtected(i.path)).length})',
+                        selected: controller.selectedCategoryFilter == null,
+                        onTap: () => controller.setCategoryFilter(null),
+                      ),
+                      const SizedBox(width: 8),
+                      ...CleanupCategoryId.values.map((cat) {
                         final count = device.items
-                            .where((i) =>
-                                !i.cleaned &&
-                                !controller.isPathProtected(i.path) &&
-                                i.category == cat)
+                            .where(
+                              (i) =>
+                                  !i.cleaned &&
+                                  !controller.isPathProtected(i.path) &&
+                                  i.category == cat,
+                            )
                             .length;
                         return Padding(
                           padding: const EdgeInsets.only(right: 8),
@@ -148,19 +157,21 @@ class _CleanerScreenState extends State<CleanerScreen> {
                             onTap: () => controller.setCategoryFilter(cat),
                           ),
                         );
-                      },
-                    ),
-                  ],
-                ),
+                      }),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
 
               if (items.isEmpty)
                 Container(
-                  padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 34,
+                    horizontal: 20,
+                  ),
                   decoration: BoxDecoration(
-                    color: SiftixColors.surface,
+                    color: SiftixPalette.of(context).surface,
                     borderRadius: BorderRadius.circular(SiftixRadii.card),
                     boxShadow: SiftixShadows.card,
                   ),
@@ -169,17 +180,17 @@ class _CleanerScreenState extends State<CleanerScreen> {
                       Container(
                         width: 52,
                         height: 52,
-                        decoration: const BoxDecoration(
-                          color: SiftixColors.greenSoft,
+                        decoration: BoxDecoration(
+                          color: SiftixPalette.of(context).greenSoft,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.verified_rounded,
-                          color: SiftixColors.green,
+                          color: SiftixPalette.of(context).green,
                           size: 28,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       Text(
                         notScannedYet
                             ? 'Review queue is empty'
@@ -191,19 +202,20 @@ class _CleanerScreenState extends State<CleanerScreen> {
                         notScannedYet
                             ? 'Found items appear here for your review before anything is removed.'
                             : hasSafeItems
-                                ? 'No items match this filter. Select safe is enabled for other categories.'
-                                : 'Select safe is disabled because there are no safe review candidates right now.',
+                            ? 'No items match this filter. Select safe is enabled for other categories.'
+                            : 'Select safe is disabled because there are no safe review candidates right now.',
                         style: Theme.of(context).textTheme.bodySmall,
                         textAlign: TextAlign.center,
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                       FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: SiftixColors.ink,
+                          backgroundColor: SiftixPalette.of(context).ink,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(SiftixRadii.pill),
+                            borderRadius: BorderRadius.circular(
+                              SiftixRadii.pill,
+                            ),
                           ),
                         ),
                         onPressed: () {
@@ -246,7 +258,7 @@ class _CleanerScreenState extends State<CleanerScreen> {
             child: Container(
               padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
               decoration: BoxDecoration(
-                color: SiftixColors.ink,
+                color: SiftixPalette.of(context).ink,
                 borderRadius: BorderRadius.circular(SiftixRadii.pill),
                 boxShadow: SiftixShadows.floatingNav,
               ),
@@ -285,13 +297,17 @@ class _CleanerScreenState extends State<CleanerScreen> {
                                 .where((i) => !i.cleaned && i.selected)
                                 .toList();
                             final mediaCount = selectedItems
-                                .where((i) =>
-                                    CleanerController.isLikelyMediaPath(i.path))
+                                .where(
+                                  (i) => CleanerController.isLikelyMediaPath(
+                                    i.path,
+                                  ),
+                                )
                                 .length;
                             final nonMediaCount =
                                 selectedItems.length - mediaCount;
-                            final countWord =
-                                selectedItems.length == 1 ? 'item' : 'items';
+                            final countWord = selectedItems.length == 1
+                                ? 'item'
+                                : 'items';
                             final actionLines = <String>[
                               if (mediaCount > 0)
                                 '• $mediaCount media ${mediaCount == 1 ? 'file' : 'files'} will be moved to Android Trash.',
@@ -301,20 +317,56 @@ class _CleanerScreenState extends State<CleanerScreen> {
                             final confirmed = await showDialog<bool>(
                               context: context,
                               builder: (ctx) => AlertDialog(
-                                backgroundColor: SiftixColors.surface,
+                                backgroundColor: SiftixPalette.of(context)
+                                    .surface,
                                 title: Text(
                                   'Clean ${selectedItems.length} selected $countWord?',
                                   style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700),
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                                content: Text(
-                                  'Selected size: ${formatExactBytes(device.selectedBytes)}.\n\n'
-                                  '$actionLines\n\n'
-                                  'Protected folders are always skipped.',
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    color: SiftixColors.inkSecondary,
+                                content: SizedBox(
+                                  width: double.maxFinite,
+                                  height: 360,
+                                  child: ListView(
+                                    children: [
+                                      Text(
+                                        'Selected size: ${formatExactBytes(device.selectedBytes)}.\n\n'
+                                        '$actionLines\n\n'
+                                        'Protected folders are always skipped. Cancel to leave every file untouched.',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: SiftixPalette.of(context)
+                                              .inkSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      for (final item in selectedItems)
+                                        ListTile(
+                                          dense: true,
+                                          contentPadding: EdgeInsets.zero,
+                                          title: Text(
+                                            item.name,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          subtitle: Text(
+                                            '${item.path}\n${item.category.title} · ${item.lastModified}',
+                                            style: const TextStyle(
+                                              fontSize: 10.5,
+                                            ),
+                                          ),
+                                          trailing: Text(
+                                            formatExactBytes(item.sizeBytes),
+                                            style: const TextStyle(
+                                              fontSize: 10.5,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ),
                                 actions: [
@@ -324,7 +376,8 @@ class _CleanerScreenState extends State<CleanerScreen> {
                                   ),
                                   FilledButton(
                                     style: FilledButton.styleFrom(
-                                      backgroundColor: SiftixColors.orange,
+                                      backgroundColor: SiftixPalette.of(context)
+                                          .orange,
                                     ),
                                     onPressed: () => Navigator.pop(ctx, true),
                                     child: const Text('Clean'),
@@ -334,10 +387,16 @@ class _CleanerScreenState extends State<CleanerScreen> {
                             );
                             if (confirmed == true) {
                               await controller.cleanSelectedItems();
+                              final outcome = controller.lastCleanupOutcome;
+                              if (context.mounted && outcome != null) {
+                                controller.clearToast();
+                                await showCleanupResultSheet(context, outcome);
+                                controller.clearCleanupOutcome();
+                              }
                             }
                           },
                     style: FilledButton.styleFrom(
-                      backgroundColor: SiftixColors.orange,
+                      backgroundColor: SiftixPalette.of(context).orange,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(horizontal: 18),
                       shape: RoundedRectangleBorder(
@@ -375,7 +434,7 @@ class _ModeTabButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? SiftixColors.ink : Colors.transparent,
+      color: selected ? SiftixPalette.of(context).ink : Colors.transparent,
       borderRadius: BorderRadius.circular(SiftixRadii.pill),
       child: InkWell(
         onTap: onTap,
@@ -388,7 +447,9 @@ class _ModeTabButton extends StatelessWidget {
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
-              color: selected ? Colors.white : SiftixColors.inkSecondary,
+              color: selected
+                  ? Colors.white
+                  : SiftixPalette.of(context).inkSecondary,
             ),
           ),
         ),
@@ -411,7 +472,9 @@ class _FilterChipPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? SiftixColors.ink : SiftixColors.surface,
+      color: selected
+          ? SiftixPalette.of(context).ink
+          : SiftixPalette.of(context).surface,
       borderRadius: BorderRadius.circular(SiftixRadii.pill),
       child: InkWell(
         onTap: onTap,
@@ -423,7 +486,9 @@ class _FilterChipPill extends StatelessWidget {
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
-              color: selected ? Colors.white : SiftixColors.inkSecondary,
+              color: selected
+                  ? Colors.white
+                  : SiftixPalette.of(context).inkSecondary,
             ),
           ),
         ),
@@ -433,10 +498,7 @@ class _FilterChipPill extends StatelessWidget {
 }
 
 class _SelectableItemCard extends StatelessWidget {
-  const _SelectableItemCard({
-    required this.item,
-    required this.onToggle,
-  });
+  const _SelectableItemCard({required this.item, required this.onToggle});
 
   final CleanupItem item;
   final VoidCallback onToggle;
@@ -444,7 +506,7 @@ class _SelectableItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: SiftixColors.surface,
+      color: SiftixPalette.of(context).surface,
       borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
       child: InkWell(
         onTap: onToggle,
@@ -455,7 +517,7 @@ class _SelectableItemCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
             border: Border.all(
               color: item.selected
-                  ? SiftixColors.ink.withValues(alpha: 0.16)
+                  ? SiftixPalette.of(context).ink.withValues(alpha: 0.16)
                   : Colors.transparent,
             ),
             boxShadow: SiftixShadows.card,
@@ -484,10 +546,10 @@ class _SelectableItemCard extends StatelessWidget {
                       item.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: SiftixColors.ink,
+                        color: SiftixPalette.of(context).ink,
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -500,8 +562,8 @@ class _SelectableItemCard extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: item.safeToClean
-                                ? SiftixColors.greenSoft
-                                : SiftixColors.orangeSoft,
+                                ? SiftixPalette.of(context).greenSoft
+                                : SiftixPalette.of(context).orangeSoft,
                             borderRadius: BorderRadius.circular(5),
                           ),
                           child: Text(
@@ -510,8 +572,8 @@ class _SelectableItemCard extends StatelessWidget {
                               fontSize: 9,
                               fontWeight: FontWeight.w700,
                               color: item.safeToClean
-                                  ? SiftixColors.green
-                                  : SiftixColors.orange,
+                                  ? SiftixPalette.of(context).green
+                                  : SiftixPalette.of(context).orange,
                             ),
                           ),
                         ),
@@ -521,9 +583,9 @@ class _SelectableItemCard extends StatelessWidget {
                             relativeStoragePath(item.path, folderOnly: true),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
-                              color: SiftixColors.muted,
+                              color: SiftixPalette.of(context).muted,
                             ),
                           ),
                         ),
@@ -538,10 +600,10 @@ class _SelectableItemCard extends StatelessWidget {
                 children: [
                   Text(
                     formatExactBytes(item.sizeBytes),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: SiftixColors.ink,
+                      color: SiftixPalette.of(context).ink,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -550,13 +612,13 @@ class _SelectableItemCard extends StatelessWidget {
                     height: 22,
                     decoration: BoxDecoration(
                       color: item.selected
-                          ? SiftixColors.ink
+                          ? SiftixPalette.of(context).ink
                           : Colors.transparent,
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: item.selected
-                            ? SiftixColors.ink
-                            : SiftixColors.mutedLight,
+                            ? SiftixPalette.of(context).ink
+                            : SiftixPalette.of(context).mutedLight,
                         width: 1.5,
                       ),
                     ),

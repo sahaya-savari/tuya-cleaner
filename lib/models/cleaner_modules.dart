@@ -241,8 +241,9 @@ class DuplicateProgress {
     }
   }
 
-  double? get fraction =>
-      (total > 0 && processed >= 0) ? (processed / total).clamp(0.0, 1.0) : null;
+  double? get fraction => (total > 0 && processed >= 0)
+      ? (processed / total).clamp(0.0, 1.0)
+      : null;
 
   factory DuplicateProgress.fromMap(Map<dynamic, dynamic> map) {
     return DuplicateProgress(
@@ -281,7 +282,9 @@ class DuplicateGroup {
     String preferredFolder = '',
   }) {
     if (paths.length <= 1) return const [];
-    if (isSimilar) return const []; // Similar photos always require manual review.
+    if (isSimilar) {
+      return const []; // Similar photos always require manual review.
+    }
     final keepIndex = pickKeepIndex(
       keepNewest: keepNewest,
       policy: policy,
@@ -302,7 +305,20 @@ class DuplicateGroup {
     final effective = keepNewest ? 'keep_newest' : policy;
     switch (effective) {
       case 'keep_newest':
-        return paths.length - 1;
+      case 'keep_oldest':
+        final dated = [
+          for (var i = 0; i < paths.length; i++)
+            if ((fileMeta[paths[i]]?['lastModifiedMs'] ?? 0) > 0) i,
+        ];
+        if (dated.isNotEmpty) {
+          dated.sort((a, b) {
+            final aTime = fileMeta[paths[a]]!['lastModifiedMs']!;
+            final bTime = fileMeta[paths[b]]!['lastModifiedMs']!;
+            return aTime.compareTo(bTime);
+          });
+          return effective == 'keep_newest' ? dated.last : dated.first;
+        }
+        return effective == 'keep_newest' ? paths.length - 1 : 0;
       case 'keep_shortest':
         var best = 0;
         for (var i = 1; i < paths.length; i++) {
@@ -316,6 +332,13 @@ class DuplicateGroup {
           if (idx >= 0) return idx;
         }
         return 0;
+      case 'keep_primary_storage':
+        final primaryIndex = paths.indexWhere((path) {
+          final normalized = path.replaceAll('\\', '/').toLowerCase();
+          return normalized.startsWith('/storage/emulated/0/') ||
+              normalized.startsWith('/sdcard/');
+        });
+        return primaryIndex >= 0 ? primaryIndex : 0;
       default:
         return 0;
     }
@@ -355,6 +378,7 @@ class AppCacheEntry {
     required this.cacheBytes,
     required this.dataBytes,
     this.cleanablePath = '',
+    this.cleanablePaths = const [],
     this.cleanableBytes = 0,
     this.source = 'storage_stats',
   });
@@ -364,10 +388,17 @@ class AppCacheEntry {
   final int cacheBytes;
   final int dataBytes;
   final String cleanablePath;
+  final List<String> cleanablePaths;
   final int cleanableBytes;
   final String source;
 
-  bool get canCleanDirectly => cleanablePath.isNotEmpty;
+  List<String> get directCachePaths => cleanablePaths.isNotEmpty
+      ? cleanablePaths
+      : cleanablePath.isEmpty
+      ? const []
+      : [cleanablePath];
+
+  bool get canCleanDirectly => directCachePaths.isNotEmpty;
 
   factory AppCacheEntry.fromMap(Map<dynamic, dynamic> map) {
     return AppCacheEntry(
@@ -376,6 +407,9 @@ class AppCacheEntry {
       cacheBytes: (map['cacheBytes'] as num?)?.toInt() ?? 0,
       dataBytes: (map['dataBytes'] as num?)?.toInt() ?? 0,
       cleanablePath: (map['cleanablePath'] as String?) ?? '',
+      cleanablePaths: ((map['cleanablePaths'] as List<dynamic>?) ?? const [])
+          .whereType<String>()
+          .toList(),
       cleanableBytes: (map['cleanableBytes'] as num?)?.toInt() ?? 0,
       source: (map['source'] as String?) ?? 'storage_stats',
     );
@@ -511,10 +545,9 @@ class SqueezeResult {
   final bool needsTrashOriginal;
   final String? reason;
 
-  int get savedBytes =>
-      success && originalBytes > compressedBytes
-          ? originalBytes - compressedBytes
-          : 0;
+  int get savedBytes => success && originalBytes > compressedBytes
+      ? originalBytes - compressedBytes
+      : 0;
 
   factory SqueezeResult.fromMap(Map<dynamic, dynamic> map) {
     return SqueezeResult(
@@ -567,14 +600,14 @@ class CustomCleanerRule {
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'name': name,
-        'extensions': extensions,
-        'nameContains': nameContains,
-        'minSizeBytes': minSizeBytes,
-        'minAgeDays': minAgeDays,
-        'enabled': enabled,
-      };
+    'id': id,
+    'name': name,
+    'extensions': extensions,
+    'nameContains': nameContains,
+    'minSizeBytes': minSizeBytes,
+    'minAgeDays': minAgeDays,
+    'enabled': enabled,
+  };
 
   factory CustomCleanerRule.fromJson(Map<String, dynamic> json) {
     return CustomCleanerRule(
@@ -644,15 +677,15 @@ class SwiperSessionRecord {
   final List<String> trashedUris;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'label': label,
-        'totalItems': totalItems,
-        'currentIndex': currentIndex,
-        'keptCount': keptCount,
-        'trashedCount': trashedCount,
-        'createdAtMs': createdAtMs,
-        'trashedUris': trashedUris,
-      };
+    'id': id,
+    'label': label,
+    'totalItems': totalItems,
+    'currentIndex': currentIndex,
+    'keptCount': keptCount,
+    'trashedCount': trashedCount,
+    'createdAtMs': createdAtMs,
+    'trashedUris': trashedUris,
+  };
 
   factory SwiperSessionRecord.fromJson(Map<String, dynamic> json) {
     return SwiperSessionRecord(
@@ -688,13 +721,13 @@ class CleaningReport {
   final String summary;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'tool': tool,
-        'timestampMs': timestampMs,
-        'itemsAffected': itemsAffected,
-        'bytesFreed': bytesFreed,
-        'summary': summary,
-      };
+    'id': id,
+    'tool': tool,
+    'timestampMs': timestampMs,
+    'itemsAffected': itemsAffected,
+    'bytesFreed': bytesFreed,
+    'summary': summary,
+  };
 
   factory CleaningReport.fromJson(Map<String, dynamic> json) {
     return CleaningReport(
@@ -720,10 +753,10 @@ class SpaceSnapshot {
   final int totalBytes;
 
   Map<String, dynamic> toJson() => {
-        'recordedAtMs': recordedAtMs,
-        'freeBytes': freeBytes,
-        'totalBytes': totalBytes,
-      };
+    'recordedAtMs': recordedAtMs,
+    'freeBytes': freeBytes,
+    'totalBytes': totalBytes,
+  };
 
   factory SpaceSnapshot.fromJson(Map<String, dynamic> json) {
     return SpaceSnapshot(
@@ -795,9 +828,28 @@ class MediaCandidate {
 bool isMediaFilePath(String path) {
   final lower = path.toLowerCase();
   const exts = [
-    '.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.gif', '.bmp', '.avif',
-    '.mp4', '.mkv', '.mov', '.webm', '.avi', '.3gp',
-    '.mp3', '.m4a', '.wav', '.flac', '.ogg', '.opus', '.aac',
+    '.jpg',
+    '.jpeg',
+    '.png',
+    '.webp',
+    '.heic',
+    '.heif',
+    '.gif',
+    '.bmp',
+    '.avif',
+    '.mp4',
+    '.mkv',
+    '.mov',
+    '.webm',
+    '.avi',
+    '.3gp',
+    '.mp3',
+    '.m4a',
+    '.wav',
+    '.flac',
+    '.ogg',
+    '.opus',
+    '.aac',
   ];
   return exts.any(lower.endsWith);
 }

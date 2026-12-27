@@ -44,21 +44,32 @@ class TuyaHomeWidgetProvider : AppWidgetProvider() {
                 "Tap to scan storage"
             }
 
-            val launchIntent = Intent(context, MainActivity::class.java).apply {
+            val scanIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("shortcut_action", "onetap")
             }
-            val pi = PendingIntent.getActivity(
+            val scanPi = PendingIntent.getActivity(
                 context,
                 0,
-                launchIntent,
+                scanIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val reviewIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("shortcut_action", "review")
+            }
+            val reviewPi = PendingIntent.getActivity(
+                context,
+                1,
+                reviewIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
             val views = RemoteViews(context.packageName, R.layout.tuya_home_widget).apply {
                 setTextViewText(R.id.tuya_widget_free, freeLabel)
-                setOnClickPendingIntent(R.id.tuya_widget_root, pi)
-                setOnClickPendingIntent(R.id.tuya_widget_action, pi)
+                setOnClickPendingIntent(R.id.tuya_widget_root, scanPi)
+                setOnClickPendingIntent(R.id.tuya_widget_action, scanPi)
+                setOnClickPendingIntent(R.id.tuya_widget_review, reviewPi)
             }
             mgr.updateAppWidget(id, views)
         }

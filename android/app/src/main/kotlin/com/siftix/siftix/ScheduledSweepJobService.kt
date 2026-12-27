@@ -120,7 +120,7 @@ class ScheduledSweepJobService : JobService() {
         }
         val launch = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("shortcut_action", "onetap")
+            putExtra("shortcut_action", "review")
         }
         val pi = PendingIntent.getActivity(
             this,

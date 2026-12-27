@@ -6,6 +6,7 @@ import '../models/cleaner_modules.dart';
 import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
+import '../widgets/cleanup_result_sheet.dart';
 
 class DeduplicatorScreen extends StatefulWidget {
   const DeduplicatorScreen({
@@ -29,6 +30,7 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
   bool _loading = true;
   bool _needsMediaPerm = false;
   bool _cancelling = false;
+  bool _actionInProgress = false;
   int _scanToken = 0;
   String _policy = 'keep_oldest';
   final TextEditingController _preferredCtrl = TextEditingController();
@@ -205,7 +207,8 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
   }
 
   Future<void> _removeSelected({required bool useTrash}) async {
-    if (_selected.isEmpty) return;
+    if (_selected.isEmpty || _actionInProgress) return;
+    setState(() => _actionInProgress = true);
     final targets = _selected.toList();
     if (useTrash) {
       final res = await widget.bridge.trashMediaByPathsDetailed(
@@ -230,11 +233,36 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
               'Moved ${res.trashedCount} $countWord to Android Trash$skippedNote.';
         });
         _scan();
+        await showCleanupResultSheet(
+          context,
+          CleanupOutcome(
+            deleted: 0,
+            trashed: res.trashedCount,
+            skipped: res.skippedPaths.length,
+            failed: 0,
+            bytesFreed: 0,
+          ),
+          title: 'Duplicate review result',
+        );
       } else {
-        setState(() => _status = res.skippedPaths.isNotEmpty
-            ? 'Trash cancelled or unavailable for ${res.skippedPaths.length} selected files.'
-            : 'Trash cancelled or not supported for these files.');
+        setState(
+          () => _status = res.skippedPaths.isNotEmpty
+              ? 'Trash cancelled or unavailable for ${res.skippedPaths.length} selected files.'
+              : 'Trash cancelled or not supported for these files.',
+        );
+        await showCleanupResultSheet(
+          context,
+          CleanupOutcome(
+            deleted: 0,
+            trashed: 0,
+            skipped: res.skippedPaths.length,
+            failed: res.skippedPaths.isEmpty ? targets.length : 0,
+            bytesFreed: 0,
+          ),
+          title: 'Nothing moved',
+        );
       }
+      if (mounted) setState(() => _actionInProgress = false);
       return;
     }
 
@@ -242,17 +270,40 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: SiftixColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        backgroundColor: SiftixPalette.of(context).surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
           'Delete ${_selected.length} $fileWord forever?',
           style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
         ),
-        content: const Text(
-          'Selected copies will be permanently removed and cannot be undone. One kept copy in each group stays protected.',
-          style: TextStyle(fontSize: 13, color: SiftixColors.inkSecondary),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 360,
+          child: ListView(
+            children: [
+              Text(
+                'This cannot be undone. Review every selected file and the copies that will remain.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: SiftixPalette.of(context).inkSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Selected files (${targets.length})',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              for (final path in targets)
+                _confirmationFileTile(path, selected: true),
+              const SizedBox(height: 8),
+              Text(
+                'Copies remaining (${_keptCopiesFor(targets).length})',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              for (final path in _keptCopiesFor(targets))
+                _confirmationFileTile(path, selected: false),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -261,7 +312,7 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: SiftixColors.danger,
+              backgroundColor: SiftixPalette.of(context).danger,
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
@@ -270,7 +321,10 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (ok != true || !mounted) {
+      if (mounted) setState(() => _actionInProgress = false);
+      return;
+    }
 
     final expectedMeta = _collectExpectedMeta(targets);
     final res = await widget.bridge.deleteFiles(
@@ -284,7 +338,7 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
       itemsAffected: res.deletedCount,
       bytesFreed: res.freedBytes,
       summary:
-          'Deleted ${res.deletedCount}, skipped changed ${res.skippedChanged.length}, skipped protected ${res.skippedProtected.length}',
+          'Deleted ${res.deletedCount}; failed ${res.failedPaths.length}; protected ${res.skippedProtected.length}; changed ${res.skippedChanged.length}',
     );
     final changedNote = res.skippedChanged.isNotEmpty
         ? ' · ${res.skippedChanged.length} skipped (changed since scan)'
@@ -292,8 +346,69 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
     setState(() {
       _status =
           'Freed ${formatExactBytes(res.freedBytes)} (${res.deletedCount} deleted$changedNote).';
+      _actionInProgress = false;
     });
     _scan();
+    await showCleanupResultSheet(
+      context,
+      CleanupOutcome(
+        deleted: res.deletedCount,
+        trashed: 0,
+        skipped: res.skippedProtected.length + res.skippedChanged.length,
+        failed: res.failedPaths.length,
+        bytesFreed: res.freedBytes,
+      ),
+      title: 'Duplicate cleanup result',
+    );
+  }
+
+  List<String> _keptCopiesFor(List<String> targets) => _groups
+      .where((group) => group.paths.any(targets.contains))
+      .expand((group) => group.paths.where((path) => !targets.contains(path)))
+      .toSet()
+      .toList();
+
+  Widget _confirmationFileTile(String path, {required bool selected}) {
+    DuplicateGroup? group;
+    for (final candidate in _groups) {
+      if (candidate.paths.contains(path)) {
+        group = candidate;
+        break;
+      }
+    }
+    final meta = group?.fileMeta[path] ?? const <String, int>{};
+    final parts = path.split(RegExp(r'[/\\]')).where((part) => part.isNotEmpty);
+    final name = parts.isEmpty ? path : parts.last;
+    final extension = name.contains('.')
+        ? name.split('.').last.toUpperCase()
+        : 'Unknown type';
+    final modifiedMs = meta['lastModifiedMs'] ?? 0;
+    final modified = modifiedMs > 0
+        ? DateTime.fromMillisecondsSinceEpoch(modifiedMs)
+              .toLocal()
+              .toString()
+              .substring(0, 16)
+        : 'Date unavailable';
+    final size = meta['sizeBytes'] ?? group?.sizeBytes ?? 0;
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+      leading: Icon(
+        selected ? Icons.delete_outline : Icons.check_circle_outline,
+        color: selected
+            ? SiftixPalette.of(context).danger
+            : SiftixPalette.of(context).green,
+        size: 20,
+      ),
+      title: Text(
+        name,
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text(
+        '$path\n$extension · ${formatExactBytes(size)} · $modified',
+        style: const TextStyle(fontSize: 10.5),
+      ),
+    );
   }
 
   String _formatElapsed(int totalSeconds) {
@@ -312,9 +427,9 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: SiftixColors.canvas,
+        backgroundColor: SiftixPalette.of(context).canvas,
         appBar: AppBar(
-          backgroundColor: SiftixColors.canvas,
+          backgroundColor: SiftixPalette.of(context).canvas,
           surfaceTintColor: Colors.transparent,
           title: Text(
             'Deduplicator',
@@ -365,15 +480,25 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                       ),
                       items: const [
                         DropdownMenuItem(
-                            value: 'keep_oldest', child: Text('Keep oldest')),
+                          value: 'keep_oldest',
+                          child: Text('Keep oldest'),
+                        ),
                         DropdownMenuItem(
-                            value: 'keep_newest', child: Text('Keep newest')),
+                          value: 'keep_newest',
+                          child: Text('Keep newest'),
+                        ),
                         DropdownMenuItem(
-                            value: 'keep_shortest',
-                            child: Text('Keep shortest path')),
+                          value: 'keep_primary_storage',
+                          child: Text('Keep primary storage copy'),
+                        ),
                         DropdownMenuItem(
-                            value: 'preferred_folder',
-                            child: Text('Keep preferred folder')),
+                          value: 'keep_shortest',
+                          child: Text('Keep shortest path'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'preferred_folder',
+                          child: Text('Keep preferred folder'),
+                        ),
                       ],
                       onChanged: (v) {
                         if (v == null) return;
@@ -397,11 +522,15 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                     Row(
                       children: [
                         Text(
-                          'Similarity (${_maxDistance <= 4 ? "Strict" : _maxDistance <= 7 ? "Balanced" : "Loose"} · $_maxDistance)',
-                          style: const TextStyle(
+                          'Similarity (${_maxDistance <= 4
+                              ? "Strict"
+                              : _maxDistance <= 7
+                              ? "Balanced"
+                              : "Loose"} · $_maxDistance)',
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
-                            color: SiftixColors.inkSecondary,
+                            color: SiftixPalette.of(context).inkSecondary,
                           ),
                         ),
                         Expanded(
@@ -410,12 +539,11 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                             min: 2,
                             max: 12,
                             divisions: 10,
-                            activeColor: SiftixColors.ink,
+                            activeColor: SiftixPalette.of(context).ink,
                             onChanged: _loading
                                 ? null
-                                : (v) => setState(
-                                      () => _maxDistance = v.round(),
-                                    ),
+                                : (v) =>
+                                      setState(() => _maxDistance = v.round()),
                             onChangeEnd: _loading ? null : (_) => _scan(),
                           ),
                         ),
@@ -427,7 +555,8 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                       padding: const EdgeInsets.only(top: 8),
                       child: FilledButton(
                         style: FilledButton.styleFrom(
-                            backgroundColor: SiftixColors.ink),
+                          backgroundColor: SiftixPalette.of(context).ink,
+                        ),
                         onPressed: () async {
                           await widget.bridge.requestRuntimePermissions();
                           await _scan();
@@ -441,11 +570,16 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                       margin: const EdgeInsets.only(top: 8),
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: SiftixColors.surface,
+                        color: SiftixPalette.of(context).surface,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: SiftixColors.border),
+                        border: Border.all(
+                          color: SiftixPalette.of(context).border,
+                        ),
                       ),
-                      child: Text(_status!, style: const TextStyle(fontSize: 12)),
+                      child: Text(
+                        _status!,
+                        style: const TextStyle(fontSize: 12),
+                      ),
                     ),
                 ],
               ),
@@ -454,218 +588,231 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
               child: _loading
                   ? _buildProgressPanel()
                   : _groups.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 52,
+                              height: 52,
+                              decoration: BoxDecoration(
+                                color: SiftixPalette.of(context).surfaceSoft,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                _needsMediaPerm
+                                    ? Icons.lock_outline_rounded
+                                    : Icons.check_circle_outline_rounded,
+                                color: _needsMediaPerm
+                                    ? SiftixPalette.of(context).orange
+                                    : SiftixPalette.of(context).green,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              _status ?? 'Ready to scan',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: SiftixPalette.of(context).ink,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            if (!_needsMediaPerm)
+                              FilledButton(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: SiftixPalette.of(context)
+                                      .ink,
+                                ),
+                                onPressed: _scan,
+                                child: const Text('Scan again'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 92),
+                      itemCount: _groups.length,
+                      itemBuilder: (_, idx) {
+                        final g = _groups[idx];
+                        final keepIdx = g.isSimilar
+                            ? -1
+                            : g.pickKeepIndex(
+                                policy: _policy,
+                                preferredFolder: _preferredCtrl.text,
+                              );
+                        return Card(
+                          color: SiftixPalette.of(context).surface,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(
+                              color: SiftixPalette.of(context).border,
+                            ),
+                          ),
+                          child: ExpansionTile(
+                            initiallyExpanded: _groups.length <= 10,
+                            title: Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Container(
-                                  width: 52,
-                                  height: 52,
-                                  decoration: const BoxDecoration(
-                                    color: SiftixColors.surfaceSoft,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    _needsMediaPerm
-                                        ? Icons.lock_outline_rounded
-                                        : Icons.check_circle_outline_rounded,
-                                    color: _needsMediaPerm
-                                        ? SiftixColors.orange
-                                        : SiftixColors.green,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
                                 Text(
-                                  _status ?? 'Ready to scan',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
+                                  '${g.paths.length} ${g.isSimilar ? "similar photos" : "exact copies"}',
+                                  style: TextStyle(
                                     fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: SiftixColors.ink,
+                                    fontWeight: FontWeight.w700,
+                                    color: SiftixPalette.of(context).ink,
                                   ),
                                 ),
-                                const SizedBox(height: 12),
-                                if (!_needsMediaPerm)
-                                  FilledButton(
-                                    style: FilledButton.styleFrom(
-                                        backgroundColor: SiftixColors.ink),
-                                    onPressed: _scan,
-                                    child: const Text('Scan again'),
+                                if (g.isSimilar)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: SiftixPalette.of(context)
+                                          .orangeSoft,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      'Review only',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: SiftixPalette.of(context).orange,
+                                      ),
+                                    ),
                                   ),
                               ],
                             ),
-                          ),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 92),
-                          itemCount: _groups.length,
-                          itemBuilder: (_, idx) {
-                            final g = _groups[idx];
-                            final keepIdx = g.isSimilar
-                                ? -1
-                                : g.pickKeepIndex(
-                                    policy: _policy,
-                                    preferredFolder: _preferredCtrl.text,
-                                  );
-                            return Card(
-                              color: SiftixColors.surface,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                side:
-                                    const BorderSide(color: SiftixColors.border),
+                            subtitle: Text(
+                              '${formatExactBytes(g.sizeBytes)} each · ${formatExactBytes(g.reclaimableBytes)} savable${g.paths.isNotEmpty ? " · ${middleEllipsisFilename(g.paths.first, maxChars: 22)}" : ""}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: SiftixPalette.of(context).muted,
                               ),
-                              child: ExpansionTile(
-                                initiallyExpanded: _groups.length <= 10,
-                                title: Wrap(
-                                  spacing: 6,
-                                  runSpacing: 4,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Text(
-                                      '${g.paths.length} ${g.isSimilar ? "similar photos" : "exact copies"}',
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: SiftixColors.ink,
-                                      ),
-                                    ),
-                                    if (g.isSimilar)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: SiftixColors.orangeSoft,
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                        ),
-                                        child: const Text(
-                                          'Review only',
+                            ),
+                            children: List.generate(g.paths.length, (i) {
+                              final p = g.paths[i];
+                              final sel = _selected.contains(p);
+                              final isKeeper = i == keepIdx;
+                              final isProtected = widget.controller
+                                  .isPathProtected(p);
+                              return Container(
+                                color: sel
+                                    ? SiftixPalette.of(context).orangeSoft
+                                          .withValues(alpha: 0.45)
+                                    : isKeeper
+                                    ? SiftixPalette.of(context).greenSoft
+                                          .withValues(alpha: 0.35)
+                                    : Colors.transparent,
+                                child: CheckboxListTile(
+                                  dense: true,
+                                  value: sel,
+                                  activeColor: SiftixPalette.of(context).orange,
+                                  title: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          middleEllipsisFilename(
+                                            p,
+                                            maxChars: 24,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w700,
-                                            color: SiftixColors.orange,
+                                            fontSize: 12,
+                                            fontWeight: isKeeper
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: isKeeper
+                                                ? SiftixPalette.of(context)
+                                                      .green
+                                                : SiftixPalette.of(context).ink,
                                           ),
                                         ),
                                       ),
-                                  ],
-                                ),
-                                subtitle: Text(
-                                  '${formatExactBytes(g.sizeBytes)} each · ${formatExactBytes(g.reclaimableBytes)} savable${g.paths.isNotEmpty ? " · ${middleEllipsisFilename(g.paths.first, maxChars: 22)}" : ""}',
-                                  style: const TextStyle(
-                                      fontSize: 11, color: SiftixColors.muted),
-                                ),
-                                children: List.generate(g.paths.length, (i) {
-                                  final p = g.paths[i];
-                                  final sel = _selected.contains(p);
-                                  final isKeeper = i == keepIdx;
-                                  final isProtected =
-                                      widget.controller.isPathProtected(p);
-                                  return Container(
-                                    color: sel
-                                        ? SiftixColors.orangeSoft
-                                            .withValues(alpha: 0.45)
-                                        : isKeeper
-                                            ? SiftixColors.greenSoft
-                                                .withValues(alpha: 0.35)
-                                            : Colors.transparent,
-                                    child: CheckboxListTile(
-                                      dense: true,
-                                      value: sel,
-                                      activeColor: SiftixColors.orange,
-                                      title: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              middleEllipsisFilename(p,
-                                                  maxChars: 24),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: isKeeper
-                                                    ? FontWeight.w700
-                                                    : FontWeight.w500,
-                                                color: isKeeper
-                                                    ? SiftixColors.green
-                                                    : SiftixColors.ink,
-                                              ),
+                                      if (isKeeper) ...[
+                                        const SizedBox(width: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 7,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: SiftixPalette.of(context)
+                                                .greenSoft,
+                                            borderRadius: BorderRadius.circular(
+                                              99,
+                                            ),
+                                            border: Border.all(
+                                              color: SiftixPalette.of(context)
+                                                  .green
+                                                  .withValues(alpha: 0.35),
                                             ),
                                           ),
-                                          if (isKeeper) ...[
-                                            const SizedBox(width: 6),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 7,
-                                                vertical: 2,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: SiftixColors.greenSoft,
-                                                borderRadius:
-                                                    BorderRadius.circular(99),
-                                                border: Border.all(
-                                                  color: SiftixColors.green
-                                                      .withValues(alpha: 0.35),
-                                                ),
-                                              ),
-                                              child: const Text(
-                                                'Keep',
-                                                style: TextStyle(
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: SiftixColors.green,
-                                                ),
-                                              ),
+                                          child: Text(
+                                            'Keep',
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                              color: SiftixPalette.of(context)
+                                                  .green,
                                             ),
-                                          ] else if (isProtected) ...[
-                                            const SizedBox(width: 6),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 6,
-                                                vertical: 2,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: SiftixColors.blueSoft,
-                                                borderRadius:
-                                                    BorderRadius.circular(99),
-                                              ),
-                                              child: const Text(
-                                                'Protected',
-                                                style: TextStyle(
-                                                  fontSize: 9.5,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: SiftixColors.blue,
-                                                ),
-                                              ),
+                                          ),
+                                        ),
+                                      ] else if (isProtected) ...[
+                                        const SizedBox(width: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: SiftixPalette.of(context)
+                                                .blueSoft,
+                                            borderRadius: BorderRadius.circular(
+                                              99,
                                             ),
-                                          ],
-                                        ],
-                                      ),
-                                      subtitle: Text(
-                                        relativeStoragePath(p,
-                                            folderOnly: true),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                            fontSize: 10.5,
-                                            color: SiftixColors.muted),
-                                      ),
-                                      onChanged: isProtected
-                                          ? null
-                                          : (_) => _toggleFile(g, p),
+                                          ),
+                                          child: Text(
+                                            'Protected',
+                                            style: TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: SiftixPalette.of(context)
+                                                  .blue,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  subtitle: Text(
+                                    relativeStoragePath(p, folderOnly: true),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: SiftixPalette.of(context).muted,
                                     ),
-                                  );
-                                }),
-                              ),
-                            );
-                          },
-                        ),
+                                  ),
+                                  onChanged: isProtected || _actionInProgress
+                                      ? null
+                                      : (_) => _toggleFile(g, p),
+                                ),
+                              );
+                            }),
+                          ),
+                        );
+                      },
+                    ),
             ),
           ],
         ),
@@ -678,7 +825,9 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: () => _removeSelected(useTrash: false),
+                          onPressed: _actionInProgress
+                              ? null
+                              : () => _removeSelected(useTrash: false),
                           child: Text('Delete (${_selected.length})'),
                         ),
                       ),
@@ -686,10 +835,12 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                       Expanded(
                         child: FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: SiftixColors.orange,
+                            backgroundColor: SiftixPalette.of(context).orange,
                             foregroundColor: Colors.white,
                           ),
-                          onPressed: () => _removeSelected(useTrash: true),
+                          onPressed: _actionInProgress
+                              ? null
+                              : () => _removeSelected(useTrash: true),
                           child: Text('Trash (${_selected.length})'),
                         ),
                       ),
@@ -706,8 +857,8 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
     final countLabel = p.total > 0
         ? '${p.processed} / ${p.total} files'
         : p.processed > 0
-            ? '${p.processed} files scanned'
-            : 'Scanning accessible folders…';
+        ? '${p.processed} files scanned'
+        : 'Scanning accessible folders…';
     final elapsedLabel = _formatElapsed(_elapsedSec);
 
     return Center(
@@ -717,7 +868,7 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
           width: double.infinity,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: SiftixColors.surface,
+            color: SiftixPalette.of(context).surface,
             borderRadius: BorderRadius.circular(SiftixRadii.card),
             boxShadow: SiftixShadows.card,
           ),
@@ -727,60 +878,63 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
             children: [
               Row(
                 children: [
-                  const SizedBox(
+                  SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.2,
-                      color: SiftixColors.orange,
+                      color: SiftixPalette.of(context).orange,
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       _cancelling ? 'Stopping scan…' : p.stageLabel,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: SiftixColors.ink,
+                        color: SiftixPalette.of(context).ink,
                       ),
                     ),
                   ),
                   Text(
                     elapsedLabel,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
-                      color: SiftixColors.muted,
+                      color: SiftixPalette.of(context).muted,
                       fontFeatures: SiftixTheme.tabularNumbers,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               ClipRRect(
                 borderRadius: BorderRadius.circular(99),
                 child: LinearProgressIndicator(
                   value: p.fraction,
                   minHeight: 7,
-                  backgroundColor: SiftixColors.surfaceMuted,
-                  color: SiftixColors.orange,
+                  backgroundColor: SiftixPalette.of(context).surfaceMuted,
+                  color: SiftixPalette.of(context).orange,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Text(
                 countLabel,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  color: SiftixColors.inkSecondary,
+                  color: SiftixPalette.of(context).inkSecondary,
                   fontFeatures: SiftixTheme.tabularNumbers,
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Large videos or slower storage can take a moment. You can cancel safely anytime.',
-                style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: SiftixPalette.of(context).muted,
+                ),
               ),
               const SizedBox(height: 16),
               Align(

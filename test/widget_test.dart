@@ -10,68 +10,88 @@ import 'package:siftix/state/cleaner_controller.dart';
 import 'package:siftix/theme/siftix_theme.dart';
 
 void main() {
-  testWidgets('Tuya renders onboarding, home screen, and switches across tabs',
-      (tester) async {
-    await tester.pumpWidget(const SiftixApp());
-    await tester.pumpAndSettle();
-
-    // First launch shows Welcome onboarding with Terms & Privacy links.
-    if (find.text('Welcome to $kAppName').evaluate().isNotEmpty) {
-      expect(find.text('Terms'), findsOneWidget);
-      expect(find.text('Privacy Policy'), findsOneWidget);
-      await tester.tap(find.text('Skip for now'));
+  testWidgets(
+    'Tuya renders onboarding, home screen, and switches across tabs',
+    (tester) async {
+      await tester.pumpWidget(const SiftixApp());
       await tester.pumpAndSettle();
-    }
+      expect(tester.takeException(), isNull, reason: 'initial launch layout');
 
-    expect(find.text(kAppName), findsOneWidget);
-    expect(find.text('Scan Phone'), findsOneWidget);
-    expect(find.text('Tools'), findsOneWidget);
-    expect(find.text('Free space'), findsOneWidget);
-    expect(find.text('Last scan'), findsOneWidget);
-    expect(find.text('To review'), findsOneWidget);
-    expect(find.text('Reclaimable'), findsOneWidget);
+      // First launch shows Welcome onboarding with Terms & Privacy links.
+      if (find.text('Welcome to $kAppName').evaluate().isNotEmpty) {
+        expect(find.text('Terms'), findsOneWidget);
+        expect(find.text('Privacy Policy'), findsOneWidget);
+        await tester.tap(find.text('Skip for now'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'welcome dismiss');
+      }
 
-    await tester.tap(find.bySemanticsLabel('Clean'));
-    await tester.pumpAndSettle();
-    expect(find.text('Review queue is empty'), findsOneWidget);
-    await tester.tap(find.text('Modules (6)'));
-    await tester.pumpAndSettle();
-    expect(find.text('Access & diagnostics'), findsNothing); // hidden when no native bridge
-    expect(find.text('Quick tools'), findsOneWidget);
-    expect(find.text('Cleaning modules'), findsOneWidget);
-    expect(find.text('Large Files'), findsOneWidget);
-    expect(find.text('AppCleaner'), findsOneWidget);
-    expect(find.text('Deduplicator'), findsOneWidget);
-    expect(find.text('CorpseFinder'), findsOneWidget);
-    expect(find.text('SystemCleaner'), findsOneWidget);
+      expect(find.text(kAppName), findsOneWidget);
+      expect(find.text('Scan Phone'), findsOneWidget);
+      expect(find.text('Tools'), findsOneWidget);
+      expect(find.text('Free space'), findsOneWidget);
+      expect(find.text('Last scan'), findsOneWidget);
+      expect(find.text('To review'), findsOneWidget);
+      expect(find.text('Reclaimable'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'Home layout');
 
-    await tester.tap(find.bySemanticsLabel('Schedule'));
-    await tester.pumpAndSettle();
-    expect(find.text('Schedule'), findsWidgets);
+      await tester.drag(find.byType(PageView), const Offset(-280, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Review queue is empty'), findsOneWidget);
+      await tester.drag(find.byType(PageView), const Offset(280, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Scan Phone'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Settings'));
-    await tester.pumpAndSettle();
-    expect(find.text('Device & Settings'), findsOneWidget);
-    final devicesList = find.byType(Scrollable).last;
-    await tester.scrollUntilVisible(
-      find.text('Protected Paths'),
-      300,
-      scrollable: devicesList,
-    );
-    expect(find.text('Protected Paths'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Privacy Policy'),
-      300,
-      scrollable: devicesList,
-    );
-    expect(find.text('Open Source & Collaborate'), findsOneWidget);
-    expect(find.text('Terms & Conditions'), findsOneWidget);
-    expect(find.text('Privacy Policy'), findsOneWidget);
-  });
+      await tester.tap(find.bySemanticsLabel('Clean'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'Clean tab layout');
+      expect(find.text('Review queue is empty'), findsOneWidget);
+      await tester.tap(find.text('Modules (6)'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'Modules layout');
+      expect(
+        find.text('Access & diagnostics'),
+        findsNothing,
+      ); // hidden when no native bridge
+      expect(find.text('Quick tools'), findsOneWidget);
+      expect(find.text('Cleaning modules'), findsOneWidget);
+      expect(find.text('Large Files'), findsOneWidget);
+      expect(find.text('AppCleaner'), findsOneWidget);
+      expect(find.text('Deduplicator'), findsOneWidget);
+      expect(find.text('CorpseFinder'), findsOneWidget);
+      expect(find.text('SystemCleaner'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Schedule'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'Schedule layout');
+      expect(find.text('Schedule'), findsWidgets);
+
+      await tester.tap(find.bySemanticsLabel('Settings'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'Settings layout');
+      expect(find.text('Device & Settings'), findsOneWidget);
+      final devicesList = find.byType(Scrollable).last;
+      await tester.scrollUntilVisible(
+        find.text('Protected Paths'),
+        300,
+        scrollable: devicesList,
+      );
+      expect(find.text('Protected Paths'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Privacy Policy'),
+        300,
+        scrollable: devicesList,
+      );
+      expect(find.text('Open Source & Collaborate'), findsOneWidget);
+      expect(find.text('Terms & Conditions'), findsOneWidget);
+      expect(find.text('Privacy Policy'), findsOneWidget);
+    },
+  );
 
   test('CleanerController switches simulated device and adds schedule', () {
-    final controller =
-        CleanerController(repository: SimulatedStorageRepository());
+    final controller = CleanerController(
+      repository: SimulatedStorageRepository(),
+    );
     expect(controller.devices.length, greaterThanOrEqualTo(4));
 
     controller.selectDevice('dev_sd');
@@ -93,10 +113,7 @@ void main() {
       pathPrefix: '/Documents',
       note: 'Protect docs',
     );
-    expect(
-      docsRule.matches('/storage/emulated/0/Documents/report.pdf'),
-      true,
-    );
+    expect(docsRule.matches('/storage/emulated/0/Documents/report.pdf'), true);
     expect(
       docsRule.matches('/storage/emulated/0/DocumentsBackup/tmp.log'),
       false,
@@ -106,8 +123,9 @@ void main() {
       true,
     );
 
-    final controller =
-        CleanerController(repository: SimulatedStorageRepository());
+    final controller = CleanerController(
+      repository: SimulatedStorageRepository(),
+    );
     controller.selectDevice('dev_pixel');
     final initialCount = controller.filteredItems.length;
 
@@ -130,8 +148,11 @@ void main() {
     );
     expect(group.reclaimableBytes, 2 * 1024 * 1024);
 
-    const single =
-        DuplicateGroup(hash: 'only', sizeBytes: 5000, paths: ['/a.jpg']);
+    const single = DuplicateGroup(
+      hash: 'only',
+      sizeBytes: 5000,
+      paths: ['/a.jpg'],
+    );
     expect(single.reclaimableBytes, 0);
 
     const squeeze = SqueezeResult(

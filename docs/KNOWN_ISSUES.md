@@ -1,19 +1,25 @@
-# Known Issues & Blockers — Tuya Cleaner
+# Known Issues and Blockers
 
-## Blockers
-1. **Release signing missing (`Blocked`):** All APKs are debug-signed (`CN=Android Debug`, `db6c8a91…cadd0`) because no private keystore credentials are configured.
-2. **Authorized Shizuku unavailable (`Blocked`):** Shizuku is installed but stopped on `CPH2569`; not started without permission.
-3. **Cleanly reference app unavailable (`Blocked`):** No Cleanly APK, installer, or official link supplied.
+## Release blockers
 
-## Untested Areas
-- Live synthetic Review Queue deletion & Media Squeeze encoding/cancel (deferred to owner's device to guarantee zero personal data risk).
-- Clean `armeabi-v7a` device install, physical Android 16 hardware run, 24h `ScheduledSweepJobService` trigger, and device reboot persistence.
-- `SystemCleaner` & `CorpseFinder` standalone screenshots on `CPH2569` (skipped when owner switched foreground to YouTube so active app was not interrupted).
-- `Media Squeeze`, `Swiper`, and `AppControl` screenshots omitted from the shareable package for user privacy (personal DCIM photos/filenames and installed app list).
+1. **Production signing continuity is unverified.** This workspace has no production keystore. Release packaging fails closed, and the APK built here is debug-signed.
+2. **Physical-device coverage is incomplete.** The current build was installed and launched on an API 37 emulator. This does not cover OEM storage permissions, Android 9–16 behavior, codecs, reboot persistence, Shizuku, or notification timing on hardware.
+3. **Media codec fixtures are incomplete.** EXIF/orientation, HEIC, corrupt input, low-space, and encoder failure cases still need synthetic device tests.
+4. **Supply-chain checks remain open.** Dependency vulnerability and secret scans were not run.
+5. **Android lint is blocked by dependency resolution in this environment.** `:app:lintDebug` could not resolve AndroidX test and Robolectric dependencies because `dl.google.com` DNS was unavailable.
 
-## Technical Debt & Platform Notes
-- **24 `material.dart` deprecation infos:** `flutter analyze` has **0 errors, 0 warnings**, and 24 informational deprecation notices.
-- **AGP 9 warnings:** Legacy `android.builtInKotlin=false` / `android.newDsl=false` warnings during Gradle config.
-- **Windows Kotlin daemon cache lock:** `:shared_preferences_android` requires `"-Pkotlin.incremental=false"` on CLI when cache locks occur.
-- **Root-only system paths:** `/data/data/<pkg>/`, `/data/anr`, `/data/tombstones`, `/data/system/*`, `/cache`, `/data/dalvik-cache` remain excluded by no-root design.
-- **Git hygiene:** Working tree has 36 modified tracked files plus untracked additions/artifacts; nothing committed, pushed, or merged yet.
+## Current quality notes
+
+- Flutter tests: 35 passed.
+- Flutter analysis: zero errors; 32 informational notices remain, chiefly Flutter Material import deprecations and existing async/style notices.
+- `dart format --output=none --set-exit-if-changed lib test`: passed with no changed files.
+- Android debug build and Kotlin unit-test task: passed.
+- Gradle reports AGP 9 legacy variant API and plugin configuration deprecations.
+- Trash availability depends on Android version and provider permissions. Cancelled or unavailable MediaStore Trash requests leave the source in place.
+- SAF document deletion is permanent because generic document providers do not expose Android MediaStore Trash semantics; the app asks for explicit confirmation.
+- Android scoped-storage limits remain. Android/data, Android/obb, app caches, APKs, and other categories depend on access grants or optional Shizuku.
+- Calendar entries are saved in-app cleanup plans. The scheduled Android job scans and notifies; it does not delete.
+- The app tour is a short guided dialog with replay in Settings, not an anchored spotlight tour.
+- `File` checks reduce path and symlink risk but cannot make a multi-file deletion atomic against concurrent filesystem changes.
+
+See [the test matrix](audit/TEST_MATRIX.md), [compatibility matrix](audit/ANDROID_COMPATIBILITY_MATRIX.md), and [release readiness](audit/RELEASE_READINESS.md) for evidence and remaining work.

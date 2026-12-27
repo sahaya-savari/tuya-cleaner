@@ -1,6 +1,8 @@
 # Screenshot Index — Tuya Cleaner (Android 15, OnePlus CPH2569)
+> **Historical evidence:** This report describes an earlier source/build checkpoint and is not validation of the current audit branch. See [the current audit](audit/PRODUCTION_SECURITY_AUDIT.md) and [release readiness](audit/RELEASE_READINESS.md).
 
-> **Note:** To keep the Git repository lightweight, the 29 PNG files indexed below are archived externally in `TUYA_CLEANER_COMPLETE_REVIEW_PACKAGE.zip` rather than committed to Git.
+
+> **Note:** To keep the Git repository lightweight, the 29 PNG files indexed below are archived externally in `D:\model rea\deliverables\TUYA_CLEANER_COMPLETE_REVIEW_PACKAGE.zip` rather than committed to Git.
 
 All **29 genuine screenshots** below were captured live from physical **OnePlus `CPH2569`** (`5a1f8528`, Android 15 / SDK 35, `1080×2412`, `480 dpi`, `font_scale=1.15`). **Zero mockups, zero edits, zero personal photos, zero personal app lists, and zero personal filenames.**
 

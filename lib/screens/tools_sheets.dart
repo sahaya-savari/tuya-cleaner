@@ -11,7 +11,7 @@ Future<void> showCustomRulesSheet(
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: SiftixColors.canvas,
+    backgroundColor: SiftixPalette.of(context).canvas,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -37,11 +37,14 @@ Future<void> showCustomRulesSheet(
                         const Text(
                           'Custom Cleaner Rules',
                           style: TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.w700),
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         FilledButton.icon(
                           style: FilledButton.styleFrom(
-                              backgroundColor: SiftixColors.ink),
+                            backgroundColor: SiftixPalette.of(context).ink,
+                          ),
                           onPressed: () =>
                               _showAddCustomRuleDialog(ctx, controller),
                           icon: const Icon(Icons.add_rounded, size: 17),
@@ -52,22 +55,23 @@ Future<void> showCustomRulesSheet(
                     const SizedBox(height: 8),
                     Expanded(
                       child: rules.isEmpty
-                          ? const Center(
+                          ? Center(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
                                     Icons.rule_rounded,
                                     size: 32,
-                                    color: SiftixColors.mutedLight,
+                                    color: SiftixPalette.of(context).mutedLight,
                                   ),
                                   SizedBox(height: 8),
                                   Text(
                                     'No custom rules yet. Match by extension (e.g. bak, old) or filename keyword.',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: SiftixColors.muted),
+                                      fontSize: 12.5,
+                                      color: SiftixPalette.of(context).muted,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -80,23 +84,26 @@ Future<void> showCustomRulesSheet(
                                 return Container(
                                   margin: const EdgeInsets.only(bottom: 8),
                                   decoration: BoxDecoration(
-                                    color: SiftixColors.surface,
+                                    color: SiftixPalette.of(context).surface,
                                     borderRadius: BorderRadius.circular(14),
-                                    border:
-                                        Border.all(color: SiftixColors.border),
+                                    border: Border.all(
+                                      color: SiftixPalette.of(context).border,
+                                    ),
                                   ),
                                   child: ListTile(
                                     title: Text(
                                       r.name,
                                       style: const TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w600),
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                     subtitle: Text(
                                       'ext: ${r.extensions.isEmpty ? "any" : r.extensions.join(", ")} · name: ${r.nameContains.isEmpty ? "any" : r.nameContains} · ≥${r.minAgeDays}d',
-                                      style: const TextStyle(
-                                          fontSize: 11,
-                                          color: SiftixColors.muted),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: SiftixPalette.of(context).muted,
+                                      ),
                                     ),
                                     trailing: Row(
                                       mainAxisSize: MainAxisSize.min,
@@ -108,8 +115,9 @@ Future<void> showCustomRulesSheet(
                                         ),
                                         IconButton(
                                           icon: const Icon(
-                                              Icons.delete_outline_rounded,
-                                              size: 18),
+                                            Icons.delete_outline_rounded,
+                                            size: 18,
+                                          ),
                                           onPressed: () =>
                                               controller.removeCustomRule(r.id),
                                         ),
@@ -144,9 +152,11 @@ Future<void> _showAddCustomRuleDialog(
     context: context,
     builder: (dialogCtx) {
       return AlertDialog(
-        backgroundColor: SiftixColors.surface,
-        title: const Text('New Custom Rule',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        backgroundColor: SiftixPalette.of(context).surface,
+        title: const Text(
+          'New Custom Rule',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -171,7 +181,9 @@ Future<void> _showAddCustomRuleDialog(
             TextField(
               controller: ageCtrl,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Minimum age (days)'),
+              decoration: const InputDecoration(
+                labelText: 'Minimum age (days)',
+              ),
             ),
           ],
         ),
@@ -181,7 +193,9 @@ Future<void> _showAddCustomRuleDialog(
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: SiftixColors.ink),
+            style: FilledButton.styleFrom(
+              backgroundColor: SiftixPalette.of(context).ink,
+            ),
             onPressed: () {
               final exts = extCtrl.text
                   .split(',')
@@ -215,7 +229,7 @@ Future<void> showReportsSheet(
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: SiftixColors.canvas,
+    backgroundColor: SiftixPalette.of(context).canvas,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -241,7 +255,9 @@ Future<void> showReportsSheet(
                         const Text(
                           'Cleaning Reports',
                           style: TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.w700),
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         if (reports.isNotEmpty)
                           TextButton(
@@ -253,22 +269,23 @@ Future<void> showReportsSheet(
                     const SizedBox(height: 8),
                     Expanded(
                       child: reports.isEmpty
-                          ? const Center(
+                          ? Center(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
                                     Icons.history_rounded,
                                     size: 32,
-                                    color: SiftixColors.mutedLight,
+                                    color: SiftixPalette.of(context).mutedLight,
                                   ),
                                   SizedBox(height: 8),
                                   Text(
                                     'No cleaning reports yet. Completed actions appear here.',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: SiftixColors.muted),
+                                      fontSize: 12.5,
+                                      color: SiftixPalette.of(context).muted,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -281,31 +298,35 @@ Future<void> showReportsSheet(
                                 return Container(
                                   margin: const EdgeInsets.only(bottom: 8),
                                   decoration: BoxDecoration(
-                                    color: SiftixColors.surface,
+                                    color: SiftixPalette.of(context).surface,
                                     borderRadius: BorderRadius.circular(14),
-                                    border:
-                                        Border.all(color: SiftixColors.border),
+                                    border: Border.all(
+                                      color: SiftixPalette.of(context).border,
+                                    ),
                                   ),
                                   child: ListTile(
                                     dense: true,
                                     title: Text(
                                       rep.tool,
                                       style: const TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700),
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                     subtitle: Text(
                                       rep.summary,
-                                      style: const TextStyle(
-                                          fontSize: 11.5,
-                                          color: SiftixColors.muted),
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: SiftixPalette.of(context).muted,
+                                      ),
                                     ),
                                     trailing: Text(
                                       formatExactBytes(rep.bytesFreed),
-                                      style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: SiftixColors.green),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: SiftixPalette.of(context).green,
+                                      ),
                                     ),
                                   ),
                                 );

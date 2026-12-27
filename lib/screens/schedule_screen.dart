@@ -13,8 +13,18 @@ class ScheduleScreen extends StatelessWidget {
   final CleanerController controller;
 
   static const _monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December',
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
   ];
   static const _dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -35,7 +45,12 @@ class ScheduleScreen extends StatelessWidget {
     final monthLabel = '${_monthNames[now.month - 1]} ${now.year}';
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 132),
+      padding: const EdgeInsets.fromLTRB(
+        SiftixSpacing.screen,
+        SiftixSpacing.md,
+        SiftixSpacing.screen,
+        132,
+      ),
       children: [
         // Top Header (matches right screen of reference image)
         Row(
@@ -45,12 +60,12 @@ class ScheduleScreen extends StatelessWidget {
               icon: Icons.arrow_back_ios_new_rounded,
               onTap: () => controller.setTab(0),
             ),
-            const Text(
+            Text(
               'Schedule',
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
-                color: SiftixColors.ink,
+                color: SiftixPalette.of(context).ink,
                 letterSpacing: -0.2,
               ),
             ),
@@ -60,9 +75,9 @@ class ScheduleScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         _LiveSchedulerStatusCard(controller: controller),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
 
         // Month selector + Device chip
         Row(
@@ -72,43 +87,46 @@ class ScheduleScreen extends StatelessWidget {
               children: [
                 Text(
                   monthLabel,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,
-                    color: SiftixColors.ink,
+                    color: SiftixPalette.of(context).ink,
                   ),
                 ),
                 const SizedBox(width: 4),
-                const Icon(
+                Icon(
                   Icons.unfold_more_rounded,
                   size: 16,
-                  color: SiftixColors.muted,
+                  color: SiftixPalette.of(context).muted,
                 ),
               ],
             ),
             const SizedBox(width: 8),
             Flexible(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                  color: SiftixColors.surface,
+                  color: SiftixPalette.of(context).surface,
                   borderRadius: BorderRadius.circular(SiftixRadii.pill),
                 ),
                 child: Text(
                   controller.currentDevice.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: SiftixColors.inkSecondary,
+                    color: SiftixPalette.of(context).inkSecondary,
                   ),
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
 
         // 7-Day Horizontal Strip
         Row(
@@ -121,7 +139,9 @@ class ScheduleScreen extends StatelessWidget {
                 width: 44,
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: active ? SiftixColors.surface : Colors.transparent,
+                  color: active
+                      ? SiftixPalette.of(context).surface
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                   boxShadow: active ? SiftixShadows.card : null,
                 ),
@@ -133,8 +153,8 @@ class ScheduleScreen extends StatelessWidget {
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
                         color: active
-                            ? SiftixColors.ink
-                            : SiftixColors.mutedLight,
+                            ? SiftixPalette.of(context).ink
+                            : SiftixPalette.of(context).mutedLight,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -142,9 +162,10 @@ class ScheduleScreen extends StatelessWidget {
                       days[i].date,
                       style: TextStyle(
                         fontSize: 13.5,
-                        fontWeight:
-                            active ? FontWeight.w700 : FontWeight.w600,
-                        color: active ? SiftixColors.ink : SiftixColors.muted,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                        color: active
+                            ? SiftixPalette.of(context).ink
+                            : SiftixPalette.of(context).muted,
                       ),
                     ),
                   ],
@@ -153,45 +174,48 @@ class ScheduleScreen extends StatelessWidget {
             );
           }),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
 
         // Vertical Hourly Timeline
         if (tasks.isEmpty)
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: SiftixColors.surface,
+              color: SiftixPalette.of(context).surface,
               borderRadius: BorderRadius.circular(SiftixRadii.card),
               boxShadow: SiftixShadows.card,
             ),
             child: Column(
               children: [
-                const Icon(
+                Icon(
                   Icons.event_available_rounded,
                   size: 32,
-                  color: SiftixColors.mutedLight,
+                  color: SiftixPalette.of(context).mutedLight,
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Text(
-                  'No scan reminders on ${days[controller.selectedDayIndex].label}',
+                  'No cleanup plan on ${days[controller.selectedDayIndex].label}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Add a reminder note for ${days[controller.selectedDayIndex].label}, or configure automatic background scans above.',
+                  'Save an in-app plan to review later. The automatic background scan above only scans and notifies; it never cleans files.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12, color: SiftixColors.muted),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: SiftixPalette.of(context).muted,
+                  ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 FilledButton(
                   onPressed: () => showAddScheduleDialog(context, controller),
                   style: FilledButton.styleFrom(
-                    backgroundColor: SiftixColors.ink,
+                    backgroundColor: SiftixPalette.of(context).ink,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(SiftixRadii.pill),
                     ),
                   ),
-                  child: const Text('Add reminder'),
+                  child: const Text('Add plan'),
                 ),
               ],
             ),
@@ -201,8 +225,8 @@ class ScheduleScreen extends StatelessWidget {
             final hourLabel = task.startHour > 12
                 ? '${task.startHour - 12} PM'
                 : task.startHour == 12
-                    ? '12 PM'
-                    : '${task.startHour} AM';
+                ? '12 PM'
+                : '${task.startHour} AM';
             return Padding(
               padding: const EdgeInsets.only(bottom: 14),
               child: Row(
@@ -214,10 +238,10 @@ class ScheduleScreen extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 12),
                       child: Text(
                         hourLabel,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: SiftixColors.mutedLight,
+                          color: SiftixPalette.of(context).mutedLight,
                         ),
                       ),
                     ),
@@ -277,7 +301,7 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: SiftixColors.surface,
+          backgroundColor: SiftixPalette.of(context).surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
@@ -292,17 +316,24 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: enabled,
-                title: const Text('Enable background scan',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                subtitle: const Text(
+                title: const Text(
+                  'Enable background scan',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
                   'Notifies you when reviewable files are found. Never deletes automatically.',
-                  style: TextStyle(fontSize: 11, color: SiftixColors.muted),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: SiftixPalette.of(context).muted,
+                  ),
                 ),
                 onChanged: (v) => setDialogState(() => enabled = v),
               ),
               const SizedBox(height: 8),
-              const Text('Repeat every',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              const Text(
+                'Repeat every',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 6),
               Wrap(
                 spacing: 8,
@@ -324,8 +355,10 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: requireCharging,
-                title: const Text('Only while charging',
-                    style: TextStyle(fontSize: 13)),
+                title: const Text(
+                  'Only while charging',
+                  style: TextStyle(fontSize: 13),
+                ),
                 onChanged: (v) =>
                     setDialogState(() => requireCharging = v ?? true),
               ),
@@ -337,7 +370,9 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: SiftixColors.ink),
+              style: FilledButton.styleFrom(
+                backgroundColor: SiftixPalette.of(context).ink,
+              ),
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('Save'),
             ),
@@ -373,14 +408,17 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: SiftixColors.surface,
+        color: SiftixPalette.of(context).surface,
         borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
-        border: Border.all(color: SiftixColors.border),
+        border: Border.all(color: SiftixPalette.of(context).border),
       ),
       child: Row(
         children: [
-          const Icon(Icons.schedule_rounded,
-              color: SiftixColors.ink, size: 20),
+          Icon(
+            Icons.schedule_rounded,
+            color: SiftixPalette.of(context).ink,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -391,14 +429,18 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
                       ? 'Auto-Scan ON (every ${st?.intervalHours ?? 24}h${st?.requireCharging == true ? ", charging" : ""})'
                       : 'Auto-Scan OFF · Paused',
                   style: const TextStyle(
-                      fontSize: 12.5, fontWeight: FontWeight.w700),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 Text(
                   st?.enabled == true
                       ? '$lastText · Android battery rules may delay exact run time.'
                       : '$lastText · Scans only and never deletes files automatically.',
-                  style:
-                      const TextStyle(fontSize: 11, color: SiftixColors.muted),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: SiftixPalette.of(context).muted,
+                  ),
                 ),
               ],
             ),
@@ -422,7 +464,7 @@ class _HeaderCircleBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: SiftixColors.surface,
+      color: SiftixPalette.of(context).surface,
       shape: const CircleBorder(),
       child: InkWell(
         onTap: onTap,
@@ -434,7 +476,7 @@ class _HeaderCircleBtn extends StatelessWidget {
             shape: BoxShape.circle,
             boxShadow: SiftixShadows.card,
           ),
-          child: Icon(icon, size: 17, color: SiftixColors.ink),
+          child: Icon(icon, size: 17, color: SiftixPalette.of(context).ink),
         ),
       ),
     );
@@ -457,7 +499,7 @@ class _TimelineTaskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: SiftixColors.surface,
+      color: SiftixPalette.of(context).surface,
       borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
       child: InkWell(
         onTap: onToggleExpand,
@@ -493,10 +535,10 @@ class _TimelineTaskCard extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 task.title,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w700,
-                                  color: SiftixColors.ink,
+                                  color: SiftixPalette.of(context).ink,
                                 ),
                               ),
                             ),
@@ -508,13 +550,13 @@ class _TimelineTaskCard extends StatelessWidget {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: SiftixColors.surfaceSoft,
+                                  color: SiftixPalette.of(context).surfaceSoft,
                                   borderRadius: BorderRadius.circular(99),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.more_horiz_rounded,
                                   size: 14,
-                                  color: SiftixColors.muted,
+                                  color: SiftixPalette.of(context).muted,
                                 ),
                               ),
                             ),
@@ -530,13 +572,14 @@ class _TimelineTaskCard extends StatelessWidget {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: SiftixColors.surfaceSoft,
+                                    color: SiftixPalette.of(context)
+                                        .surfaceSoft,
                                     borderRadius: BorderRadius.circular(99),
                                   ),
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.delete_outline_rounded,
                                     size: 14,
-                                    color: SiftixColors.muted,
+                                    color: SiftixPalette.of(context).muted,
                                   ),
                                 ),
                               ),
@@ -546,9 +589,9 @@ class _TimelineTaskCard extends StatelessWidget {
                         const SizedBox(height: 1),
                         Text(
                           task.status.label,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
-                            color: SiftixColors.muted,
+                            color: SiftixPalette.of(context).muted,
                           ),
                         ),
                       ],
@@ -556,7 +599,7 @@ class _TimelineTaskCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   const SizedBox(width: 13),
@@ -574,18 +617,18 @@ class _TimelineTaskCard extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  const Icon(
+                  Icon(
                     Icons.access_time_rounded,
                     size: 12,
-                    color: SiftixColors.mutedLight,
+                    color: SiftixPalette.of(context).mutedLight,
                   ),
                   const SizedBox(width: 4),
                   Text(
                     task.timeRange,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w500,
-                      color: SiftixColors.muted,
+                      color: SiftixPalette.of(context).muted,
                     ),
                   ),
                 ],
@@ -596,15 +639,17 @@ class _TimelineTaskCard extends StatelessWidget {
                   margin: const EdgeInsets.only(top: 12, left: 13),
                   padding: const EdgeInsets.all(11),
                   decoration: BoxDecoration(
-                    color: SiftixColors.surfaceSoft,
+                    color: SiftixPalette.of(context).surfaceSoft,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: SiftixColors.divider),
+                    border: Border.all(
+                      color: SiftixPalette.of(context).divider,
+                    ),
                   ),
                   child: Text(
                     task.description,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: SiftixColors.inkSecondary,
+                      color: SiftixPalette.of(context).inkSecondary,
                       height: 1.4,
                     ),
                   ),

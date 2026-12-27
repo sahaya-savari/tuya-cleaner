@@ -243,8 +243,7 @@ class SimulatedStorageRepository implements StorageScannerRepository {
         id: 'sch_1',
         deviceId: 'dev_pixel',
         title: 'Quick cache sweep',
-        description:
-            'Clears safe browser, social, and streaming temp caches before the workday begins.',
+        description: 'Clears safe browser, social, and streaming temp caches before the workday begins.',
         dayIndex: 3, // Thu
         startHour: 9,
         endHour: 10,
@@ -256,8 +255,7 @@ class SimulatedStorageRepository implements StorageScannerRepository {
         id: 'sch_2',
         deviceId: 'dev_pixel',
         title: 'Leftover folder check',
-        description:
-            'Scans Android/data and OBB directories for orphaned assets left behind after uninstalling apps.',
+        description: 'Scans Android/data and OBB directories for orphaned assets left behind after uninstalling apps.',
         dayIndex: 3,
         startHour: 12,
         endHour: 13,
@@ -269,8 +267,7 @@ class SimulatedStorageRepository implements StorageScannerRepository {
         id: 'sch_3',
         deviceId: 'dev_pixel',
         title: 'Deep SD card analysis',
-        description:
-            'Reviews duplicate photos, bloated .thumbnails databases, and old APK archives. Approval required before removing media.',
+        description: 'Reviews duplicate photos, bloated .thumbnails databases, and old APK archives. Approval required before removing media.',
         dayIndex: 3,
         startHour: 14,
         endHour: 18,
@@ -287,8 +284,7 @@ class SimulatedStorageRepository implements StorageScannerRepository {
         id: 'sch_4',
         deviceId: 'dev_pixel',
         title: 'Evening report sync',
-        description:
-            'Syncs reclaimed storage summary across all paired devices in Siftix.',
+        description: 'Syncs reclaimed storage summary across all paired devices in Siftix.',
         dayIndex: 3,
         startHour: 19,
         endHour: 20,
@@ -300,8 +296,7 @@ class SimulatedStorageRepository implements StorageScannerRepository {
         id: 'sch_5',
         deviceId: 'dev_sd',
         title: 'SD thumbnail purge',
-        description:
-            'Removes stale hidden thumbnail caches without touching original RAW or JPEG files.',
+        description: 'Removes stale hidden thumbnail caches without touching original RAW or JPEG files.',
         dayIndex: 3,
         startHour: 10,
         endHour: 11,
@@ -314,8 +309,7 @@ class SimulatedStorageRepository implements StorageScannerRepository {
         id: 'sch_6',
         deviceId: 'dev_iphone',
         title: 'Safari & screenshot review',
-        description:
-            'Flags duplicate screenshots and clears temporary web cache safely.',
+        description: 'Flags duplicate screenshots and clears temporary web cache safely.',
         dayIndex: 3,
         startHour: 15,
         endHour: 16,

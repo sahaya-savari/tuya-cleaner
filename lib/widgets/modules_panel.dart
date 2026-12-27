@@ -12,13 +12,10 @@ import '../screens/tools_sheets.dart';
 import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
+import 'cleanup_result_sheet.dart';
 
 class ModulesPanel extends StatefulWidget {
-  const ModulesPanel({
-    super.key,
-    required this.controller,
-    this.bridge,
-  });
+  const ModulesPanel({super.key, required this.controller, this.bridge});
 
   final CleanerController controller;
   final NativeStorageBridge? bridge;
@@ -38,6 +35,8 @@ class _ModulesPanelState extends State<ModulesPanel> {
   List<StorageVolumeInfo> _volumes = const [];
   List<MediaBreakdownItem> _breakdown = const [];
   List<DirectoryEntry> _dirEntries = const [];
+  String _storagePath = '';
+  final List<String> _storagePathStack = [];
   List<AppCacheEntry> _appCaches = const [];
   List<DuplicateGroup> _duplicates = const [];
   List<DuplicateGroup> _similarPhotos = const [];
@@ -73,6 +72,288 @@ class _ModulesPanelState extends State<ModulesPanel> {
       .map((e) => e.pathPrefix)
       .toList();
 
+  void _showSystemRuleDetails(Map<String, dynamic> finding) {
+    final title = (finding['ruleTitle'] as String?) ?? 'Cleaner rule';
+    final explanation =
+        (finding['explanation'] as String?) ??
+        'Review this candidate before removing it.';
+    final provenance =
+        (finding['provenance'] as String?) ?? 'Tuya local scan heuristic.';
+    final reviewRequired = (finding['reviewRequired'] as bool?) ?? true;
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: SiftixPalette.of(context).surface,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title, style: Theme.of(sheetContext).textTheme.titleLarge),
+              const SizedBox(height: 10),
+              Text(explanation),
+              const SizedBox(height: 14),
+              Text(
+                reviewRequired
+                    ? 'Review this item before selecting it for cleanup.'
+                    : 'This is a low-risk local heuristic; the delete step still rechecks protected paths.',
+                style: TextStyle(
+                  color: SiftixPalette.of(context).inkSecondary,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Source: $provenance',
+                style: TextStyle(
+                  color: SiftixPalette.of(context).muted,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showAppCacheDetails(AppCacheEntry app) {
+    final hasDirectPath = app.canCleanDirectly && app.cleanableBytes > 0;
+    final source = app.source.contains('shizuku')
+        ? 'Android reported app storage and Tuya could inspect this app’s public Android/data cache through Shizuku.'
+        : 'Android StorageStats reported this app’s cache estimate. Its private cache directory is not directly exposed to Tuya.';
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: SiftixPalette.of(context).surface,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                app.appLabel,
+                style: Theme.of(sheetContext).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                app.packageName,
+                style: TextStyle(
+                  color: SiftixPalette.of(context).muted,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text('Reported cache: ${formatExactBytes(app.cacheBytes)}'),
+              if (hasDirectPath) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '${app.directCachePaths.length} public cache path(s): ${formatExactBytes(app.cleanableBytes)}',
+                ),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                source,
+                style: TextStyle(
+                  color: SiftixPalette.of(context).inkSecondary,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Private app data is not included in cleanup. Android may need to open the app’s system settings when direct cache access is unavailable.',
+                style: TextStyle(
+                  color: SiftixPalette.of(context).inkSecondary,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showCorpseDetails(Map<String, dynamic> finding) {
+    final confidence = finding['confidence'] == 'likely'
+        ? 'Likely leftover'
+        : 'Possible leftover';
+    final reason =
+        finding['confidenceReason'] as String? ??
+        'The folder matched a package-like name. Check its contents before cleanup.';
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: SiftixPalette.of(context).surface,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                confidence,
+                style: Theme.of(sheetContext).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 10),
+              Text(reason),
+              const SizedBox(height: 12),
+              Text(
+                'Package: ${finding['packageName'] ?? finding['name']}\nLocation: ${finding['path']}',
+                style: TextStyle(
+                  color: SiftixPalette.of(context).muted,
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Confidence is a scan-time hint. Tuya never auto-selects these folders; the package and path are checked again when cleanup runs.',
+                style: TextStyle(
+                  color: SiftixPalette.of(context).inkSecondary,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showAllAppCaches() {
+    var query = '';
+    var directOnly = false;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: SiftixPalette.of(context).surface,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, updateSheet) {
+          final normalizedQuery = query.trim().toLowerCase();
+          final visible = _appCaches.where((app) {
+            final matchesQuery =
+                normalizedQuery.isEmpty ||
+                app.appLabel.toLowerCase().contains(normalizedQuery) ||
+                app.packageName.toLowerCase().contains(normalizedQuery);
+            return matchesQuery && (!directOnly || app.canCleanDirectly);
+          }).toList();
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.sizeOf(context).height * 0.82,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'App caches',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      autofocus: false,
+                      onChanged: (value) => updateSheet(() => query = value),
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search_rounded),
+                        hintText: 'Find an app',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('All'),
+                          selected: !directOnly,
+                          onSelected: (_) =>
+                              updateSheet(() => directOnly = false),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Direct access'),
+                          selected: directOnly,
+                          onSelected: (_) =>
+                              updateSheet(() => directOnly = true),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Expanded(
+                      child: visible.isEmpty
+                          ? const Center(child: Text('No matching apps'))
+                          : ListView.builder(
+                              itemCount: visible.length,
+                              itemBuilder: (context, index) {
+                                final app = visible[index];
+                                final selected =
+                                    app.canCleanDirectly &&
+                                    _selectedPaths.contains(app.cleanablePath);
+                                return ListTile(
+                                  dense: true,
+                                  leading: selected
+                                      ? Icon(
+                                          Icons.check_circle_rounded,
+                                          color: SiftixPalette.of(context)
+                                              .orange,
+                                        )
+                                      : Icon(
+                                          Icons.apps_rounded,
+                                          color: SiftixPalette.of(context)
+                                              .inkSecondary,
+                                        ),
+                                  title: Text(
+                                    app.appLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Text(
+                                    app.canCleanDirectly
+                                        ? '${app.packageName} · direct cache path'
+                                        : '${app.packageName} · system settings action',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  trailing: Text(
+                                    formatExactBytes(app.cacheBytes),
+                                  ),
+                                  onTap: () {
+                                    if (app.canCleanDirectly) {
+                                      _toggleAppCacheTargets(
+                                        app.directCachePaths,
+                                      );
+                                      updateSheet(() {});
+                                    } else {
+                                      Navigator.of(sheetContext).pop();
+                                      _bridge.armClearCacheForApp(
+                                        app.packageName,
+                                      );
+                                    }
+                                  },
+                                  onLongPress: () => _showAppCacheDetails(app),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _refreshCapabilities() async {
     final res = await _bridge.getCapabilities();
     if (!mounted || !res.supported) return;
@@ -93,17 +374,20 @@ class _ModulesPanelState extends State<ModulesPanel> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: SiftixColors.surface,
+        backgroundColor: SiftixPalette.of(context).surface,
         title: const Text(
           'Trim internal app caches?',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
-        content: const Text(
+        content: Text(
           'Asks Android (via Shizuku, no root required) to trim eligible temporary app caches.\n\n'
           '• Does not normally remove app logins or databases.\n'
           '• May clear temporary offline content (apps may re-download it).\n'
           '• Does not guarantee foreground apps are skipped.',
-          style: TextStyle(fontSize: 12.5, color: SiftixColors.inkSecondary),
+          style: TextStyle(
+            fontSize: 12.5,
+            color: SiftixPalette.of(context).inkSecondary,
+          ),
         ),
         actions: [
           TextButton(
@@ -111,7 +395,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: SiftixColors.ink),
+            style: FilledButton.styleFrom(
+              backgroundColor: SiftixPalette.of(context).ink,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Trim Caches'),
           ),
@@ -240,8 +526,11 @@ class _ModulesPanelState extends State<ModulesPanel> {
       case CleanerModuleType.storageAnalyzer:
         final vols = await _bridge.getVolumes();
         final media = await _bridge.getStorageBreakdown();
-        final dirs =
-            await _bridge.listDirectoryEntries(exclusions: _activeExclusions);
+        final initialPath = vols.data.isNotEmpty ? vols.data.first.path : '';
+        final dirs = await _bridge.listDirectoryEntries(
+          path: initialPath,
+          exclusions: _activeExclusions,
+        );
         if (vols.data.isNotEmpty) {
           final primary = vols.data.first;
           widget.controller.recordSpaceSnapshot(
@@ -254,6 +543,8 @@ class _ModulesPanelState extends State<ModulesPanel> {
         setState(() {
           _volumes = vols.data;
           _breakdown = media.data;
+          _storagePathStack.clear();
+          _storagePath = initialPath;
           _dirEntries = dirs.data;
           _statusMessage = vols.supported
               ? 'Read ${vols.data.length} volume(s), ${media.data.length} categories & ${dirs.data.length} top entries.'
@@ -270,7 +561,8 @@ class _ModulesPanelState extends State<ModulesPanel> {
         setState(() {
           _appCaches = res.data;
           _needsUsageAccess = res.needsPermission;
-          _statusMessage = res.message ??
+          _statusMessage =
+              res.message ??
               (res.supported
                   ? 'Found ${res.data.length} app(s) with measurable cache${res.shizukuUsed ? " (Shizuku ready to clean Android/data caches)" : ""}.'
                   : 'Run on Android device to inspect live app caches.');
@@ -290,12 +582,14 @@ class _ModulesPanelState extends State<ModulesPanel> {
           ),
         );
       case CleanerModuleType.corpseFinder:
-        final res =
-            await _bridge.scanCorpseFolders(exclusions: _activeExclusions);
+        final res = await _bridge.scanCorpseFolders(
+          exclusions: _activeExclusions,
+        );
         if (!mounted) return;
         setState(() {
           _corpseFolders = res.data;
-          _statusMessage = res.message ??
+          _statusMessage =
+              res.message ??
               (res.supported
                   ? 'Found ${res.data.length} orphaned folder(s).'
                   : 'Run on Android device to inspect Android/data & obb.');
@@ -341,7 +635,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
   }
 
   Future<void> _scanSimilarPhotos() async {
-    setState(() => _statusMessage = 'Scanning visually similar photos (dHash)...');
+    setState(
+      () => _statusMessage = 'Scanning visually similar photos (dHash)...',
+    );
     final res = await _bridge.scanSimilarPhotos(exclusions: _activeExclusions);
     if (!mounted) return;
     setState(() {
@@ -352,27 +648,68 @@ class _ModulesPanelState extends State<ModulesPanel> {
     });
   }
 
+  Future<void> _openStoragePath(String path, {bool reset = false}) async {
+    if (path.isEmpty) return;
+    final res = await _bridge.listDirectoryEntries(
+      path: path,
+      exclusions: _activeExclusions,
+    );
+    if (!mounted) return;
+    setState(() {
+      if (reset) {
+        _storagePathStack.clear();
+      } else if (_storagePath.isNotEmpty && _storagePath != path) {
+        _storagePathStack.add(_storagePath);
+      }
+      _storagePath = path;
+      _dirEntries = res.data;
+      _statusMessage = res.supported
+          ? 'Opened ${res.data.length} entries in ${path.split('/').last}.'
+          : res.message;
+    });
+  }
+
+  Future<void> _openStorageParent() async {
+    if (_storagePathStack.isEmpty) return;
+    final parent = _storagePathStack.last;
+    final res = await _bridge.listDirectoryEntries(
+      path: parent,
+      exclusions: _activeExclusions,
+    );
+    if (!mounted) return;
+    setState(() {
+      _storagePathStack.removeLast();
+      _storagePath = parent;
+      _dirEntries = res.data;
+      _statusMessage =
+          'Opened ${res.data.length} entries in ${parent.split('/').last}.';
+    });
+  }
+
   Future<void> _confirmAndDeleteSelected() async {
     if (_selectedPaths.isEmpty) return;
     final targets = _selectedPaths.toList()..sort();
     final hasAndroidRestricted = targets.any(
       (p) => p.contains('/Android/data/') || p.contains('/Android/obb/'),
     );
-    final previewLines = targets.take(6).map((p) => '• $p').join('\n');
-    final extraCount = targets.length > 6 ? '\n…and ${targets.length - 6} more' : '';
+    final previewLines = targets.map((p) => '• $p').join('\n');
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: SiftixColors.surface,
-        title: Text('Permanently delete ${targets.length} item(s)?',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        backgroundColor: SiftixPalette.of(context).surface,
+        title: Text(
+          'Permanently delete ${targets.length} item(s)?',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
         content: SingleChildScrollView(
           child: Text(
-            '${hasAndroidRestricted ? "⚠ Includes Android/data or Android/obb paths (Shizuku deletion is PERMANENT and cannot use Android Trash). Installed apps' non-cache data is blocked automatically.\n\n" : ""}'
+            '${hasAndroidRestricted ? "âš  Includes Android/data or Android/obb paths (Shizuku deletion is PERMANENT and cannot use Android Trash). Installed apps' non-cache data is blocked automatically.\n\n" : ""}'
             'Protected Paths and symlinks are always skipped. Selected paths:\n'
-            '$previewLines$extraCount',
-            style: const TextStyle(
-                fontSize: 12, color: SiftixColors.inkSecondary),
+            '$previewLines',
+            style: TextStyle(
+              fontSize: 12,
+              color: SiftixPalette.of(context).inkSecondary,
+            ),
           ),
         ),
         actions: [
@@ -381,7 +718,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: SiftixColors.orange),
+            style: FilledButton.styleFrom(
+              backgroundColor: SiftixPalette.of(context).orange,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Delete Permanently'),
           ),
@@ -411,6 +750,17 @@ class _ModulesPanelState extends State<ModulesPanel> {
       _statusMessage =
           'Freed ${formatExactBytes(res.freedBytes)} (${res.deletedCount} deleted, ${res.failedPaths.length} failed, ${res.skippedProtected.length} protected).';
     });
+    await showCleanupResultSheet(
+      context,
+      CleanupOutcome(
+        deleted: res.deletedCount,
+        trashed: 0,
+        skipped: res.skippedProtected.length + res.skippedChanged.length,
+        failed: res.failedPaths.length,
+        bytesFreed: res.freedBytes,
+      ),
+      title: 'Deep Cleaner result',
+    );
   }
 
   Future<void> _exportBackup() async {
@@ -418,8 +768,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
     final ok = await _bridge.exportBackupJson(json);
     if (!mounted) return;
     setState(() {
-      _statusMessage =
-          ok ? 'Backup exported successfully.' : 'Backup export cancelled or unavailable.';
+      _statusMessage = ok
+          ? 'Backup exported successfully.'
+          : 'Backup export cancelled or unavailable.';
     });
   }
 
@@ -453,7 +804,8 @@ class _ModulesPanelState extends State<ModulesPanel> {
     if (!mounted) return;
     setState(() {
       _safItems = res.data;
-      _statusMessage = 'Found ${res.data.length} file(s) inside granted SAF folder.';
+      _statusMessage =
+          'Found ${res.data.length} file(s) inside granted SAF folder.';
     });
   }
 
@@ -475,10 +827,33 @@ class _ModulesPanelState extends State<ModulesPanel> {
       setState(() {
         _selectedPaths.removeAll(media);
         _systemJunk.removeWhere((e) => media.contains(e['path']));
-        _statusMessage = 'Moved ${media.length} file(s) to Trash (30-day recovery).';
+        _statusMessage =
+            'Moved ${media.length} file(s) to Trash (30-day recovery).';
       });
+      await showCleanupResultSheet(
+        context,
+        CleanupOutcome(
+          deleted: 0,
+          trashed: media.length,
+          skipped: 0,
+          failed: 0,
+          bytesFreed: 0,
+        ),
+        title: 'Trash result',
+      );
     } else {
       setState(() => _statusMessage = 'Trash cancelled or unsupported.');
+      await showCleanupResultSheet(
+        context,
+        CleanupOutcome(
+          deleted: 0,
+          trashed: 0,
+          skipped: media.length,
+          failed: media.length,
+          bytesFreed: 0,
+        ),
+        title: 'Nothing moved',
+      );
     }
   }
 
@@ -491,7 +866,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
     final controller = messenger.showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: SiftixColors.ink,
+        backgroundColor: SiftixPalette.of(context).ink,
         duration: const Duration(seconds: 4),
         margin: const EdgeInsets.fromLTRB(20, 0, 20, 92),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -503,7 +878,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
         ),
         action: SnackBarAction(
           label: 'View',
-          textColor: SiftixColors.orange,
+          textColor: SiftixPalette.of(context).orange,
           onPressed: () {
             _snackTimer?.cancel();
             final ctx = _resultsKey.currentContext;
@@ -537,6 +912,18 @@ class _ModulesPanelState extends State<ModulesPanel> {
     });
   }
 
+  void _toggleAppCacheTargets(List<String> paths) {
+    if (paths.isEmpty) return;
+    setState(() {
+      final allSelected = paths.every(_selectedPaths.contains);
+      if (allSelected) {
+        _selectedPaths.removeAll(paths);
+      } else {
+        _selectedPaths.addAll(paths);
+      }
+    });
+  }
+
   void _toggleSafUri(String uri) {
     setState(() {
       if (_selectedSafUris.contains(uri)) {
@@ -553,21 +940,25 @@ class _ModulesPanelState extends State<ModulesPanel> {
         .where((f) => _selectedSafUris.contains('${f['uri']}'))
         .toList();
     if (targets.isEmpty) return;
-    final preview = targets.take(8).map((f) => '• ${f['name']}').join('\n');
-    final extra = targets.length > 8 ? '\n…and ${targets.length - 8} more' : '';
+    final preview = targets
+        .map((f) => '• ${f['name']} (${f['docId'] ?? f['uri']})')
+        .join('\n');
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: SiftixColors.surface,
+        backgroundColor: SiftixPalette.of(context).surface,
         title: Text(
           'Delete ${targets.length} SAF file(s)?',
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
         content: Text(
           'Selected SAF files will be deleted permanently (cannot use Android Trash):\n\n'
-          '$preview$extra',
-          style: const TextStyle(fontSize: 12, color: SiftixColors.inkSecondary),
+          '$preview',
+          style: TextStyle(
+            fontSize: 12,
+            color: SiftixPalette.of(context).inkSecondary,
+          ),
         ),
         actions: [
           TextButton(
@@ -575,7 +966,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: SiftixColors.orange),
+            style: FilledButton.styleFrom(
+              backgroundColor: SiftixPalette.of(context).orange,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Delete'),
           ),
@@ -610,6 +1003,17 @@ class _ModulesPanelState extends State<ModulesPanel> {
           ? 'Deleted ${deleted.length} file(s) via SAF.'
           : 'Deleted ${deleted.length}, failed ${failed.length}: ${failed.take(3).join(", ")}';
     });
+    await showCleanupResultSheet(
+      context,
+      CleanupOutcome(
+        deleted: deleted.length,
+        trashed: 0,
+        skipped: 0,
+        failed: failed.length,
+        bytesFreed: 0,
+      ),
+      title: 'SAF cleanup result',
+    );
   }
 
   String _shizukuLabel(DeviceCapabilities c) {
@@ -628,14 +1032,14 @@ class _ModulesPanelState extends State<ModulesPanel> {
       children: [
         // Access & Diagnostics Card (clearly separated from Cleaning Tools)
         if (caps != null) ...[
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(left: 2, bottom: 6),
             child: Text(
               'Access & diagnostics',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: SiftixColors.muted,
+                color: SiftixPalette.of(context).muted,
               ),
             ),
           ),
@@ -644,9 +1048,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
             decoration: BoxDecoration(
-              color: SiftixColors.surface,
+              color: SiftixPalette.of(context).surface,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: SiftixColors.border),
+              border: Border.all(color: SiftixPalette.of(context).border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -658,10 +1062,11 @@ class _ModulesPanelState extends State<ModulesPanel> {
                       Expanded(
                         child: Text(
                           'Android ${caps.release} · ${_shizukuLabel(caps)}',
-                          style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: SiftixColors.ink),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: SiftixPalette.of(context).ink,
+                          ),
                         ),
                       ),
                       Icon(
@@ -669,164 +1074,197 @@ class _ModulesPanelState extends State<ModulesPanel> {
                             ? Icons.expand_less_rounded
                             : Icons.expand_more_rounded,
                         size: 18,
-                        color: SiftixColors.muted,
+                        color: SiftixPalette.of(context).muted,
                       ),
                     ],
                   ),
                 ),
                 if (_capsExpanded) ...[
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    if (!caps.hasMediaPermission ||
-                        !caps.hasNotificationPermission)
-                      ActionChip(
-                        label: const Text('Grant Permissions',
-                            style: TextStyle(fontSize: 11)),
-                        onPressed: () async {
-                          await _bridge.requestRuntimePermissions();
-                          await _refreshCapabilities();
-                        },
-                      ),
-                    if (caps.shizukuRunning && !caps.shizukuPermissionGranted)
-                      ActionChip(
-                        label: const Text('Authorize Shizuku',
-                            style: TextStyle(fontSize: 11)),
-                        onPressed: () async {
-                          await _bridge.requestShizukuPermission();
-                          await _refreshCapabilities();
-                        },
-                      ),
-                    if (caps.shizukuInstalled && !caps.shizukuRunning)
-                      ActionChip(
-                        label: const Text('Shizuku: Stopped',
-                            style: TextStyle(fontSize: 11)),
-                        onPressed: () {
-                          const msg =
-                              'Open the Shizuku app and start it (Wireless Debugging) to unlock Android/data caches & Trim Caches.';
-                          setState(() => _statusMessage = msg);
-                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                            SnackBar(
-                              behavior: SnackBarBehavior.floating,
-                              backgroundColor: SiftixColors.ink,
-                              margin: const EdgeInsets.fromLTRB(20, 0, 20, 92),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (!caps.hasMediaPermission ||
+                          !caps.hasNotificationPermission)
+                        ActionChip(
+                          label: const Text(
+                            'Grant Permissions',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          onPressed: () async {
+                            await _bridge.requestRuntimePermissions();
+                            await _refreshCapabilities();
+                          },
+                        ),
+                      if (caps.shizukuRunning && !caps.shizukuPermissionGranted)
+                        ActionChip(
+                          label: const Text(
+                            'Authorize Shizuku',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          onPressed: () async {
+                            await _bridge.requestShizukuPermission();
+                            await _refreshCapabilities();
+                          },
+                        ),
+                      if (caps.shizukuInstalled && !caps.shizukuRunning)
+                        ActionChip(
+                          label: const Text(
+                            'Shizuku: Stopped',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          onPressed: () {
+                            const msg =
+                                'Open the Shizuku app and start it (Wireless Debugging) to unlock Android/data caches & Trim Caches.';
+                            setState(() => _statusMessage = msg);
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                              SnackBar(
+                                behavior: SnackBarBehavior.floating,
+                                backgroundColor: SiftixPalette.of(context).ink,
+                                margin: const EdgeInsets.fromLTRB(
+                                  20,
+                                  0,
+                                  20,
+                                  92,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                content: const Text(
+                                  msg,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.white,
+                                  ),
+                                ),
                               ),
-                              content: const Text(
-                                msg,
+                            );
+                          },
+                        ),
+                      if (!caps.hasUsageAccess)
+                        ActionChip(
+                          label: const Text(
+                            'Usage Access',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          onPressed: _bridge.openUsageAccessSettings,
+                        ),
+                      if (!caps.hasAllFilesAccess && caps.scopedStorageActive)
+                        ActionChip(
+                          label: const Text(
+                            'All-Files Access',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          onPressed: _bridge.openAllFilesSettings,
+                        ),
+                      ActionChip(
+                        label: const Text(
+                          'Pick SAF Folder',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                        onPressed: () async {
+                          final uri = await _bridge.pickSafFolder();
+                          if (uri != null) {
+                            setState(
+                              () => _statusMessage = 'Granted SAF folder: $uri',
+                            );
+                            _refreshCapabilities();
+                          }
+                        },
+                      ),
+                      ActionChip(
+                        label: Text(
+                          caps.uninstallWatcherEnabled
+                              ? 'Uninstall Watcher: ON'
+                              : 'Uninstall Watcher: OFF',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        onPressed: () async {
+                          await _bridge.setUninstallWatcherEnabled(
+                            !caps.uninstallWatcherEnabled,
+                          );
+                          await _refreshCapabilities();
+                        },
+                      ),
+                      ActionChip(
+                        label: Text(
+                          caps.accessibilityEnabled
+                              ? 'Cache Helper (ACS): ON'
+                              : 'Cache Helper (ACS)',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        onPressed: () async {
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              backgroundColor: SiftixPalette.of(context)
+                                  .surface,
+                              title: const Text(
+                                'Optional Accessibility Helper',
                                 style: TextStyle(
-                                    fontSize: 12, color: Colors.white),
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
+                              content: Text(
+                                'This optional helper only taps "Storage" and "Clear cache" '
+                                'when you manually trigger it. It never reads or sends screen text.\n\n'
+                                'Note: Prefer Shizuku "Trim Caches" when available. Accessibility '
+                                'services are intended primarily for accessibility tools and require '
+                                'special justification for Google Play submissions.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: SiftixPalette.of(context).inkSecondary,
+                                ),
+                              ),
+                              actions: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(ctx, false),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: SiftixPalette.of(
+                                          context,
+                                        ).ink,
+                                      ),
+                                      onPressed: () => Navigator.pop(ctx, true),
+                                      child: const Text('Open Settings'),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           );
+                          if (ok == true) {
+                            _bridge.openAccessibilitySettings();
+                          }
                         },
                       ),
-                    if (!caps.hasUsageAccess)
-                      ActionChip(
-                        label: const Text('Usage Access',
-                            style: TextStyle(fontSize: 11)),
-                        onPressed: _bridge.openUsageAccessSettings,
-                      ),
-                    if (!caps.hasAllFilesAccess && caps.scopedStorageActive)
-                      ActionChip(
-                        label: const Text('All-Files Access',
-                            style: TextStyle(fontSize: 11)),
-                        onPressed: _bridge.openAllFilesSettings,
-                      ),
-                    ActionChip(
-                      label: const Text('Pick SAF Folder',
-                          style: TextStyle(fontSize: 11)),
-                      onPressed: () async {
-                        final uri = await _bridge.pickSafFolder();
-                        if (uri != null) {
-                          setState(
-                              () => _statusMessage = 'Granted SAF folder: $uri');
-                          _refreshCapabilities();
-                        }
-                      },
-                    ),
-                    ActionChip(
-                      label: Text(
-                        caps.uninstallWatcherEnabled
-                            ? 'Uninstall Watcher: ON'
-                            : 'Uninstall Watcher: OFF',
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                      onPressed: () async {
-                        await _bridge.setUninstallWatcherEnabled(
-                            !caps.uninstallWatcherEnabled);
-                        await _refreshCapabilities();
-                      },
-                    ),
-                    ActionChip(
-                      label: Text(
-                        caps.accessibilityEnabled
-                            ? 'Cache Helper (ACS): ON'
-                            : 'Cache Helper (ACS)',
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                      onPressed: () async {
-                        final ok = await showDialog<bool>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            backgroundColor: SiftixColors.surface,
-                            title: const Text(
-                              'Optional Accessibility Helper',
-                              style: TextStyle(
-                                  fontSize: 16, fontWeight: FontWeight.w700),
-                            ),
-                            content: const Text(
-                              'This optional helper only taps "Storage" and "Clear cache" '
-                              'when you manually trigger it. It never reads or sends screen text.\n\n'
-                              'Note: Prefer Shizuku "Trim Caches" when available. Accessibility '
-                              'services are intended primarily for accessibility tools and require '
-                              'special justification for Google Play submissions.',
-                              style: TextStyle(
-                                  fontSize: 12,
-                                  color: SiftixColors.inkSecondary),
-                            ),
-                            actions: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(ctx, false),
-                                    child: const Text('Cancel'),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  FilledButton(
-                                    style: FilledButton.styleFrom(
-                                        backgroundColor: SiftixColors.ink),
-                                    onPressed: () => Navigator.pop(ctx, true),
-                                    child: const Text('Open Settings'),
-                                  ),
-                                ],
-                              ),
-                            ],
+                      ...caps.safUris.map(
+                        (uri) => ActionChip(
+                          label: const Text(
+                            'Scan SAF',
+                            style: TextStyle(fontSize: 11),
                           ),
-                        );
-                        if (ok == true) {
-                          _bridge.openAccessibilitySettings();
-                        }
-                      },
-                    ),
-                    ...caps.safUris.map((uri) => ActionChip(
-                          label: const Text('Scan SAF',
-                              style: TextStyle(fontSize: 11)),
                           onPressed: () => _scanSafUri(uri),
-                        )),
-                  ],
-                ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ],
             ),
           ),
         ],
 
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(left: 2, bottom: 6),
           child: Row(
             children: [
@@ -835,7 +1273,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: SiftixColors.muted,
+                  color: SiftixPalette.of(context).muted,
                 ),
               ),
               SizedBox(width: 6),
@@ -843,7 +1281,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
                 '· 9 tools',
                 style: TextStyle(
                   fontSize: 11,
-                  color: SiftixColors.mutedLight,
+                  color: SiftixPalette.of(context).mutedLight,
                 ),
               ),
             ],
@@ -855,7 +1293,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
             Expanded(
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: SiftixColors.ink,
+                  backgroundColor: SiftixPalette.of(context).ink,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(SiftixRadii.pill),
@@ -867,20 +1305,23 @@ class _ModulesPanelState extends State<ModulesPanel> {
                         width: 16,
                         height: 16,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       )
                     : const Icon(Icons.bolt_rounded, size: 18),
-                label:
-                    Text(_runningOneTap ? 'Working...' : 'One-Tap Sweep'),
+                label: Text(_runningOneTap ? 'Working...' : 'One-Tap Sweep'),
               ),
             ),
             const SizedBox(width: 8),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                foregroundColor: SiftixColors.ink,
-                side: const BorderSide(color: SiftixColors.border),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                foregroundColor: SiftixPalette.of(context).ink,
+                side: BorderSide(color: SiftixPalette.of(context).border),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(SiftixRadii.pill),
                 ),
@@ -987,7 +1428,10 @@ class _ModulesPanelState extends State<ModulesPanel> {
               onSelected: (v) => setState(() => _includeApks = v),
             ),
             FilterChip(
-              label: const Text('.thumbnails', style: TextStyle(fontSize: 10.5)),
+              label: const Text(
+                '.thumbnails',
+                style: TextStyle(fontSize: 10.5),
+              ),
               selected: _includeThumbnails,
               onSelected: (v) => setState(() => _includeThumbnails = v),
             ),
@@ -1006,26 +1450,26 @@ class _ModulesPanelState extends State<ModulesPanel> {
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: SiftixColors.surface,
+              color: SiftixPalette.of(context).surface,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: SiftixColors.border),
+              border: Border.all(color: SiftixPalette.of(context).border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   _statusMessage!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: SiftixColors.ink,
+                    color: SiftixPalette.of(context).ink,
                   ),
                 ),
                 if (_needsUsageAccess) ...[
                   const SizedBox(height: 8),
                   FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: SiftixColors.ink,
+                      backgroundColor: SiftixPalette.of(context).ink,
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       minimumSize: const Size(0, 34),
                     ),
@@ -1050,8 +1494,10 @@ class _ModulesPanelState extends State<ModulesPanel> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: _trashSelectedMedia,
-                      icon: const Icon(Icons.restore_from_trash_rounded,
-                          size: 17),
+                      icon: const Icon(
+                        Icons.restore_from_trash_rounded,
+                        size: 17,
+                      ),
                       label: const Text('Trash Media'),
                     ),
                   ),
@@ -1060,7 +1506,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
                 Expanded(
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: SiftixColors.orange,
+                      backgroundColor: SiftixPalette.of(context).orange,
                     ),
                     onPressed: _confirmAndDeleteSelected,
                     icon: const Icon(Icons.delete_outline_rounded, size: 18),
@@ -1072,24 +1518,27 @@ class _ModulesPanelState extends State<ModulesPanel> {
           ),
 
         const SizedBox(height: 8),
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(left: 2, bottom: 6),
           child: Row(
             children: [
-              Text(
-                'Cleaning modules',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: SiftixColors.muted,
+              Expanded(
+                child: Text(
+                  'Cleaning modules',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: SiftixPalette.of(context).muted,
+                  ),
                 ),
               ),
-              SizedBox(width: 6),
               Text(
                 '· 6 core modules',
                 style: TextStyle(
                   fontSize: 11,
-                  color: SiftixColors.mutedLight,
+                  color: SiftixPalette.of(context).mutedLight,
                 ),
               ),
             ],
@@ -1100,7 +1549,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Material(
-              color: SiftixColors.surface,
+              color: SiftixPalette.of(context).surface,
               borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
               child: InkWell(
                 onTap: () => _runModule(module),
@@ -1117,11 +1566,14 @@ class _ModulesPanelState extends State<ModulesPanel> {
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: SiftixColors.surfaceSoft,
+                          color: SiftixPalette.of(context).surfaceSoft,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Icon(module.icon,
-                            color: SiftixColors.ink, size: 20),
+                        child: Icon(
+                          module.icon,
+                          color: SiftixPalette.of(context).ink,
+                          size: 20,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -1130,18 +1582,18 @@ class _ModulesPanelState extends State<ModulesPanel> {
                           children: [
                             Text(
                               module.title,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
-                                color: SiftixColors.ink,
+                                color: SiftixPalette.of(context).ink,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               module.subtitle,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
-                                color: SiftixColors.muted,
+                                color: SiftixPalette.of(context).muted,
                               ),
                             ),
                           ],
@@ -1149,18 +1601,18 @@ class _ModulesPanelState extends State<ModulesPanel> {
                       ),
                       const SizedBox(width: 8),
                       if (isBusy)
-                        const SizedBox(
+                        SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: SiftixColors.ink,
+                            color: SiftixPalette.of(context).ink,
                           ),
                         )
                       else
-                        const Icon(
+                        Icon(
                           Icons.play_arrow_rounded,
-                          color: SiftixColors.inkSecondary,
+                          color: SiftixPalette.of(context).inkSecondary,
                         ),
                     ],
                   ),
@@ -1176,17 +1628,22 @@ class _ModulesPanelState extends State<ModulesPanel> {
           const SizedBox(height: 10),
           Text('Volumes', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),
-          ..._volumes.map((v) => _SimpleResultRow(
-                title: '${v.name}${v.isRemovable ? ' (SD)' : ''}',
-                subtitle:
-                    '${formatExactBytes(v.usedBytes)} / ${formatExactBytes(v.totalBytes)}',
-                trailing: '${formatExactBytes(v.freeBytes)} free',
-              )),
+          ..._volumes.map(
+            (v) => _SimpleResultRow(
+              title: '${v.name}${v.isRemovable ? ' (SD)' : ''}',
+              subtitle:
+                  '${formatExactBytes(v.usedBytes)} / ${formatExactBytes(v.totalBytes)}',
+              trailing: '${formatExactBytes(v.freeBytes)} free',
+              onTap: () => _openStoragePath(v.path, reset: true),
+            ),
+          ),
         ],
         if (_breakdown.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text('Media Breakdown',
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Media Breakdown',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 6),
           if (caps != null && !caps.hasMediaPermission)
             Container(
@@ -1194,9 +1651,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: SiftixColors.surface,
+                color: SiftixPalette.of(context).surface,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: SiftixColors.orange),
+                border: Border.all(color: SiftixPalette.of(context).orange),
               ),
               child: Row(
                 children: [
@@ -1209,7 +1666,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
                   const SizedBox(width: 8),
                   FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: SiftixColors.ink,
+                      backgroundColor: SiftixPalette.of(context).ink,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       minimumSize: const Size(0, 34),
                     ),
@@ -1218,14 +1675,18 @@ class _ModulesPanelState extends State<ModulesPanel> {
                       await _refreshCapabilities();
                       await _runModule(CleanerModuleType.storageAnalyzer);
                     },
-                    child: const Text('Grant', style: TextStyle(fontSize: 11.5)),
+                    child: const Text(
+                      'Grant',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
                   ),
                 ],
               ),
             )
           else
             ..._breakdown.map((b) {
-              final restrictedNonMedia = caps != null &&
+              final restrictedNonMedia =
+                  caps != null &&
                   !caps.hasAllFilesAccess &&
                   caps.scopedStorageActive &&
                   b.count == 0 &&
@@ -1235,7 +1696,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
               return _SimpleResultRow(
                 title: b.category,
                 subtitle: restrictedNonMedia
-                    ? 'Needs All-Files Access to inspect'
+                    ? 'Grant All-Files Access in Settings'
                     : '${b.count} files',
                 trailing: restrictedNonMedia
                     ? 'Restricted'
@@ -1245,22 +1706,57 @@ class _ModulesPanelState extends State<ModulesPanel> {
         ],
         if (_dirEntries.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text('Largest Folders & Files',
-              style: Theme.of(context).textTheme.titleMedium),
+          Row(
+            children: [
+              if (_storagePathStack.isNotEmpty)
+                IconButton(
+                  tooltip: 'Go to parent folder',
+                  onPressed: _openStorageParent,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                ),
+              Expanded(
+                child: Text(
+                  'Largest Folders & Files',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+          if (_storagePath.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                _storagePath,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: SiftixPalette.of(context).muted,
+                ),
+              ),
+            ),
           const SizedBox(height: 6),
-          ..._dirEntries.take(12).map((d) => _SimpleResultRow(
-                title: '${d.isDirectory ? "📁 " : ""}${d.name}',
-                subtitle: d.path,
-                trailing: formatExactBytes(d.sizeBytes),
-              )),
+          ..._dirEntries
+              .take(12)
+              .map(
+                (d) => _SimpleResultRow(
+                  title: '${d.isDirectory ? "ðŸ“ " : ""}${d.name}',
+                  subtitle: d.path,
+                  trailing: formatExactBytes(d.sizeBytes),
+                  onTap: d.isDirectory ? () => _openStoragePath(d.path) : null,
+                ),
+              ),
         ],
         if (_appCaches.isNotEmpty) ...[
           const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Top App Caches',
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                'Top App Caches',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               if (caps?.accessibilityEnabled == true)
                 TextButton(
                   onPressed: () {
@@ -1270,78 +1766,112 @@ class _ModulesPanelState extends State<ModulesPanel> {
                         .toList();
                     _bridge.armBatchClearCache(pkgs);
                   },
-                  child: const Text('Batch Clear (ACS)',
-                      style: TextStyle(fontSize: 11.5)),
+                  child: const Text(
+                    'Batch Clear (ACS)',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
                 ),
             ],
           ),
           const SizedBox(height: 6),
-          ..._appCaches.take(15).map((a) => _SimpleResultRow(
-                title: a.appLabel,
-                subtitle: a.canCleanDirectly
-                    ? '${a.packageName} · Shizuku cleanable'
-                    : a.packageName,
-                trailing: formatExactBytes(a.cacheBytes),
-                selected: a.canCleanDirectly &&
-                    _selectedPaths.contains(a.cleanablePath),
-                onTap: () => a.canCleanDirectly
-                    ? _togglePath(a.cleanablePath)
-                    : _bridge.armClearCacheForApp(a.packageName),
-              )),
+          if (_appCaches.length > 15)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _showAllAppCaches,
+                icon: const Icon(Icons.search_rounded, size: 16),
+                label: Text('Find in ${_appCaches.length} apps'),
+              ),
+            ),
+          ..._appCaches
+              .take(15)
+              .map(
+                (a) => _SimpleResultRow(
+                  title: a.appLabel,
+                  subtitle: a.canCleanDirectly
+                      ? '${a.packageName} · Shizuku cleanable'
+                      : a.packageName,
+                  trailing: formatExactBytes(a.cacheBytes),
+                  selected:
+                      a.canCleanDirectly &&
+                      a.directCachePaths.every(_selectedPaths.contains),
+                  onTap: () => a.canCleanDirectly
+                      ? _toggleAppCacheTargets(a.directCachePaths)
+                      : _bridge.armClearCacheForApp(a.packageName),
+                  onInfoTap: () => _showAppCacheDetails(a),
+                ),
+              ),
         ],
         if (_duplicates.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text('Exact Duplicate Groups',
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Exact Duplicate Groups',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 6),
-          ..._duplicates.take(15).map((g) => _SimpleResultRow(
-                title: '${g.paths.length} copies (${g.hash})',
-                subtitle: 'Keeps 1 copy safe · ${g.paths.first}',
-                trailing: '${formatExactBytes(g.reclaimableBytes)} savable',
-                selected:
-                    g.safeAutoSelectPaths().any(_selectedPaths.contains),
-                onTap: () {
-                  setState(() {
-                    for (final p in g.safeAutoSelectPaths()) {
-                      if (_selectedPaths.contains(p)) {
-                        _selectedPaths.remove(p);
-                      } else {
-                        _selectedPaths.add(p);
+          ..._duplicates
+              .take(15)
+              .map(
+                (g) => _SimpleResultRow(
+                  title: '${g.paths.length} copies (${g.hash})',
+                  subtitle: 'Keeps 1 copy safe · ${g.paths.first}',
+                  trailing: '${formatExactBytes(g.reclaimableBytes)} savable',
+                  selected: g.safeAutoSelectPaths().any(
+                    _selectedPaths.contains,
+                  ),
+                  onTap: () {
+                    setState(() {
+                      for (final p in g.safeAutoSelectPaths()) {
+                        if (_selectedPaths.contains(p)) {
+                          _selectedPaths.remove(p);
+                        } else {
+                          _selectedPaths.add(p);
+                        }
                       }
-                    }
-                  });
-                },
-              )),
+                    });
+                  },
+                ),
+              ),
         ],
         if (_similarPhotos.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text('Similar Photo Groups (Manual Review)',
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Similar Photo Groups (Manual Review)',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 6),
-          ..._similarPhotos.take(10).map((g) => _SimpleResultRow(
-                title: '${g.paths.length} similar shots',
-                subtitle: g.paths.first,
-                trailing: formatExactBytes(g.sizeBytes),
-              )),
+          ..._similarPhotos
+              .take(10)
+              .map(
+                (g) => _SimpleResultRow(
+                  title: '${g.paths.length} similar shots',
+                  subtitle: g.paths.first,
+                  trailing: formatExactBytes(g.sizeBytes),
+                ),
+              ),
         ],
         if (_corpseFolders.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text('Orphaned Folders',
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Orphaned Folders',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 6),
           ..._corpseFolders.take(20).map((f) {
             final p = '${f['path']}';
-            final source = '${f['source'] ?? 'standard'}';
-            final confidence = source == 'shizuku'
-                ? 'Uninstalled package · verify before deleting'
-                : 'Possible leftover · manual review required';
+            final confidence = f['confidence'] == 'likely'
+                ? 'Likely leftover · review'
+                : 'Possible leftover · review';
             return _SimpleResultRow(
               title: '${f['name']}',
-              subtitle: '$confidence · ${relativeStoragePath(p, folderOnly: true)}',
-              trailing:
-                  formatExactBytes((f['sizeBytes'] as num?)?.toInt() ?? 0),
+              subtitle:
+                  '$confidence · ${relativeStoragePath(p, folderOnly: true)}',
+              trailing: formatExactBytes(
+                (f['sizeBytes'] as num?)?.toInt() ?? 0,
+              ),
               selected: _selectedPaths.contains(p),
               onTap: () => _togglePath(p),
+              onInfoTap: () => _showCorpseDetails(f),
             );
           }),
         ],
@@ -1350,19 +1880,23 @@ class _ModulesPanelState extends State<ModulesPanel> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('SAF Folder Files',
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                'SAF Folder Files',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               if (_selectedSafUris.isNotEmpty)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: SiftixColors.orange,
+                    backgroundColor: SiftixPalette.of(context).orange,
                     minimumSize: const Size(0, 32),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
                   onPressed: _confirmAndDeleteSafSelected,
                   icon: const Icon(Icons.delete_outline_rounded, size: 15),
-                  label: Text('Delete (${_selectedSafUris.length})',
-                      style: const TextStyle(fontSize: 11.5)),
+                  label: Text(
+                    'Delete (${_selectedSafUris.length})',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
                 ),
             ],
           ),
@@ -1372,8 +1906,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
             return _SimpleResultRow(
               title: '${f['name']}',
               subtitle: '${f['mimeType'] ?? ''}',
-              trailing:
-                  formatExactBytes((f['sizeBytes'] as num?)?.toInt() ?? 0),
+              trailing: formatExactBytes(
+                (f['sizeBytes'] as num?)?.toInt() ?? 0,
+              ),
               selected: _selectedSafUris.contains(uri),
               onTap: () => _toggleSafUri(uri),
             );
@@ -1381,8 +1916,10 @@ class _ModulesPanelState extends State<ModulesPanel> {
         ],
         if (_systemJunk.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text('System Junk Matches',
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'System Junk Matches',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 6),
           ..._systemJunk.take(25).map((f) {
             final p = '${f['path']}';
@@ -1390,11 +1927,13 @@ class _ModulesPanelState extends State<ModulesPanel> {
             return _SimpleResultRow(
               title: middleEllipsisFilename('${f['name']}'),
               subtitle:
-                  '${f['rule']}${isSafe ? ' · safe rule' : ' · review'} · ${relativeStoragePath(p, folderOnly: true)}',
-              trailing:
-                  formatExactBytes((f['sizeBytes'] as num?)?.toInt() ?? 0),
+                  '${f['ruleTitle'] ?? f['rule']}${isSafe ? ' · low risk' : ' · review'} · ${relativeStoragePath(p, folderOnly: true)}',
+              trailing: formatExactBytes(
+                (f['sizeBytes'] as num?)?.toInt() ?? 0,
+              ),
               selected: _selectedPaths.contains(p),
               onTap: () => _togglePath(p),
+              onInfoTap: () => _showSystemRuleDetails(f),
             );
           }),
         ],
@@ -1418,7 +1957,7 @@ class _QuickToolTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: SiftixColors.surface,
+      color: SiftixPalette.of(context).surface,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
@@ -1427,21 +1966,21 @@ class _QuickToolTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: SiftixColors.border),
+            border: Border.all(color: SiftixPalette.of(context).border),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 19, color: SiftixColors.ink),
+              Icon(icon, size: 19, color: SiftixPalette.of(context).ink),
               const SizedBox(height: 4),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: SiftixColors.ink,
+                  color: SiftixPalette.of(context).ink,
                 ),
               ),
             ],
@@ -1459,6 +1998,7 @@ class _SimpleResultRow extends StatelessWidget {
     required this.trailing,
     this.selected = false,
     this.onTap,
+    this.onInfoTap,
   });
 
   final String title;
@@ -1466,16 +2006,19 @@ class _SimpleResultRow extends StatelessWidget {
   final String trailing;
   final bool selected;
   final VoidCallback? onTap;
+  final VoidCallback? onInfoTap;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       decoration: BoxDecoration(
-        color: SiftixColors.surface,
+        color: SiftixPalette.of(context).surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: selected ? SiftixColors.orange : SiftixColors.border,
+          color: selected
+              ? SiftixPalette.of(context).orange
+              : SiftixPalette.of(context).border,
           width: selected ? 1.5 : 1,
         ),
       ),
@@ -1485,8 +2028,11 @@ class _SimpleResultRow extends StatelessWidget {
           dense: true,
           onTap: onTap,
           leading: selected
-              ? const Icon(Icons.check_circle_rounded,
-                  color: SiftixColors.orange, size: 19)
+              ? Icon(
+                  Icons.check_circle_rounded,
+                  color: SiftixPalette.of(context).orange,
+                  size: 19,
+                )
               : null,
           title: Text(
             title,
@@ -1498,15 +2044,39 @@ class _SimpleResultRow extends StatelessWidget {
             subtitle,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 10.5, color: SiftixColors.muted),
-          ),
-          trailing: Text(
-            trailing,
-            style: const TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: SiftixColors.ink,
+            style: TextStyle(
+              fontSize: 10.5,
+              color: SiftixPalette.of(context).muted,
             ),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                trailing,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: SiftixPalette.of(context).ink,
+                ),
+              ),
+              if (onInfoTap != null)
+                IconButton(
+                  tooltip: 'Why was this found?',
+                  onPressed: onInfoTap,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 36,
+                    height: 36,
+                  ),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.info_outline_rounded,
+                    size: 17,
+                    color: SiftixPalette.of(context).inkSecondary,
+                  ),
+                ),
+            ],
           ),
         ),
       ),

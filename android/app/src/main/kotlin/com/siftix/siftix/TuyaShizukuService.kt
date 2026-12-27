@@ -75,7 +75,7 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
     override fun scanAndroidDataCaches(exclusionsJson: String): String {
         val exclusions = PathSafety.mergeDefaultExclusions(parseStringList(exclusionsJson))
         val result = JSONArray()
-        val seen = mutableSetOf<String>()
+        val pathsByPackage = mutableMapOf<String, MutableList<Pair<String, Long>>>()
 
         for (dataRootPath in allowedAndroidRoots.filter { it.endsWith("/Android/data") }) {
             val dataRoot = File(dataRootPath)
@@ -89,20 +89,29 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
                 if (!pkgDir.isDirectory || PathSafety.isSymlink(pkgDir)) continue
                 val pkg = pkgDir.name
                 if (!PathSafety.isLikelyPackageName(pkg)) continue
-                if (!seen.add(pkg)) continue
-                val cacheDir = File(pkgDir, "cache")
-                if (!cacheDir.isDirectory || PathSafety.isSymlink(cacheDir)) continue
-                if (PathSafety.isExcluded(cacheDir.absolutePath, exclusions)) continue
-                val size = PathSafety.safeDirSize(cacheDir, maxDepth = 8, maxFiles = 25_000)
-                if (size > 0L) {
-                    result.put(
-                        JSONObject()
-                            .put("packageName", pkg)
-                            .put("path", cacheDir.absolutePath)
-                            .put("sizeBytes", size)
-                    )
+                val packagePaths = pathsByPackage.getOrPut(pkg) { mutableListOf() }
+                for (relativePath in listOf("cache", "files/cache")) {
+                    val cacheDir = File(pkgDir, relativePath)
+                    if (!cacheDir.isDirectory || PathSafety.isSymlink(cacheDir)) continue
+                    val path = PathSafety.normalizePath(cacheDir.absolutePath)
+                    if (PathSafety.isExcluded(path, exclusions) || packagePaths.any { it.first == path }) continue
+                    val size = PathSafety.safeDirSize(cacheDir, maxDepth = 8, maxFiles = 25_000)
+                    if (size > 0L) packagePaths.add(path to size)
                 }
             }
+        }
+
+        for ((pkg, cachePaths) in pathsByPackage) {
+            if (cachePaths.isEmpty()) continue
+            val paths = JSONArray()
+            cachePaths.forEach { paths.put(it.first) }
+            result.put(
+                JSONObject()
+                    .put("packageName", pkg)
+                    .put("path", cachePaths.first().first)
+                    .put("paths", paths)
+                    .put("sizeBytes", cachePaths.sumOf { it.second })
+            )
         }
         return result.toString()
     }

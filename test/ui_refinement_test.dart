@@ -1,9 +1,73 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:siftix/screens/onboarding_screen.dart';
+import 'package:siftix/state/cleaner_controller.dart';
 import 'package:siftix/theme/siftix_theme.dart';
+import 'package:siftix/widgets/cleanup_result_sheet.dart';
+import 'package:siftix/widgets/floating_nav_bar.dart';
 
 void main() {
+  test('light and charcoal palettes expose distinct readable surfaces', () {
+    expect(SiftixPalette.light.canvas, isNot(SiftixPalette.dark.canvas));
+    expect(SiftixPalette.dark.ink.computeLuminance(), greaterThan(0.5));
+    expect(SiftixSpacing.xs, 8);
+    expect(SiftixSpacing.lg, 24);
+  });
+
+  testWidgets('floating tabs expose hold shortcuts', (tester) async {
+    var heldIndex = -1;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FloatingNavBar(
+            activeIndex: 0,
+            onSelect: (_) {},
+            onAddPressed: () {},
+            onLongPress: (index) => heldIndex = index,
+          ),
+        ),
+      ),
+    );
+    await tester.longPress(find.text('Clean'));
+    expect(heldIndex, 1);
+  });
+
+  testWidgets(
+    'cleanup result sheet reports all outcomes and actual freed bytes',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: SiftixTheme.dark(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => FilledButton(
+                onPressed: () => showCleanupResultSheet(
+                  context,
+                  const CleanupOutcome(
+                    deleted: 2,
+                    trashed: 1,
+                    skipped: 3,
+                    failed: 1,
+                    bytesFreed: 4096,
+                  ),
+                ),
+                child: const Text('Show result'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Show result'));
+      await tester.pumpAndSettle();
+      expect(find.text('Deleted'), findsOneWidget);
+      expect(find.text('Moved to Trash'), findsOneWidget);
+      expect(find.text('Skipped'), findsOneWidget);
+      expect(find.text('Failed'), findsOneWidget);
+      expect(find.text('4.0 KB'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('relativeStoragePath strips Android storage prefixes cleanly', () {
     expect(
       relativeStoragePath('/storage/emulated/0/Pictures/Telegram/a.jpg'),
@@ -34,76 +98,78 @@ void main() {
     expect(middleEllipsisFilename('short.jpg', maxChars: 24), 'short.jpg');
   });
 
-  testWidgets('Onboarding permissions page renders cleanly at 360dp and 1.35x text scale',
-      (tester) async {
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'Onboarding permissions page renders cleanly at 360dp and 1.35x text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: SiftixTheme.light(),
-        home: MediaQuery(
-          data: const MediaQueryData(
-            size: Size(360, 800),
-            textScaler: TextScaler.linear(1.35),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: SiftixTheme.light(),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 800),
+              textScaler: TextScaler.linear(1.35),
+            ),
+            child: OnboardingScreen(onFinish: (_) {}),
           ),
-          child: OnboardingScreen(onFinish: (_) {}),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    // Advance to Permissions page
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
+      // Advance to Permissions page
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
 
-    final listView = find.descendant(
-      of: find.byType(ListView),
-      matching: find.byType(Scrollable),
-    );
-    expect(find.text('Media Access'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Notifications'),
-      200,
-      scrollable: listView,
-    );
-    expect(find.text('Notifications'), findsOneWidget);
+      final listView = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      );
+      expect(find.text('Media Access'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Notifications'),
+        200,
+        scrollable: listView,
+      );
+      expect(find.text('Notifications'), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.text('Usage Access'),
-      200,
-      scrollable: listView,
-    );
-    expect(find.text('Usage Access'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Usage Access'),
+        200,
+        scrollable: listView,
+      );
+      expect(find.text('Usage Access'), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.text('All-Files Access'),
-      200,
-      scrollable: listView,
-    );
-    expect(find.text('All-Files Access'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('All-Files Access'),
+        200,
+        scrollable: listView,
+      );
+      expect(find.text('All-Files Access'), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.text('Shizuku'),
-      200,
-      scrollable: listView,
-    );
-    expect(find.text('Shizuku'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Shizuku'),
+        200,
+        scrollable: listView,
+      );
+      expect(find.text('Shizuku'), findsOneWidget);
 
-    // Scroll to Shizuku Info and confirm it opens an AlertDialog (not SnackBar)
-    await tester.scrollUntilVisible(
-      find.text('Info'),
-      200,
-      scrollable: listView,
-    );
-    await tester.ensureVisible(find.text('Info'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Info'));
-    await tester.pumpAndSettle();
-    expect(find.text('About Optional Shizuku'), findsOneWidget);
-    expect(find.text('Got it'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      // Scroll to Shizuku Info and confirm it opens an AlertDialog (not SnackBar)
+      await tester.scrollUntilVisible(
+        find.text('Info'),
+        200,
+        scrollable: listView,
+      );
+      await tester.ensureVisible(find.text('Info'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Info'));
+      await tester.pumpAndSettle();
+      expect(find.text('About Optional Shizuku'), findsOneWidget);
+      expect(find.text('Got it'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

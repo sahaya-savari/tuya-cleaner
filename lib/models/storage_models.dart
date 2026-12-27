@@ -163,23 +163,23 @@ class CleanupItem {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'selected': selected,
-        'cleaned': cleaned,
-      };
+    'id': id,
+    'selected': selected,
+    'cleaned': cleaned,
+  };
 
   Map<String, dynamic> toFullJson() => {
-        'id': id,
-        'category': category.name,
-        'name': name,
-        'path': path,
-        'sizeMb': sizeMb,
-        'sizeBytes': sizeBytes,
-        'safeToClean': safeToClean,
-        'lastModified': lastModified,
-        'selected': selected,
-        'cleaned': cleaned,
-      };
+    'id': id,
+    'category': category.name,
+    'name': name,
+    'path': path,
+    'sizeMb': sizeMb,
+    'sizeBytes': sizeBytes,
+    'safeToClean': safeToClean,
+    'lastModified': lastModified,
+    'selected': selected,
+    'cleaned': cleaned,
+  };
 
   factory CleanupItem.fromJson(Map<String, dynamic> json) {
     final sizeMb = (json['sizeMb'] as num?)?.toInt() ?? 0;
@@ -228,10 +228,7 @@ class ScheduleTask {
   final List<CleanupCategoryId> categories;
   final bool expanded;
 
-  ScheduleTask copyWith({
-    TaskStatus? status,
-    bool? expanded,
-  }) {
+  ScheduleTask copyWith({TaskStatus? status, bool? expanded}) {
     return ScheduleTask(
       id: id,
       deviceId: deviceId,
@@ -248,18 +245,18 @@ class ScheduleTask {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'deviceId': deviceId,
-        'title': title,
-        'description': description,
-        'dayIndex': dayIndex,
-        'startHour': startHour,
-        'endHour': endHour,
-        'timeRange': timeRange,
-        'status': status.name,
-        'categories': categories.map((e) => e.name).toList(),
-        'expanded': expanded,
-      };
+    'id': id,
+    'deviceId': deviceId,
+    'title': title,
+    'description': description,
+    'dayIndex': dayIndex,
+    'startHour': startHour,
+    'endHour': endHour,
+    'timeRange': timeRange,
+    'status': status.name,
+    'categories': categories.map((e) => e.name).toList(),
+    'expanded': expanded,
+  };
 
   factory ScheduleTask.fromJson(Map<String, dynamic> json) {
     return ScheduleTask(
@@ -329,8 +326,7 @@ class DeviceProfile {
       .where((item) => !item.cleaned && item.selected)
       .fold(0, (sum, item) => sum + item.sizeBytes);
 
-  double get usedRatio =>
-      (usedStorageGb / totalStorageGb).clamp(0.0, 1.0);
+  double get usedRatio => (usedStorageGb / totalStorageGb).clamp(0.0, 1.0);
 
   DeviceProfile copyWith({
     double? usedStorageGb,
@@ -404,11 +400,11 @@ class ExclusionRule {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'pathPrefix': pathPrefix,
-        'note': note,
-        'enabled': enabled,
-      };
+    'id': id,
+    'pathPrefix': pathPrefix,
+    'note': note,
+    'enabled': enabled,
+  };
 
   factory ExclusionRule.fromJson(Map<String, dynamic> json) {
     return ExclusionRule(

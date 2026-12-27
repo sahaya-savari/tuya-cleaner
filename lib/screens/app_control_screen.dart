@@ -37,9 +37,9 @@ class _AppControlScreenState extends State<AppControlScreen> {
       _error = null;
     });
     try {
-      final res = await widget.bridge
-          .scanInstalledApps()
-          .timeout(const Duration(seconds: 20));
+      final res = await widget.bridge.scanInstalledApps().timeout(
+        const Duration(seconds: 20),
+      );
       if (!mounted) return;
       setState(() {
         _apps = res.data;
@@ -50,8 +50,7 @@ class _AppControlScreenState extends State<AppControlScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error =
-            'Reading installed apps took too long on this device. Tap Retry to try again.';
+        _error = 'Reading installed apps took too long on this device. Tap Retry to try again.';
       });
     } catch (e) {
       if (!mounted) return;
@@ -91,7 +90,7 @@ class _AppControlScreenState extends State<AppControlScreen> {
   Future<void> _showAppActions(InstalledAppInfo app) async {
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: SiftixColors.surface,
+      backgroundColor: SiftixPalette.of(context).surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -106,14 +105,18 @@ class _AppControlScreenState extends State<AppControlScreen> {
                 Text(
                   app.appLabel,
                   style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w700),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 Text(
                   '${app.packageName} · v${app.versionName}',
-                  style:
-                      const TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: SiftixPalette.of(context).muted,
+                  ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 ListTile(
                   leading: const Icon(Icons.settings_outlined),
                   title: const Text('Open Cache & App Info'),
@@ -127,7 +130,9 @@ class _AppControlScreenState extends State<AppControlScreen> {
                   title: const Text('Force Stop (Shizuku or Settings)'),
                   onTap: () async {
                     Navigator.pop(ctx);
-                    final res = await widget.bridge.forceStopApp(app.packageName);
+                    final res = await widget.bridge.forceStopApp(
+                      app.packageName,
+                    );
                     if (!mounted) return;
                     setState(() {
                       _status = (res['ok'] == true)
@@ -154,11 +159,13 @@ class _AppControlScreenState extends State<AppControlScreen> {
                 ),
                 if (!app.isSystem)
                   ListTile(
-                    leading: const Icon(Icons.delete_outline_rounded,
-                        color: SiftixColors.orange),
-                    title: const Text(
+                    leading: Icon(
+                      Icons.delete_outline_rounded,
+                      color: SiftixPalette.of(context).orange,
+                    ),
+                    title: Text(
                       'Uninstall',
-                      style: TextStyle(color: SiftixColors.orange),
+                      style: TextStyle(color: SiftixPalette.of(context).orange),
                     ),
                     onTap: () {
                       Navigator.pop(ctx);
@@ -177,9 +184,9 @@ class _AppControlScreenState extends State<AppControlScreen> {
   Widget build(BuildContext context) {
     final apps = _filtered;
     return Scaffold(
-      backgroundColor: SiftixColors.canvas,
+      backgroundColor: SiftixPalette.of(context).canvas,
       appBar: AppBar(
-        backgroundColor: SiftixColors.canvas,
+        backgroundColor: SiftixPalette.of(context).canvas,
         surfaceTintColor: Colors.transparent,
         title: Text(
           _loading ? 'AppControl' : 'AppControl (${apps.length})',
@@ -218,17 +225,17 @@ class _AppControlScreenState extends State<AppControlScreen> {
                           fontWeight: FontWeight.w600,
                           color: _showSystem
                               ? Colors.white
-                              : SiftixColors.inkSecondary,
+                              : SiftixPalette.of(context).inkSecondary,
                         ),
                       ),
                       selected: _showSystem,
-                      selectedColor: SiftixColors.ink,
-                      backgroundColor: SiftixColors.surface,
+                      selectedColor: SiftixPalette.of(context).ink,
+                      backgroundColor: SiftixPalette.of(context).surface,
                       checkmarkColor: Colors.white,
                       side: BorderSide(
                         color: _showSystem
-                            ? SiftixColors.ink
-                            : SiftixColors.border,
+                            ? SiftixPalette.of(context).ink
+                            : SiftixPalette.of(context).border,
                       ),
                       onSelected: (v) => setState(() => _showSystem = v),
                     ),
@@ -238,13 +245,21 @@ class _AppControlScreenState extends State<AppControlScreen> {
                       underline: const SizedBox.shrink(),
                       items: const [
                         DropdownMenuItem(
-                            value: 'size', child: Text('Sort: Size')),
+                          value: 'size',
+                          child: Text('Sort: Size'),
+                        ),
                         DropdownMenuItem(
-                            value: 'cache', child: Text('Sort: Cache')),
+                          value: 'cache',
+                          child: Text('Sort: Cache'),
+                        ),
                         DropdownMenuItem(
-                            value: 'used', child: Text('Sort: Last used')),
+                          value: 'used',
+                          child: Text('Sort: Last used'),
+                        ),
                         DropdownMenuItem(
-                            value: 'name', child: Text('Sort: Name')),
+                          value: 'name',
+                          child: Text('Sort: Name'),
+                        ),
                       ],
                       onChanged: (v) {
                         if (v != null) setState(() => _sortBy = v);
@@ -252,7 +267,7 @@ class _AppControlScreenState extends State<AppControlScreen> {
                     ),
                   ],
                 ),
-                const Align(
+                Align(
                   alignment: Alignment.centerLeft,
                   child: Padding(
                     padding: EdgeInsets.only(top: 4),
@@ -260,7 +275,7 @@ class _AppControlScreenState extends State<AppControlScreen> {
                       'Sizes show APK + app data when Usage Access is granted.',
                       style: TextStyle(
                         fontSize: 11,
-                        color: SiftixColors.muted,
+                        color: SiftixPalette.of(context).muted,
                       ),
                     ),
                   ),
@@ -271,9 +286,11 @@ class _AppControlScreenState extends State<AppControlScreen> {
                     margin: const EdgeInsets.only(top: 6),
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: SiftixColors.surface,
+                      color: SiftixPalette.of(context).surface,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: SiftixColors.border),
+                      border: Border.all(
+                        color: SiftixPalette.of(context).border,
+                      ),
                     ),
                     child: Text(_status!, style: const TextStyle(fontSize: 12)),
                   ),
@@ -287,46 +304,47 @@ class _AppControlScreenState extends State<AppControlScreen> {
                     itemCount: 7,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (_, idx) => idx == 0
-                        ? const Padding(
+                        ? Padding(
                             padding: EdgeInsets.only(bottom: 6),
                             child: Text(
                               'Loading installed apps...',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w500,
-                                color: SiftixColors.muted,
+                                color: SiftixPalette.of(context).muted,
                               ),
                             ),
                           )
                         : const TuyaShimmerSkeleton(height: 68, radius: 16),
                   )
                 : apps.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: TuyaEmptyState(
-                          icon: _error != null
-                              ? Icons.error_outline_rounded
-                              : _query.trim().isNotEmpty
-                                  ? Icons.search_off_rounded
-                                  : Icons.apps_outlined,
-                          title: _error != null
-                              ? 'Could not load apps'
-                              : _query.trim().isNotEmpty
-                                  ? 'No matching apps'
-                                  : 'No apps loaded',
-                          subtitle: _error ??
-                              (_query.trim().isNotEmpty
-                                  ? 'Try another name or package keyword.'
-                                  : 'Tap Retry to reload installed apps.'),
-                          actionLabel: _error != null || _query.trim().isEmpty
-                              ? 'Retry'
-                              : null,
-                          onAction: _error != null || _query.trim().isEmpty
-                              ? _loadApps
-                              : null,
-                        ),
-                      )
-                    : ListView.builder(
+                ? Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: TuyaEmptyState(
+                      icon: _error != null
+                          ? Icons.error_outline_rounded
+                          : _query.trim().isNotEmpty
+                          ? Icons.search_off_rounded
+                          : Icons.apps_outlined,
+                      title: _error != null
+                          ? 'Could not load apps'
+                          : _query.trim().isNotEmpty
+                          ? 'No matching apps'
+                          : 'No apps loaded',
+                      subtitle:
+                          _error ??
+                          (_query.trim().isNotEmpty
+                              ? 'Try another name or package keyword.'
+                              : 'Tap Retry to reload installed apps.'),
+                      actionLabel: _error != null || _query.trim().isEmpty
+                          ? 'Retry'
+                          : null,
+                      onAction: _error != null || _query.trim().isEmpty
+                          ? _loadApps
+                          : null,
+                    ),
+                  )
+                : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                     itemCount: apps.length,
                     itemBuilder: (_, idx) {
@@ -334,9 +352,10 @@ class _AppControlScreenState extends State<AppControlScreen> {
                       return Container(
                         margin: const EdgeInsets.only(bottom: 8),
                         decoration: BoxDecoration(
-                          color: SiftixColors.surface,
-                          borderRadius:
-                              BorderRadius.circular(SiftixRadii.cardSm),
+                          color: SiftixPalette.of(context).surface,
+                          borderRadius: BorderRadius.circular(
+                            SiftixRadii.cardSm,
+                          ),
                           boxShadow: SiftixShadows.card,
                         ),
                         child: ListTile(
@@ -358,16 +377,20 @@ class _AppControlScreenState extends State<AppControlScreen> {
                                 const SizedBox(width: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 2),
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: SiftixColors.surfaceSoft,
+                                    color: SiftixPalette.of(context)
+                                        .surfaceSoft,
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: const Text(
                                     'ARCHIVED',
                                     style: TextStyle(
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w700),
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -377,17 +400,21 @@ class _AppControlScreenState extends State<AppControlScreen> {
                             app.packageName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 11, color: SiftixColors.muted),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: SiftixPalette.of(context).muted,
+                            ),
                           ),
                           trailing: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                formatExactBytes(app.totalBytes > 0
-                                    ? app.totalBytes
-                                    : app.apkSizeBytes),
+                                formatExactBytes(
+                                  app.totalBytes > 0
+                                      ? app.totalBytes
+                                      : app.apkSizeBytes,
+                                ),
                                 style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
@@ -396,9 +423,9 @@ class _AppControlScreenState extends State<AppControlScreen> {
                               if (app.cacheBytes > 0)
                                 Text(
                                   '${formatExactBytes(app.cacheBytes)} cache',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
-                                    color: SiftixColors.orange,
+                                    color: SiftixPalette.of(context).orange,
                                   ),
                                 ),
                             ],

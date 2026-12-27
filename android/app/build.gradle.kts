@@ -34,7 +34,7 @@ val hasReleaseSigning = !keystorePath.isNullOrBlank() &&
 if (!hasReleaseSigning) {
     logger.warn(
         "TUYA RELEASE SIGNING: No release keystore configured (set ANDROID_KEYSTORE_* env vars " +
-            "or android/key.properties). Release APK will be DEBUG-SIGNED for verification only."
+            "or android/key.properties). Release packaging will fail closed."
     )
 }
 
@@ -76,7 +76,7 @@ android {
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -84,6 +84,22 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+        }
+    }
+}
+
+// A release APK must never quietly inherit the debug certificate. Keep local and PR
+// debug builds available, but fail when Gradle actually packages a release artifact.
+if (!hasReleaseSigning) {
+    tasks.configureEach {
+        if (name.startsWith("package") && name.contains("Release")) {
+            doFirst {
+                throw GradleException(
+                    "Release packaging requires a configured production keystore. " +
+                        "Set ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, " +
+                        "ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD."
+                )
+            }
         }
     }
 }

@@ -6,6 +6,7 @@ import '../models/cleaner_modules.dart';
 import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
+import '../widgets/cleanup_result_sheet.dart';
 import '../widgets/tuya_motion.dart';
 
 enum _LargeFilter { all, videos, photos }
@@ -166,7 +167,7 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: SiftixColors.surface,
+        backgroundColor: SiftixPalette.of(context).surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
           'Move $count item${count == 1 ? '' : 's'} to Trash?',
@@ -174,7 +175,10 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
         ),
         content: Text(
           'Android will ask to move ${_fmtBytes(bytes)} to Trash so you can restore them if needed.\n\nProtected folders remain untouched.',
-          style: const TextStyle(fontSize: 13, color: SiftixColors.inkSecondary),
+          style: TextStyle(
+            fontSize: 13,
+            color: SiftixPalette.of(context).inkSecondary,
+          ),
         ),
         actions: [
           TextButton(
@@ -182,7 +186,9 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: SiftixColors.orange),
+            style: FilledButton.styleFrom(
+              backgroundColor: SiftixPalette.of(context).orange,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Move to Trash'),
           ),
@@ -196,6 +202,17 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
         .toList();
     if (safePaths.isEmpty) {
       setState(() => _status = 'Selected items are protected.');
+      await showCleanupResultSheet(
+        context,
+        CleanupOutcome(
+          deleted: 0,
+          trashed: 0,
+          skipped: count,
+          failed: 0,
+          bytesFreed: 0,
+        ),
+        title: 'Protected files kept',
+      );
       return;
     }
 
@@ -205,13 +222,26 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
       widget.controller.recordReport(
         tool: 'Large Files',
         itemsAffected: safePaths.length,
-        bytesFreed: bytes,
-        summary: 'Moved ${safePaths.length} item(s) to Trash (${_fmtBytes(bytes)})',
+        bytesFreed: 0,
+        summary:
+            'Moved ${safePaths.length} item(s) to Trash (${_fmtBytes(bytes)})',
       );
       setState(() {
-        _status = 'Moved ${safePaths.length} item(s) to Trash (${_fmtBytes(bytes)}).';
+        _status =
+            'Moved ${safePaths.length} item(s) to Trash (${_fmtBytes(bytes)}).';
       });
       await _load();
+      await showCleanupResultSheet(
+        context,
+        CleanupOutcome(
+          deleted: 0,
+          trashed: safePaths.length,
+          skipped: _selected.length - safePaths.length,
+          failed: 0,
+          bytesFreed: 0,
+        ),
+        title: 'Large Files result',
+      );
     } else {
       setState(() => _status = 'Cancelled — nothing removed.');
     }
@@ -221,7 +251,7 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: SiftixColors.surface,
+        backgroundColor: SiftixPalette.of(context).surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
           _basename(item.path),
@@ -244,16 +274,19 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Path',
-              style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+              style: TextStyle(
+                fontSize: 11.5,
+                color: SiftixPalette.of(context).muted,
+              ),
             ),
             const SizedBox(height: 2),
             SelectableText(
               item.path,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: SiftixColors.inkSecondary,
+                color: SiftixPalette.of(context).inkSecondary,
               ),
             ),
           ],
@@ -273,9 +306,9 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
     final visible = _filtered;
 
     return Scaffold(
-      backgroundColor: SiftixColors.canvas,
+      backgroundColor: SiftixPalette.of(context).canvas,
       appBar: AppBar(
-        backgroundColor: SiftixColors.canvas,
+        backgroundColor: SiftixPalette.of(context).canvas,
         elevation: 0,
         scrolledUnderElevation: 0,
         title: Text(
@@ -285,7 +318,10 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
         actions: [
           PopupMenuButton<_LargeSort>(
             tooltip: 'Sort',
-            icon: const Icon(Icons.sort_rounded, color: SiftixColors.ink),
+            icon: Icon(
+              Icons.sort_rounded,
+              color: SiftixPalette.of(context).ink,
+            ),
             onSelected: (s) => setState(() => _sort = s),
             itemBuilder: (_) => const [
               PopupMenuItem(
@@ -296,10 +332,7 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
                 value: _LargeSort.smallest,
                 child: Text('Smallest first'),
               ),
-              PopupMenuItem(
-                value: _LargeSort.name,
-                child: Text('Name (A–Z)'),
-              ),
+              PopupMenuItem(value: _LargeSort.name, child: Text('Name (A–Z)')),
             ],
           ),
         ],
@@ -320,10 +353,10 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
                 if (!_loading && !_needsMediaPerm && !_unsupported)
                   Text(
                     '${visible.length} found',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: SiftixColors.muted,
+                      color: SiftixPalette.of(context).muted,
                       fontFeatures: SiftixTheme.tabularNumbers,
                     ),
                   ),
@@ -338,15 +371,15 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: SiftixColors.surface,
+                  color: SiftixPalette.of(context).surface,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: SiftixColors.border),
+                  border: Border.all(color: SiftixPalette.of(context).border),
                 ),
                 child: Text(
                   _status!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
-                    color: SiftixColors.inkSecondary,
+                    color: SiftixPalette.of(context).inkSecondary,
                   ),
                 ),
               ),
@@ -357,194 +390,179 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
                 ? ListView.separated(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
                     itemCount: 6,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (_, _) =>
                         const TuyaShimmerSkeleton(height: 74, radius: 18),
                   )
                 : _unsupported
-                    ? const Padding(
-                        padding: EdgeInsets.all(20),
-                        child: TuyaEmptyState(
-                          icon: Icons.phone_android_rounded,
-                          title: 'Android device required',
-                          subtitle:
-                              'Large Files scanning runs natively on Android builds.',
-                        ),
-                      )
-                    : _needsMediaPerm
-                        ? Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: TuyaEmptyState(
-                              icon: Icons.photo_library_outlined,
-                              iconBg: SiftixColors.orangeSoft,
-                              iconColor: SiftixColors.orange,
-                              title: 'Media Access Needed',
-                              subtitle:
-                                  'Allow media permission to find videos over 5 MB and photos over 1 MB.',
-                              actionLabel: 'Grant Media Permission',
-                              onAction: () async {
-                                await widget.bridge.requestRuntimePermissions();
-                                await _load();
-                              },
-                            ),
-                          )
-                        : visible.isEmpty
-                            ? const Padding(
-                                padding: EdgeInsets.all(20),
-                                child: TuyaEmptyState(
-                                  icon: Icons.check_circle_outline_rounded,
-                                  iconBg: SiftixColors.greenSoft,
-                                  iconColor: SiftixColors.green,
-                                  title: 'No large files found',
-                                  subtitle:
-                                      'Nothing exceeded 5 MB (videos) or 1 MB (photos).',
+                ? Padding(
+                    padding: EdgeInsets.all(20),
+                    child: TuyaEmptyState(
+                      icon: Icons.phone_android_rounded,
+                      title: 'Android device required',
+                      subtitle: 'Large Files scanning runs natively on Android builds.',
+                    ),
+                  )
+                : _needsMediaPerm
+                ? Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: TuyaEmptyState(
+                      icon: Icons.photo_library_outlined,
+                      iconBg: SiftixPalette.of(context).orangeSoft,
+                      iconColor: SiftixPalette.of(context).orange,
+                      title: 'Media Access Needed',
+                      subtitle: 'Allow media permission to find videos over 5 MB and photos over 1 MB.',
+                      actionLabel: 'Grant Media Permission',
+                      onAction: () async {
+                        await widget.bridge.requestRuntimePermissions();
+                        await _load();
+                      },
+                    ),
+                  )
+                : visible.isEmpty
+                ? Padding(
+                    padding: EdgeInsets.all(20),
+                    child: TuyaEmptyState(
+                      icon: Icons.check_circle_outline_rounded,
+                      iconBg: SiftixPalette.of(context).greenSoft,
+                      iconColor: SiftixPalette.of(context).green,
+                      title: 'No large files found',
+                      subtitle:
+                          'Nothing exceeded 5 MB (videos) or 1 MB (photos).',
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 110),
+                    itemCount: visible.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, i) {
+                      final item = visible[i];
+                      final selected = _selected.contains(item.path);
+                      return Material(
+                        color: SiftixPalette.of(context).surface,
+                        borderRadius: BorderRadius.circular(18),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () => setState(() {
+                            if (selected) {
+                              _selected.remove(item.path);
+                            } else {
+                              _selected.add(item.path);
+                            }
+                          }),
+                          onLongPress: () => _showDetails(item),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: item.isVideo
+                                      ? Container(
+                                          width: 42,
+                                          height: 42,
+                                          color: SiftixPalette.of(context)
+                                              .blueSoft,
+                                          child: Icon(
+                                            Icons.videocam_rounded,
+                                            color: SiftixPalette.of(context)
+                                                .blue,
+                                            size: 20,
+                                          ),
+                                        )
+                                      : Image.file(
+                                          File(item.path),
+                                          width: 42,
+                                          height: 42,
+                                          cacheWidth: 112,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, _, _) => Container(
+                                            width: 42,
+                                            height: 42,
+                                            color: SiftixPalette.of(context)
+                                                .orangeSoft,
+                                            child: Icon(
+                                              Icons.image_rounded,
+                                              color: SiftixPalette.of(context)
+                                                  .orange,
+                                              size: 20,
+                                            ),
+                                          ),
+                                        ),
                                 ),
-                              )
-                            : ListView.separated(
-                                padding:
-                                    const EdgeInsets.fromLTRB(20, 4, 20, 110),
-                                itemCount: visible.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 10),
-                                itemBuilder: (context, i) {
-                                  final item = visible[i];
-                                  final selected =
-                                      _selected.contains(item.path);
-                                  return Material(
-                                    color: SiftixColors.surface,
-                                    borderRadius: BorderRadius.circular(18),
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(18),
-                                      onTap: () => setState(() {
-                                        if (selected) {
-                                          _selected.remove(item.path);
-                                        } else {
-                                          _selected.add(item.path);
-                                        }
-                                      }),
-                                      onLongPress: () => _showDetails(item),
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(14),
-                                        child: Row(
-                                          children: [
-                                            ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(12),
-                                              child: item.isVideo
-                                                  ? Container(
-                                                      width: 42,
-                                                      height: 42,
-                                                      color:
-                                                          SiftixColors.blueSoft,
-                                                      child: const Icon(
-                                                        Icons.videocam_rounded,
-                                                        color:
-                                                            SiftixColors.blue,
-                                                        size: 20,
-                                                      ),
-                                                    )
-                                                  : Image.file(
-                                                      File(item.path),
-                                                      width: 42,
-                                                      height: 42,
-                                                      cacheWidth: 112,
-                                                      fit: BoxFit.cover,
-                                                      errorBuilder:
-                                                          (_, _, _) =>
-                                                              Container(
-                                                        width: 42,
-                                                        height: 42,
-                                                        color: SiftixColors
-                                                            .orangeSoft,
-                                                        child: const Icon(
-                                                          Icons.image_rounded,
-                                                          color: SiftixColors
-                                                              .orange,
-                                                          size: 20,
-                                                        ),
-                                                      ),
-                                                    ),
-                                            ),
-                                            const SizedBox(width: 12),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    middleEllipsisFilename(
-                                                      _basename(item.path),
-                                                      maxChars: 17,
-                                                    ),
-                                                    maxLines: 1,
-                                                    softWrap: false,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      fontSize: 12.5,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      color: SiftixColors.ink,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 2),
-                                                  Text(
-                                                    '${_fmtBytes(item.sizeBytes)} · ${relativeStoragePath(item.path, folderOnly: true)}',
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      fontSize: 11.5,
-                                                      fontWeight:
-                                                          FontWeight.w500,
-                                                      color: SiftixColors.muted,
-                                                      fontFeatures: SiftixTheme
-                                                          .tabularNumbers,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            IconButton(
-                                              tooltip: 'File details',
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              padding: EdgeInsets.zero,
-                                              constraints: const BoxConstraints(
-                                                minWidth: 34,
-                                                minHeight: 34,
-                                              ),
-                                              icon: const Icon(
-                                                Icons.info_outline_rounded,
-                                                size: 18,
-                                                color: SiftixColors.muted,
-                                              ),
-                                              onPressed: () =>
-                                                  _showDetails(item),
-                                            ),
-                                            Checkbox(
-                                              value: selected,
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              materialTapTargetSize:
-                                                  MaterialTapTargetSize
-                                                      .shrinkWrap,
-                                              activeColor: SiftixColors.orange,
-                                              onChanged: (_) => setState(() {
-                                                if (selected) {
-                                                  _selected.remove(item.path);
-                                                } else {
-                                                  _selected.add(item.path);
-                                                }
-                                              }),
-                                            ),
-                                          ],
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        middleEllipsisFilename(
+                                          _basename(item.path),
+                                          maxChars: 17,
+                                        ),
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: SiftixPalette.of(context).ink,
                                         ),
                                       ),
-                                    ),
-                                  );
-                                },
-                              ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${_fmtBytes(item.sizeBytes)} · ${relativeStoragePath(item.path, folderOnly: true)}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: SiftixPalette.of(context)
+                                              .muted,
+                                          fontFeatures:
+                                              SiftixTheme.tabularNumbers,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'File details',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 34,
+                                    minHeight: 34,
+                                  ),
+                                  icon: Icon(
+                                    Icons.info_outline_rounded,
+                                    size: 18,
+                                    color: SiftixPalette.of(context).muted,
+                                  ),
+                                  onPressed: () => _showDetails(item),
+                                ),
+                                Checkbox(
+                                  value: selected,
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  activeColor: SiftixPalette.of(context).orange,
+                                  onChanged: (_) => setState(() {
+                                    if (selected) {
+                                      _selected.remove(item.path);
+                                    } else {
+                                      _selected.add(item.path);
+                                    }
+                                  }),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
@@ -558,7 +576,7 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
                   child: FilledButton.icon(
                     onPressed: _trashSelected,
                     style: FilledButton.styleFrom(
-                      backgroundColor: SiftixColors.orange,
+                      backgroundColor: SiftixPalette.of(context).orange,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(SiftixRadii.pill),
@@ -586,15 +604,17 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
       label: Text(label),
       selected: selected,
       onSelected: (_) => setState(() => _filter = value),
-      selectedColor: SiftixColors.ink,
-      backgroundColor: SiftixColors.surface,
+      selectedColor: SiftixPalette.of(context).ink,
+      backgroundColor: SiftixPalette.of(context).surface,
       labelStyle: TextStyle(
         fontSize: 12.5,
         fontWeight: FontWeight.w600,
-        color: selected ? Colors.white : SiftixColors.inkSecondary,
+        color: selected ? Colors.white : SiftixPalette.of(context).inkSecondary,
       ),
       side: BorderSide(
-        color: selected ? SiftixColors.ink : SiftixColors.border,
+        color: selected
+            ? SiftixPalette.of(context).ink
+            : SiftixPalette.of(context).border,
       ),
       showCheckmark: false,
       shape: RoundedRectangleBorder(

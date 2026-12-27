@@ -1,10 +1,25 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:siftix/models/cleaner_modules.dart';
 import 'package:siftix/services/native_storage_bridge.dart';
 import 'package:siftix/state/cleaner_controller.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'theme selection persists without changing other safety preferences',
+    () async {
+      SharedPreferences.setMockInitialValues({'tuya_safe_mode_v1': true});
+      final controller = CleanerController();
+      await controller.setThemeModePreference('dark');
+      final prefs = await SharedPreferences.getInstance();
+      expect(controller.themeModePreference, 'dark');
+      expect(prefs.getString('tuya_theme_mode_v1'), 'dark');
+      expect(prefs.getBool('tuya_safe_mode_v1'), isTrue);
+      controller.dispose();
+    },
+  );
 
   test('DuplicateGroup enforces keep-at-least-1 safety invariant', () {
     const exact = DuplicateGroup(
@@ -44,68 +59,112 @@ void main() {
     expect(decoded.minAgeDays, 7);
   });
 
-  test('CleanerController supports custom rules, reports, swiper & backup JSON',
-      () {
-    final controller = CleanerController();
+  test(
+    'AppCacheEntry keeps all accessible cache paths and legacy path data',
+    () {
+      final multiPath = AppCacheEntry.fromMap({
+        'packageName': 'com.example.app',
+        'appLabel': 'Example',
+        'cacheBytes': 4096,
+        'dataBytes': 8192,
+        'cleanablePaths': [
+          '/Android/data/com.example.app/cache',
+          '/Android/data/com.example.app/files/cache',
+        ],
+        'cleanableBytes': 2048,
+        'source': 'storage_stats+shizuku',
+      });
+      expect(multiPath.canCleanDirectly, isTrue);
+      expect(multiPath.directCachePaths, [
+        '/Android/data/com.example.app/cache',
+        '/Android/data/com.example.app/files/cache',
+      ]);
 
-    controller.addCustomRule(
-      const CustomCleanerRule(
-        id: 'cr_test',
-        name: 'Crash dumps',
-        extensions: ['dmp'],
-      ),
-    );
-    expect(controller.customRules.length, 1);
+      final legacy = AppCacheEntry.fromMap({
+        'packageName': 'com.example.legacy',
+        'appLabel': 'Legacy',
+        'cacheBytes': 1024,
+        'dataBytes': 0,
+        'cleanablePath': '/Android/data/com.example.legacy/cache',
+      });
+      expect(legacy.directCachePaths, [
+        '/Android/data/com.example.legacy/cache',
+      ]);
+    },
+  );
 
-    controller.recordReport(
-      tool: 'Deep Cleaner',
-      itemsAffected: 4,
-      bytesFreed: 12 * 1024 * 1024,
-      summary: 'Removed temp logs',
-    );
-    expect(controller.reports.length, 1);
+  test(
+    'CleanerController supports custom rules, reports, swiper & backup JSON',
+    () {
+      final controller = CleanerController();
 
-    controller.saveSwiperSession(
-      const SwiperSessionRecord(
-        id: 'sw_1',
-        label: 'IMAGES · OLDEST_FIRST',
-        totalItems: 10,
-        currentIndex: 3,
-        keptCount: 2,
-        trashedCount: 1,
-        createdAtMs: 123456,
-        trashedUris: ['content://media/1'],
-      ),
-    );
-    expect(controller.swiperSessions.length, 1);
+      controller.addCustomRule(
+        const CustomCleanerRule(
+          id: 'cr_test',
+          name: 'Crash dumps',
+          extensions: ['dmp'],
+        ),
+      );
+      expect(controller.customRules.length, 1);
 
-    final backup = controller.exportSettingsJson();
-    final restored = CleanerController();
-    expect(restored.importSettingsJson(backup), true);
-    expect(restored.customRules.length, 1);
-    expect(restored.customRules.first.name, 'Crash dumps');
-    expect(restored.swiperSessions.length, 1);
-    expect(restored.importSettingsJson('{not json'), false);
-  });
+      controller.recordReport(
+        tool: 'Deep Cleaner',
+        itemsAffected: 4,
+        bytesFreed: 12 * 1024 * 1024,
+        summary: 'Removed temp logs',
+      );
+      expect(controller.reports.length, 1);
 
-  test('NativeStorageBridge new methods degrade cleanly without plugin',
-      () async {
-    final bridge = NativeStorageBridge();
-    expect((await bridge.getCapabilities()).supported, false);
-    expect((await bridge.scanInstalledApps()).supported, false);
-    expect((await bridge.listMediaForSwiper()).supported, false);
-    expect((await bridge.scanSimilarPhotos(exclusions: const [])).supported,
-        false);
-    expect((await bridge.runOneTapSweep(exclusions: const [])).supported,
-        false);
-    expect(await bridge.trashMedia(const ['content://media/1']), false);
-    expect(await bridge.scheduleSweep(enabled: true), false);
-    expect((await bridge.scanMessengerJunk(exclusions: const [])).supported,
-        false);
-    expect(await bridge.setUninstallWatcherEnabled(true), false);
-    expect(await bridge.armClearCacheForApp('com.example.app'), false);
-    expect((await bridge.squeezeVideo(path: '/x.mp4')).success, false);
-  });
+      controller.saveSwiperSession(
+        const SwiperSessionRecord(
+          id: 'sw_1',
+          label: 'IMAGES · OLDEST_FIRST',
+          totalItems: 10,
+          currentIndex: 3,
+          keptCount: 2,
+          trashedCount: 1,
+          createdAtMs: 123456,
+          trashedUris: ['content://media/1'],
+        ),
+      );
+      expect(controller.swiperSessions.length, 1);
+
+      final backup = controller.exportSettingsJson();
+      final restored = CleanerController();
+      expect(restored.importSettingsJson(backup), true);
+      expect(restored.customRules.length, 1);
+      expect(restored.customRules.first.name, 'Crash dumps');
+      expect(restored.swiperSessions.length, 1);
+      expect(restored.importSettingsJson('{not json'), false);
+    },
+  );
+
+  test(
+    'NativeStorageBridge new methods degrade cleanly without plugin',
+    () async {
+      final bridge = NativeStorageBridge();
+      expect((await bridge.getCapabilities()).supported, false);
+      expect((await bridge.scanInstalledApps()).supported, false);
+      expect((await bridge.listMediaForSwiper()).supported, false);
+      expect(
+        (await bridge.scanSimilarPhotos(exclusions: const [])).supported,
+        false,
+      );
+      expect(
+        (await bridge.runOneTapSweep(exclusions: const [])).supported,
+        false,
+      );
+      expect(await bridge.trashMedia(const ['content://media/1']), false);
+      expect(await bridge.scheduleSweep(enabled: true), false);
+      expect(
+        (await bridge.scanMessengerJunk(exclusions: const [])).supported,
+        false,
+      );
+      expect(await bridge.setUninstallWatcherEnabled(true), false);
+      expect(await bridge.armClearCacheForApp('com.example.app'), false);
+      expect((await bridge.squeezeVideo(path: '/x.mp4')).success, false);
+    },
+  );
 
   test('CleanerController records space snapshots', () {
     final controller = CleanerController();
@@ -137,7 +196,7 @@ void main() {
       'keep_oldest',
       'keep_newest',
       'keep_shortest',
-      'preferred_folder'
+      'preferred_folder',
     ]) {
       expect(
         group.safeAutoSelectPaths(policy: p, preferredFolder: 'DCIM').length,
@@ -146,36 +205,68 @@ void main() {
     }
   });
 
-  test('CleanerController syncWithLiveDevice updates active device & items',
-      () {
-    final controller = CleanerController();
-    controller.syncWithLiveDevice(
-      volumes: const [
-        StorageVolumeInfo(
-          name: 'Internal Storage',
-          path: '/storage/emulated/0',
-          totalBytes: 128 * 1024 * 1024 * 1024,
-          usedBytes: 64 * 1024 * 1024 * 1024,
-          freeBytes: 64 * 1024 * 1024 * 1024,
-          isRemovable: false,
-        ),
-      ],
-      junkItems: const [
-        {
-          'name': 'cache.tmp',
-          'path': '/storage/emulated/0/cache.tmp',
-          'sizeBytes': 5 * 1024 * 1024,
-          'rule': 'temp_files',
-          'safe': true,
-        }
-      ],
-      corpseFolders: const [],
-      appCaches: const [],
-    );
-    expect(controller.currentDevice.id, 'dev_live_android');
-    expect(controller.currentDevice.items.length, 1);
-    expect(controller.spaceSnapshots.isNotEmpty, true);
-  });
+  test(
+    'Duplicate keeper policies use file dates and prefer primary storage',
+    () {
+      const group = DuplicateGroup(
+        hash: 'abc',
+        sizeBytes: 100,
+        paths: [
+          '/storage/1234-5678/DCIM/copy.jpg',
+          '/storage/emulated/0/DCIM/original.jpg',
+        ],
+        fileMeta: {
+          '/storage/1234-5678/DCIM/copy.jpg': {
+            'sizeBytes': 100,
+            'lastModifiedMs': 200,
+          },
+          '/storage/emulated/0/DCIM/original.jpg': {
+            'sizeBytes': 100,
+            'lastModifiedMs': 100,
+          },
+        },
+      );
+      expect(group.pickKeepIndex(policy: 'keep_oldest'), 1);
+      expect(group.pickKeepIndex(policy: 'keep_newest'), 0);
+      expect(group.pickKeepIndex(policy: 'keep_primary_storage'), 1);
+      expect(group.safeAutoSelectPaths(policy: 'keep_primary_storage'), [
+        '/storage/1234-5678/DCIM/copy.jpg',
+      ]);
+    },
+  );
+
+  test(
+    'CleanerController syncWithLiveDevice updates active device & items',
+    () {
+      final controller = CleanerController();
+      controller.syncWithLiveDevice(
+        volumes: const [
+          StorageVolumeInfo(
+            name: 'Internal Storage',
+            path: '/storage/emulated/0',
+            totalBytes: 128 * 1024 * 1024 * 1024,
+            usedBytes: 64 * 1024 * 1024 * 1024,
+            freeBytes: 64 * 1024 * 1024 * 1024,
+            isRemovable: false,
+          ),
+        ],
+        junkItems: const [
+          {
+            'name': 'cache.tmp',
+            'path': '/storage/emulated/0/cache.tmp',
+            'sizeBytes': 5 * 1024 * 1024,
+            'rule': 'temp_files',
+            'safe': true,
+          },
+        ],
+        corpseFolders: const [],
+        appCaches: const [],
+      );
+      expect(controller.currentDevice.id, 'dev_live_android');
+      expect(controller.currentDevice.items.length, 1);
+      expect(controller.spaceSnapshots.isNotEmpty, true);
+    },
+  );
 
   test('isMediaFilePath and SchedulerStatus parsing', () {
     expect(isMediaFilePath('/DCIM/photo.JPG'), true);
@@ -195,53 +286,59 @@ void main() {
     expect(st.lastCount, 5);
   });
 
-  test('New NativeStorageBridge methods degrade cleanly without plugin',
-      () async {
-    final bridge = NativeStorageBridge();
-    expect(await bridge.requestRuntimePermissions(), isEmpty);
-    expect((await bridge.listLargeVideos()).supported, false);
-    expect(await bridge.getVideoThumbnail('/x.mp4'), isNull);
-    expect(await bridge.deleteSafUri('content://doc/1'), false);
-    expect(await bridge.trashMediaByPaths(const ['/a.jpg']), false);
-    expect(
-      await bridge.syncSchedulerConfig(
-          exclusions: const [], customRules: const []),
-      false,
-    );
-    expect((await bridge.getSchedulerStatus()).enabled, false);
-    expect(await bridge.armBatchClearCache(const ['com.example.app']), false);
-    expect((await bridge.trimAllCaches())['ok'], false);
-    expect(await bridge.cancelDuplicateScan(), false);
-  });
+  test(
+    'New NativeStorageBridge methods degrade cleanly without plugin',
+    () async {
+      final bridge = NativeStorageBridge();
+      expect(await bridge.requestRuntimePermissions(), isEmpty);
+      expect((await bridge.listLargeVideos()).supported, false);
+      expect(await bridge.getVideoThumbnail('/x.mp4'), isNull);
+      expect(await bridge.deleteSafUri('content://doc/1'), false);
+      expect(await bridge.trashMediaByPaths(const ['/a.jpg']), false);
+      expect(
+        await bridge.syncSchedulerConfig(
+          exclusions: const [],
+          customRules: const [],
+        ),
+        false,
+      );
+      expect((await bridge.getSchedulerStatus()).enabled, false);
+      expect(await bridge.armBatchClearCache(const ['com.example.app']), false);
+      expect((await bridge.trimAllCaches())['ok'], false);
+      expect(await bridge.cancelDuplicateScan(), false);
+    },
+  );
 
-  test('DuplicateProgress, fileMeta and DeleteResult.skippedChanged parse cleanly',
-      () {
-    final progress = DuplicateProgress.fromMap({
-      'stage': 'full_hash',
-      'processed': 12,
-      'total': 40,
-      'elapsedMs': 2400,
-      'cancelled': false,
-    });
-    expect(progress.stageLabel, 'Comparing file contents…');
-    expect(progress.fraction, closeTo(0.3, 0.001));
+  test(
+    'DuplicateProgress, fileMeta and DeleteResult.skippedChanged parse cleanly',
+    () {
+      final progress = DuplicateProgress.fromMap({
+        'stage': 'full_hash',
+        'processed': 12,
+        'total': 40,
+        'elapsedMs': 2400,
+        'cancelled': false,
+      });
+      expect(progress.stageLabel, 'Comparing file contents…');
+      expect(progress.fraction, closeTo(0.3, 0.001));
 
-    final group = DuplicateGroup.fromMap({
-      'hash': 'deadbeef',
-      'sizeBytes': 4096,
-      'paths': ['/a.jpg', '/b.jpg'],
-      'fileMeta': {
-        '/a.jpg': {'sizeBytes': 4096, 'lastModifiedMs': 1700000000000},
-      },
-    });
-    expect(group.fileMeta['/a.jpg']?['sizeBytes'], 4096);
-    expect(group.fileMeta['/a.jpg']?['lastModifiedMs'], 1700000000000);
+      final group = DuplicateGroup.fromMap({
+        'hash': 'deadbeef',
+        'sizeBytes': 4096,
+        'paths': ['/a.jpg', '/b.jpg'],
+        'fileMeta': {
+          '/a.jpg': {'sizeBytes': 4096, 'lastModifiedMs': 1700000000000},
+        },
+      });
+      expect(group.fileMeta['/a.jpg']?['sizeBytes'], 4096);
+      expect(group.fileMeta['/a.jpg']?['lastModifiedMs'], 1700000000000);
 
-    final del = DeleteResult.fromMap({
-      'deletedCount': 1,
-      'freedBytes': 4096,
-      'skippedChanged': ['/b.jpg'],
-    });
-    expect(del.skippedChanged, ['/b.jpg']);
-  });
+      final del = DeleteResult.fromMap({
+        'deletedCount': 1,
+        'freedBytes': 4096,
+        'skippedChanged': ['/b.jpg'],
+      });
+      expect(del.skippedChanged, ['/b.jpg']);
+    },
+  );
 }

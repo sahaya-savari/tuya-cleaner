@@ -19,7 +19,7 @@ Future<void> showQuickActionSheet(
         margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
         decoration: BoxDecoration(
-          color: SiftixColors.surface,
+          color: SiftixPalette.of(context).surface,
           borderRadius: BorderRadius.circular(28),
           boxShadow: SiftixShadows.floatingNav,
         ),
@@ -34,7 +34,7 @@ Future<void> showQuickActionSheet(
                   width: 38,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: SiftixColors.surfaceMuted,
+                    color: SiftixPalette.of(context).surfaceMuted,
                     borderRadius: BorderRadius.circular(99),
                   ),
                 ),
@@ -52,8 +52,8 @@ Future<void> showQuickActionSheet(
               const SizedBox(height: 16),
               _ActionRow(
                 icon: Icons.radar_rounded,
-                iconBg: SiftixColors.orangeSoft,
-                iconColor: SiftixColors.orange,
+                iconBg: SiftixPalette.of(context).orangeSoft,
+                iconColor: SiftixPalette.of(context).orange,
                 title: 'Scan Phone',
                 subtitle: 'Check real cache, leftovers & temp files',
                 onTap: () {
@@ -65,10 +65,10 @@ Future<void> showQuickActionSheet(
               const SizedBox(height: 10),
               _ActionRow(
                 icon: Icons.schedule_rounded,
-                iconBg: SiftixColors.greenSoft,
-                iconColor: SiftixColors.green,
-                title: 'Auto-Scan Schedule',
-                subtitle: 'Configure periodic background scan reminders',
+                iconBg: SiftixPalette.of(context).greenSoft,
+                iconColor: SiftixPalette.of(context).green,
+                title: 'Cleanup Planner',
+                subtitle: 'Save in-app plans to review cleanup tasks',
                 onTap: () {
                   Navigator.pop(sheetCtx);
                   showAddScheduleDialog(context, controller);
@@ -77,8 +77,8 @@ Future<void> showQuickActionSheet(
               const SizedBox(height: 10),
               _ActionRow(
                 icon: Icons.apps_rounded,
-                iconBg: SiftixColors.blueSoft,
-                iconColor: SiftixColors.blue,
+                iconBg: SiftixPalette.of(context).blueSoft,
+                iconColor: SiftixPalette.of(context).blue,
                 title: 'AppControl',
                 subtitle: 'Inspect installed apps, sizes & APK export',
                 onTap: () {
@@ -120,7 +120,7 @@ class _ActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: SiftixColors.surfaceSoft,
+      color: SiftixPalette.of(context).surfaceSoft,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
@@ -143,10 +143,7 @@ class _ActionRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
+                    Text(title, style: Theme.of(context).textTheme.titleMedium),
                     Text(
                       subtitle,
                       style: Theme.of(context).textTheme.bodySmall,
@@ -154,9 +151,9 @@ class _ActionRow extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
-                color: SiftixColors.mutedLight,
+                color: SiftixPalette.of(context).mutedLight,
               ),
             ],
           ),
@@ -190,7 +187,7 @@ Future<void> showAddScheduleDialog(
               margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
               decoration: BoxDecoration(
-                color: SiftixColors.surface,
+                color: SiftixPalette.of(context).surface,
                 borderRadius: BorderRadius.circular(28),
               ),
               child: Column(
@@ -198,18 +195,24 @@ Future<void> showAddScheduleDialog(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Add Scan Reminder',
+                    'Add Cleanup Plan',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: titleCtrl,
-                    decoration: _inputDecoration('Rule title (e.g., Cache sweep)'),
+                    decoration: _inputDecoration(
+                      context,
+                      'Plan title (e.g., Review app caches)',
+                    ),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: descCtrl,
-                    decoration: _inputDecoration('Short note (optional)'),
+                    decoration: _inputDecoration(
+                      context,
+                      'Short note (optional)',
+                    ),
                   ),
                   const SizedBox(height: 14),
                   Text(
@@ -225,15 +228,18 @@ Future<void> showAddScheduleDialog(
                       return ChoiceChip(
                         label: Text(label),
                         selected: active,
-                        selectedColor: SiftixColors.ink,
+                        selectedColor: SiftixPalette.of(context).ink,
                         labelStyle: TextStyle(
-                          color: active ? Colors.white : SiftixColors.ink,
+                          color: active
+                              ? Colors.white
+                              : SiftixPalette.of(context).ink,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
-                        backgroundColor: SiftixColors.surfaceSoft,
+                        backgroundColor: SiftixPalette.of(context).surfaceSoft,
                         side: BorderSide.none,
-                        onSelected: (_) => setModalState(() => selectedHour = h),
+                        onSelected: (_) =>
+                            setModalState(() => selectedHour = h),
                       );
                     }).toList(),
                   ),
@@ -251,14 +257,16 @@ Future<void> showAddScheduleDialog(
                       return FilterChip(
                         label: Text(cat.title),
                         selected: active,
-                        selectedColor: SiftixColors.orangeSoft,
-                        checkmarkColor: SiftixColors.orange,
+                        selectedColor: SiftixPalette.of(context).orangeSoft,
+                        checkmarkColor: SiftixPalette.of(context).orange,
                         labelStyle: TextStyle(
-                          color: active ? SiftixColors.orange : SiftixColors.ink,
+                          color: active
+                              ? SiftixPalette.of(context).orange
+                              : SiftixPalette.of(context).ink,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
-                        backgroundColor: SiftixColors.surfaceSoft,
+                        backgroundColor: SiftixPalette.of(context).surfaceSoft,
                         side: BorderSide.none,
                         onSelected: (v) {
                           setModalState(() {
@@ -278,7 +286,7 @@ Future<void> showAddScheduleDialog(
                     height: 48,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: SiftixColors.ink,
+                        backgroundColor: SiftixPalette.of(context).ink,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(SiftixRadii.pill),
                         ),
@@ -294,7 +302,7 @@ Future<void> showAddScheduleDialog(
                         Navigator.pop(sheetCtx);
                       },
                       child: const Text(
-                        'Save Reminder',
+                        'Save Plan',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -332,7 +340,7 @@ Future<void> showAddDeviceDialog(
               margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
               decoration: BoxDecoration(
-                color: SiftixColors.surface,
+                color: SiftixPalette.of(context).surface,
                 borderRadius: BorderRadius.circular(28),
               ),
               child: Column(
@@ -346,13 +354,13 @@ Future<void> showAddDeviceDialog(
                   const SizedBox(height: 12),
                   TextField(
                     controller: nameCtrl,
-                    decoration: _inputDecoration('Device name (e.g., Galaxy S25)'),
+                    decoration: _inputDecoration(
+                      context,
+                      'Device name (e.g., Galaxy S25)',
+                    ),
                   ),
                   const SizedBox(height: 14),
-                  Text(
-                    'Type',
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
+                  Text('Type', style: Theme.of(context).textTheme.labelLarge),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
@@ -362,19 +370,24 @@ Future<void> showAddDeviceDialog(
                         avatar: Icon(
                           t.icon,
                           size: 15,
-                          color: active ? Colors.white : SiftixColors.ink,
+                          color: active
+                              ? Colors.white
+                              : SiftixPalette.of(context).ink,
                         ),
                         label: Text(t.label),
                         selected: active,
-                        selectedColor: SiftixColors.ink,
+                        selectedColor: SiftixPalette.of(context).ink,
                         labelStyle: TextStyle(
-                          color: active ? Colors.white : SiftixColors.ink,
+                          color: active
+                              ? Colors.white
+                              : SiftixPalette.of(context).ink,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
-                        backgroundColor: SiftixColors.surfaceSoft,
+                        backgroundColor: SiftixPalette.of(context).surfaceSoft,
                         side: BorderSide.none,
-                        onSelected: (_) => setModalState(() => selectedType = t),
+                        onSelected: (_) =>
+                            setModalState(() => selectedType = t),
                       );
                     }).toList(),
                   ),
@@ -388,7 +401,7 @@ Future<void> showAddDeviceDialog(
                     min: 64,
                     max: 512,
                     divisions: 7,
-                    activeColor: SiftixColors.ink,
+                    activeColor: SiftixPalette.of(context).ink,
                     onChanged: (v) => setModalState(() => capacity = v),
                   ),
                   const SizedBox(height: 8),
@@ -397,7 +410,7 @@ Future<void> showAddDeviceDialog(
                     height: 48,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: SiftixColors.ink,
+                        backgroundColor: SiftixPalette.of(context).ink,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(SiftixRadii.pill),
                         ),
@@ -426,12 +439,15 @@ Future<void> showAddDeviceDialog(
   );
 }
 
-InputDecoration _inputDecoration(String hint) {
+InputDecoration _inputDecoration(BuildContext context, String hint) {
   return InputDecoration(
     hintText: hint,
-    hintStyle: const TextStyle(color: SiftixColors.mutedLight, fontSize: 13.5),
+    hintStyle: TextStyle(
+      color: SiftixPalette.of(context).mutedLight,
+      fontSize: 13.5,
+    ),
     filled: true,
-    fillColor: SiftixColors.surfaceSoft,
+    fillColor: SiftixPalette.of(context).surfaceSoft,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),

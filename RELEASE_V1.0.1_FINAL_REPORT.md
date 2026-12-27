@@ -1,4 +1,6 @@
 # Tuya Cleaner — Release Preparation Report (Target v1.0.1 — Tag Conflict Disclosed)
+> **Historical report:** The release list, GitHub secret status, APK hashes, and device results below describe an earlier checkpoint and were not re-verified against this audit branch. For current local blockers, see [docs/audit/RELEASE_READINESS.md](docs/audit/RELEASE_READINESS.md).
+
 
 - **Date:** December 26, 2026
 - **Branch:** `feat/sd-cleaner-full-parity` (pushed to `origin`; **`main` untouched at `81abb51e2a064287356ccee03c72da4b1c26d032`**)
@@ -57,7 +59,7 @@ Removed obsolete **untracked** local generated clutter (~482 MB): `artifacts/`, 
 - `D:\model rea\tuya_local_backup_20261225\` — **INTACT**
 - `D:\model rea\tuya_backup_before_fix_20261226\` — **INTACT**
 - `D:\model rea\tuya_prerelease_backup_20261226\` — **INTACT**
-- `D:\model rea\TUYA_CLEANER_COMPLETE_REVIEW_PACKAGE.zip` — **INTACT**
+- `D:\model rea\deliverables\TUYA_CLEANER_COMPLETE_REVIEW_PACKAGE.zip` — **INTACT**
 
 ## 9. Remaining Known Issues & Exact Next Action for Release
 1. **Version/Tag Conflict:** Choose whether to merge PR #2 into `main` so GitHub Actions builds and **permanently signs** the next release (`v1.0.<run_number>`, greater than `v1.0.4` — or update `build-android.yml` to use `v1.0.5` / `v1.1.0` first). Do **not** overwrite `v1.0.1`.

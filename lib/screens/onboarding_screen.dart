@@ -8,11 +8,7 @@ import '../widgets/tuya_motion.dart';
 import 'legal_about_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({
-    super.key,
-    required this.onFinish,
-    this.bridge,
-  });
+  const OnboardingScreen({super.key, required this.onFinish, this.bridge});
 
   final ValueChanged<bool> onFinish; // true = also start first scan
   final NativeStorageBridge? bridge;
@@ -95,7 +91,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: SiftixColors.canvas,
+      backgroundColor: SiftixPalette.of(context).canvas,
       body: SafeArea(
         child: Column(
           children: [
@@ -108,10 +104,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     IconButton(
                       tooltip: 'Back',
                       onPressed: () => _goToPage(_page - 1),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.arrow_back_ios_new_rounded,
                         size: 18,
-                        color: SiftixColors.ink,
+                        color: SiftixPalette.of(context).ink,
                       ),
                     )
                   else
@@ -120,7 +116,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   TextButton(
                     onPressed: () => widget.onFinish(false),
                     style: TextButton.styleFrom(
-                      foregroundColor: SiftixColors.inkSecondary,
+                      foregroundColor: SiftixPalette.of(context).inkSecondary,
                     ),
                     child: const Text(
                       'Skip for now',
@@ -167,14 +163,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                         height: 8,
                         decoration: BoxDecoration(
                           color: active
-                              ? SiftixColors.ink
-                              : SiftixColors.mutedLight,
+                              ? SiftixPalette.of(context).ink
+                              : SiftixPalette.of(context).mutedLight,
                           borderRadius: BorderRadius.circular(99),
                         ),
                       );
                     }),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   if (_page < 2)
                     SizedBox(
                       width: double.infinity,
@@ -182,11 +178,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       child: FilledButton(
                         onPressed: () => _goToPage(_page + 1),
                         style: FilledButton.styleFrom(
-                          backgroundColor: SiftixColors.ink,
+                          backgroundColor: SiftixPalette.of(context).ink,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(SiftixRadii.pill),
+                            borderRadius: BorderRadius.circular(
+                              SiftixRadii.pill,
+                            ),
                           ),
                         ),
                         child: Text(
@@ -205,11 +202,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       child: FilledButton.icon(
                         onPressed: () => widget.onFinish(true),
                         style: FilledButton.styleFrom(
-                          backgroundColor: SiftixColors.orange,
+                          backgroundColor: SiftixPalette.of(context).orange,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(SiftixRadii.pill),
+                            borderRadius: BorderRadius.circular(
+                              SiftixRadii.pill,
+                            ),
                           ),
                         ),
                         icon: const Icon(Icons.radar_rounded, size: 19),
@@ -225,12 +223,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     const SizedBox(height: 8),
                     TextButton(
                       onPressed: () => widget.onFinish(false),
-                      child: const Text(
+                      child: Text(
                         'Go to Home without scanning',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: SiftixColors.inkSecondary,
+                          color: SiftixPalette.of(context).inkSecondary,
                         ),
                       ),
                     ),
@@ -255,7 +253,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               height: 84,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: SiftixColors.ink,
+                color: SiftixPalette.of(context).ink,
                 borderRadius: BorderRadius.circular(26),
                 boxShadow: SiftixShadows.floatingNav,
               ),
@@ -273,21 +271,20 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           child: Text(
             'Welcome to $kAppName',
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontSize: 29,
-                ),
+            style: Theme.of(context).textTheme.headlineMedium
+                ?.copyWith(fontSize: 29),
           ),
         ),
         const SizedBox(height: 8),
         TuyaStaggeredReveal(
           delay: const Duration(milliseconds: 90),
-          child: const Text(
+          child: Text(
             'A calm, open-source storage cleaner built for safety, clarity, and total control.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 14,
               height: 1.45,
-              color: SiftixColors.inkSecondary,
+              color: SiftixPalette.of(context).inkSecondary,
             ),
           ),
         ),
@@ -296,34 +293,32 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           delay: const Duration(milliseconds: 130),
           child: _PromiseTile(
             icon: Icons.lock_outline_rounded,
-            iconBg: SiftixColors.greenSoft,
-            iconColor: SiftixColors.green,
+            iconBg: SiftixPalette.of(context).greenSoft,
+            iconColor: SiftixPalette.of(context).green,
             title: '100% Local & Ad-Free',
             subtitle: 'No accounts, no trackers, no cloud uploads. Ever.',
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         TuyaStaggeredReveal(
           delay: const Duration(milliseconds: 170),
           child: _PromiseTile(
             icon: Icons.shield_outlined,
-            iconBg: SiftixColors.orangeSoft,
-            iconColor: SiftixColors.orange,
+            iconBg: SiftixPalette.of(context).orangeSoft,
+            iconColor: SiftixPalette.of(context).orange,
             title: 'Trash-First & Protected Paths',
-            subtitle:
-                'Chat backups and Documents stay protected. Review before deleting.',
+            subtitle: 'Chat backups and Documents stay protected. Review before deleting.',
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         TuyaStaggeredReveal(
           delay: const Duration(milliseconds: 210),
           child: _PromiseTile(
             icon: Icons.layers_outlined,
-            iconBg: SiftixColors.blueSoft,
-            iconColor: SiftixColors.blue,
+            iconBg: SiftixPalette.of(context).blueSoft,
+            iconColor: SiftixPalette.of(context).blue,
             title: 'No Root Required',
-            subtitle:
-                'Works with standard Android APIs. Shizuku is strictly optional.',
+            subtitle: 'Works with standard Android APIs. Shizuku is strictly optional.',
           ),
         ),
         const SizedBox(height: 22),
@@ -332,9 +327,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           spacing: 4,
           runSpacing: 2,
           children: [
-            const Text(
+            Text(
               'By continuing you acknowledge our',
-              style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+              style: TextStyle(
+                fontSize: 11.5,
+                color: SiftixPalette.of(context).muted,
+              ),
             ),
             InkWell(
               onTap: () => Navigator.push(
@@ -348,19 +346,22 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   ),
                 ),
               ),
-              child: const Text(
+              child: Text(
                 'Terms',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: SiftixColors.ink,
+                  color: SiftixPalette.of(context).ink,
                   decoration: TextDecoration.underline,
                 ),
               ),
             ),
-            const Text(
+            Text(
               'and',
-              style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+              style: TextStyle(
+                fontSize: 11.5,
+                color: SiftixPalette.of(context).muted,
+              ),
             ),
             InkWell(
               onTap: () => Navigator.push(
@@ -374,12 +375,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   ),
                 ),
               ),
-              child: const Text(
+              child: Text(
                 'Privacy Policy',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: SiftixColors.ink,
+                  color: SiftixPalette.of(context).ink,
                   decoration: TextDecoration.underline,
                 ),
               ),
@@ -395,10 +396,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     final shizukuSubtitle = !c.shizukuInstalled
         ? 'Not installed · Optional for Android/data & Trim Caches'
         : c.shizukuPermissionGranted
-            ? 'Authorized & ready'
-            : c.shizukuRunning
-                ? 'Running · Tap Authorize to connect'
-                : 'Installed (stopped) · Start Shizuku anytime';
+        ? 'Authorized & ready'
+        : c.shizukuRunning
+        ? 'Running · Tap Authorize to connect'
+        : 'Installed (stopped) · Start Shizuku anytime';
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
@@ -409,13 +410,15 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               progress: _readiness,
               size: 54,
               strokeWidth: 5,
-              color: _grantedCount >= 2 ? SiftixColors.green : SiftixColors.orange,
+              color: _grantedCount >= 2
+                  ? SiftixPalette.of(context).green
+                  : SiftixPalette.of(context).orange,
               child: Text(
                 '$_grantedCount/4',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: SiftixColors.ink,
+                  color: SiftixPalette.of(context).ink,
                   fontFeatures: SiftixTheme.tabularNumbers,
                 ),
               ),
@@ -430,9 +433,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
                   const SizedBox(height: 2),
-                  const Text(
+                  Text(
                     'All permissions are optional. Skip any you don\'t need and change them anytime in Settings.',
-                    style: TextStyle(fontSize: 12.5, color: SiftixColors.muted),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: SiftixPalette.of(context).muted,
+                    ),
                   ),
                 ],
               ),
@@ -445,12 +451,15 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             padding: const EdgeInsets.all(14),
             margin: const EdgeInsets.only(bottom: 12),
             decoration: BoxDecoration(
-              color: SiftixColors.surfaceSoft,
+              color: SiftixPalette.of(context).surfaceSoft,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Text(
+            child: Text(
               'Permission prompts are active on Android devices.',
-              style: TextStyle(fontSize: 12.5, color: SiftixColors.inkSecondary),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: SiftixPalette.of(context).inkSecondary,
+              ),
             ),
           ),
         _PermissionCard(
@@ -462,7 +471,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           actionLabel: 'Allow',
           onAction: _requestRuntime,
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _PermissionCard(
           icon: Icons.notifications_outlined,
           title: 'Notifications',
@@ -472,7 +481,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           actionLabel: 'Allow',
           onAction: _requestRuntime,
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _PermissionCard(
           icon: Icons.data_usage_rounded,
           title: 'Usage Access',
@@ -482,7 +491,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           actionLabel: 'Open',
           onAction: () => _bridge.openUsageAccessSettings(),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _PermissionCard(
           icon: Icons.folder_open_rounded,
           title: 'All-Files Access',
@@ -492,7 +501,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           actionLabel: 'Open',
           onAction: () => _bridge.openAllFilesSettings(),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _PermissionCard(
           icon: Icons.terminal_rounded,
           title: 'Shizuku',
@@ -506,7 +515,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   showDialog<void>(
                     context: context,
                     builder: (ctx) => AlertDialog(
-                      backgroundColor: SiftixColors.surface,
+                      backgroundColor: SiftixPalette.of(context).surface,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(20),
                       ),
@@ -520,22 +529,22 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       content: Text(
                         c.shizukuInstalled
                             ? 'Shizuku is installed on this device but currently stopped.\n\n'
-                                '• Standard cleaning (Media, Duplicates, Swiper, Large Files, Media Squeeze) works without Shizuku.\n'
-                                '• Starting Shizuku via Wireless Debugging unlocks Android/data, Android/obb leftover checks, and optional Trim Caches — with no root required.'
+                                  '• Standard cleaning (Media, Duplicates, Swiper, Large Files, Media Squeeze) works without Shizuku.\n'
+                                  '• Starting Shizuku via Wireless Debugging unlocks Android/data, Android/obb leftover checks, and optional Trim Caches — with no root required.'
                             : 'Shizuku is completely optional.\n\n'
-                                '• Standard Android APIs handle Photos, Videos, Duplicates, Large Files, Swiper, and AppControl.\n'
-                                '• All-Files Access unlocks deep temp, APK, and empty-folder scans.\n'
-                                '• Installing & starting Shizuku later (no root) unlocks Android/data cache cleaning and optional Trim Caches.',
-                        style: const TextStyle(
+                                  '• Standard Android APIs handle Photos, Videos, Duplicates, Large Files, Swiper, and AppControl.\n'
+                                  '• All-Files Access unlocks deep temp, APK, and empty-folder scans.\n'
+                                  '• Installing & starting Shizuku later (no root) unlocks Android/data cache cleaning and optional Trim Caches.',
+                        style: TextStyle(
                           fontSize: 13,
                           height: 1.45,
-                          color: SiftixColors.inkSecondary,
+                          color: SiftixPalette.of(context).inkSecondary,
                         ),
                       ),
                       actions: [
                         FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: SiftixColors.ink,
+                            backgroundColor: SiftixPalette.of(context).ink,
                           ),
                           onPressed: () => Navigator.pop(ctx),
                           child: const Text('Got it'),
@@ -559,13 +568,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             progress: _grantedCount == 0 ? 0.25 : _readiness,
             size: 92,
             strokeWidth: 7,
-            color: c.hasMediaPermission ? SiftixColors.green : SiftixColors.orange,
+            color: c.hasMediaPermission
+                ? SiftixPalette.of(context).green
+                : SiftixPalette.of(context).orange,
             child: Icon(
               c.hasMediaPermission
                   ? Icons.check_rounded
                   : Icons.cleaning_services_rounded,
               size: 38,
-              color: c.hasMediaPermission ? SiftixColors.green : SiftixColors.orange,
+              color: c.hasMediaPermission
+                  ? SiftixPalette.of(context).green
+                  : SiftixPalette.of(context).orange,
             ),
           ),
         ),
@@ -573,9 +586,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         Text(
           'You\'re ready to go',
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontSize: 28,
-              ),
+          style: Theme.of(context).textTheme.headlineMedium
+              ?.copyWith(fontSize: 28),
         ),
         const SizedBox(height: 8),
         Text(
@@ -583,30 +595,30 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               ? 'Media access is enabled and your safety rules are active.'
               : 'You can start in Standard mode and grant permissions anytime from Modules or Settings.',
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13.5,
             height: 1.45,
-            color: SiftixColors.inkSecondary,
+            color: SiftixPalette.of(context).inkSecondary,
           ),
         ),
         const SizedBox(height: 24),
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: SiftixColors.surface,
+            color: SiftixPalette.of(context).surface,
             borderRadius: BorderRadius.circular(SiftixRadii.card),
             boxShadow: SiftixShadows.card,
           ),
           child: Column(
             children: [
               _StatusLine('Media Access', c.hasMediaPermission),
-              const Divider(height: 18, color: SiftixColors.divider),
+              Divider(height: 18, color: SiftixPalette.of(context).divider),
               _StatusLine('Notifications', c.hasNotificationPermission),
-              const Divider(height: 18, color: SiftixColors.divider),
+              Divider(height: 18, color: SiftixPalette.of(context).divider),
               _StatusLine('Usage Access', c.hasUsageAccess),
-              const Divider(height: 18, color: SiftixColors.divider),
+              Divider(height: 18, color: SiftixPalette.of(context).divider),
               _StatusLine('All-Files Access', c.hasAllFilesAccess),
-              const Divider(height: 18, color: SiftixColors.divider),
+              Divider(height: 18, color: SiftixPalette.of(context).divider),
               _StatusLine('Protected Paths (WhatsApp & Documents)', true),
             ],
           ),
@@ -636,7 +648,7 @@ class _PromiseTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: SiftixColors.surface,
+        color: SiftixPalette.of(context).surface,
         borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
         boxShadow: SiftixShadows.card,
       ),
@@ -658,19 +670,19 @@ class _PromiseTile extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: SiftixColors.ink,
+                    color: SiftixPalette.of(context).ink,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     height: 1.35,
-                    color: SiftixColors.muted,
+                    color: SiftixPalette.of(context).muted,
                   ),
                 ),
               ],
@@ -712,7 +724,7 @@ class _PermissionCard extends StatelessWidget {
             ? FilledButton(
                 onPressed: onAction,
                 style: FilledButton.styleFrom(
-                  backgroundColor: SiftixColors.ink,
+                  backgroundColor: SiftixPalette.of(context).ink,
                   foregroundColor: Colors.white,
                   minimumSize: const Size(0, 36),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -728,21 +740,21 @@ class _PermissionCard extends StatelessWidget {
                   ),
                 ),
               )
-            : const Icon(
+            : Icon(
                 Icons.verified_rounded,
-                color: SiftixColors.green,
+                color: SiftixPalette.of(context).green,
                 size: 20,
               );
 
         return Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: SiftixColors.surface,
+            color: SiftixPalette.of(context).surface,
             borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
             border: Border.all(
               color: granted
-                  ? SiftixColors.green.withValues(alpha: 0.35)
-                  : SiftixColors.border,
+                  ? SiftixPalette.of(context).green.withValues(alpha: 0.35)
+                  : SiftixPalette.of(context).border,
             ),
             boxShadow: SiftixShadows.card,
           ),
@@ -757,14 +769,16 @@ class _PermissionCard extends StatelessWidget {
                     height: 40,
                     decoration: BoxDecoration(
                       color: granted
-                          ? SiftixColors.greenSoft
-                          : SiftixColors.surfaceSoft,
+                          ? SiftixPalette.of(context).greenSoft
+                          : SiftixPalette.of(context).surfaceSoft,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(
                       granted ? Icons.check_rounded : icon,
                       size: 20,
-                      color: granted ? SiftixColors.green : SiftixColors.ink,
+                      color: granted
+                          ? SiftixPalette.of(context).green
+                          : SiftixPalette.of(context).ink,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -779,10 +793,10 @@ class _PermissionCard extends StatelessWidget {
                           children: [
                             Text(
                               title,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
-                                color: SiftixColors.ink,
+                                color: SiftixPalette.of(context).ink,
                               ),
                             ),
                             Container(
@@ -792,8 +806,8 @@ class _PermissionCard extends StatelessWidget {
                               ),
                               decoration: BoxDecoration(
                                 color: granted
-                                    ? SiftixColors.greenSoft
-                                    : SiftixColors.surfaceSoft,
+                                    ? SiftixPalette.of(context).greenSoft
+                                    : SiftixPalette.of(context).surfaceSoft,
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -802,8 +816,8 @@ class _PermissionCard extends StatelessWidget {
                                   fontSize: 10,
                                   fontWeight: FontWeight.w700,
                                   color: granted
-                                      ? SiftixColors.green
-                                      : SiftixColors.muted,
+                                      ? SiftixPalette.of(context).green
+                                      : SiftixPalette.of(context).muted,
                                 ),
                               ),
                             ),
@@ -812,10 +826,10 @@ class _PermissionCard extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           subtitle,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             height: 1.32,
-                            color: SiftixColors.muted,
+                            color: SiftixPalette.of(context).muted,
                           ),
                         ),
                       ],
@@ -831,11 +845,8 @@ class _PermissionCard extends StatelessWidget {
                 ],
               ),
               if (stackAction) ...[
-                const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: actionWidget,
-                ),
+                const SizedBox(height: 8),
+                Align(alignment: Alignment.centerRight, child: actionWidget),
               ],
             ],
           ),
@@ -858,16 +869,18 @@ class _StatusLine extends StatelessWidget {
         Icon(
           active ? Icons.check_circle_rounded : Icons.circle_outlined,
           size: 18,
-          color: active ? SiftixColors.green : SiftixColors.mutedLight,
+          color: active
+              ? SiftixPalette.of(context).green
+              : SiftixPalette.of(context).mutedLight,
         ),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w500,
-              color: SiftixColors.ink,
+              color: SiftixPalette.of(context).ink,
             ),
           ),
         ),
@@ -877,7 +890,9 @@ class _StatusLine extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: active ? SiftixColors.green : SiftixColors.muted,
+            color: active
+                ? SiftixPalette.of(context).green
+                : SiftixPalette.of(context).muted,
           ),
         ),
       ],

@@ -11,14 +11,30 @@ import '../models/storage_models.dart';
 import '../services/native_storage_bridge.dart';
 import '../theme/siftix_theme.dart';
 
+@immutable
+class CleanupOutcome {
+  const CleanupOutcome({
+    required this.deleted,
+    required this.trashed,
+    required this.skipped,
+    required this.failed,
+    required this.bytesFreed,
+  });
+
+  final int deleted;
+  final int trashed;
+  final int skipped;
+  final int failed;
+  final int bytesFreed;
+}
+
 class CleanerController extends ChangeNotifier {
-  CleanerController({
-    StorageScannerRepository? repository,
-    this._bridge,
-  }) : _repository = repository ??
-            (defaultTargetPlatform == TargetPlatform.android
-                ? const RealDeviceRepository()
-                : SimulatedStorageRepository()) {
+  CleanerController({StorageScannerRepository? repository, this._bridge})
+    : _repository =
+          repository ??
+          (defaultTargetPlatform == TargetPlatform.android
+              ? const RealDeviceRepository()
+              : SimulatedStorageRepository()) {
     _devices = _repository.loadInitialDevices();
     _schedules = _repository.loadInitialSchedules();
     _exclusions = List<ExclusionRule>.from(_defaultExclusions);
@@ -43,6 +59,8 @@ class CleanerController extends ChangeNotifier {
   static const _prefsKeyOnboardingDone = 'tuya_onboarding_done_v1';
   static const _prefsKeyLastScanItems = 'tuya_last_scan_items_v1';
   static const _prefsKeyLastScanTimeMs = 'tuya_last_scan_time_ms_v1';
+  static const _prefsKeyThemeMode = 'tuya_theme_mode_v1';
+  static const _prefsKeyFeatureTourSeen = 'tuya_feature_tour_seen_v1';
 
   int _lastScanTimeMs = 0;
   int get lastScanTimeMs => _lastScanTimeMs;
@@ -97,10 +115,14 @@ class CleanerController extends ChangeNotifier {
       }
       if (volsRes.supported && volsRes.data.isNotEmpty) {
         final primary = volsRes.data.first;
-        final totalGb =
-            (primary.totalBytes / (1024 * 1024 * 1024)).clamp(1.0, 4096.0);
-        final usedGb =
-            (primary.usedBytes / (1024 * 1024 * 1024)).clamp(0.0, totalGb);
+        final totalGb = (primary.totalBytes / (1024 * 1024 * 1024)).clamp(
+          1.0,
+          4096.0,
+        );
+        final usedGb = (primary.usedBytes / (1024 * 1024 * 1024)).clamp(
+          0.0,
+          totalGb,
+        );
         final idx = _devices.indexWhere((d) => d.id == 'dev_live_android');
         final modelLabel = _realDeviceModel.isNotEmpty
             ? _realDeviceModel
@@ -147,10 +169,13 @@ class CleanerController extends ChangeNotifier {
   ScanPhase _scanPhase = ScanPhase.idle;
   double _scanProgress = 0.0;
   String? _lastToastMessage;
+  CleanupOutcome? _lastCleanupOutcome;
   bool _autoCleanEnabled = false;
   bool _safeModeEnabled = true;
   bool _onboardingDone = true;
   bool _onboardingLoaded = false;
+  bool _featureTourSeen = true;
+  String _themeModePreference = 'system';
   final Set<String> _cleanedItemIds = {};
   List<CustomCleanerRule> _customRules = [];
   List<CleaningReport> _reports = [];
@@ -165,10 +190,34 @@ class CleanerController extends ChangeNotifier {
   ScanPhase get scanPhase => _scanPhase;
   double get scanProgress => _scanProgress;
   String? get lastToastMessage => _lastToastMessage;
+  CleanupOutcome? get lastCleanupOutcome => _lastCleanupOutcome;
   bool get autoCleanEnabled => _autoCleanEnabled;
   bool get safeModeEnabled => _safeModeEnabled;
   bool get onboardingDone => _onboardingDone;
   bool get onboardingLoaded => _onboardingLoaded;
+  bool get featureTourSeen => _featureTourSeen;
+  String get themeModePreference => _themeModePreference;
+
+  Future<void> setThemeModePreference(String value) async {
+    if (!const {'system', 'light', 'dark'}.contains(value) ||
+        value == _themeModePreference)
+      return;
+    _themeModePreference = value;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefsKeyThemeMode, value);
+    } catch (_) {}
+  }
+
+  Future<void> markFeatureTourSeen() async {
+    _featureTourSeen = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefsKeyFeatureTourSeen, true);
+    } catch (_) {}
+  }
 
   Future<void> completeOnboarding({bool runScan = false}) async {
     _onboardingDone = true;
@@ -195,13 +244,12 @@ class CleanerController extends ChangeNotifier {
   List<CleaningReport> get reports => List.unmodifiable(_reports);
   List<SwiperSessionRecord> get swiperSessions =>
       List.unmodifiable(_swiperSessions);
-  List<SpaceSnapshot> get spaceSnapshots =>
-      List.unmodifiable(_spaceSnapshots);
+  List<SpaceSnapshot> get spaceSnapshots => List.unmodifiable(_spaceSnapshots);
 
   DeviceProfile get currentDevice => _devices.firstWhere(
-        (d) => d.id == _selectedDeviceId,
-        orElse: () => _devices.first,
-      );
+    (d) => d.id == _selectedDeviceId,
+    orElse: () => _devices.first,
+  );
 
   bool isPathProtected(String path) =>
       _exclusions.any((rule) => rule.matches(path));
@@ -226,8 +274,10 @@ class CleanerController extends ChangeNotifier {
 
   List<ScheduleTask> get schedulesForSelectedDay {
     return _schedules
-        .where((s) =>
-            s.deviceId == currentDevice.id && s.dayIndex == _selectedDayIndex)
+        .where(
+          (s) =>
+              s.deviceId == currentDevice.id && s.dayIndex == _selectedDayIndex,
+        )
         .toList()
       ..sort((a, b) => a.startHour.compareTo(b.startHour));
   }
@@ -236,11 +286,17 @@ class CleanerController extends ChangeNotifier {
       _devices.fold(0, (sum, d) => sum + d.reclaimedTotalMb);
 
   int categorySizeMb(CleanupCategoryId category) => currentDevice.items
-      .where((i) => !i.cleaned && !isPathProtected(i.path) && i.category == category)
+      .where(
+        (i) => !i.cleaned && !isPathProtected(i.path) && i.category == category,
+      )
       .fold(0, (sum, i) => sum + i.sizeMb);
 
   void clearToast() {
     _lastToastMessage = null;
+  }
+
+  void clearCleanupOutcome() {
+    _lastCleanupOutcome = null;
   }
 
   void setTab(int index) {
@@ -429,8 +485,7 @@ class CleanerController extends ChangeNotifier {
   }
 
   void removeSwiperSession(String sessionId) {
-    _swiperSessions =
-        _swiperSessions.where((s) => s.id != sessionId).toList();
+    _swiperSessions = _swiperSessions.where((s) => s.id != sessionId).toList();
     _persistState();
     notifyListeners();
   }
@@ -539,11 +594,18 @@ class CleanerController extends ChangeNotifier {
     _lastScanTimeMs = DateTime.now().millisecondsSinceEpoch;
 
     final liveId = 'dev_live_android';
-    final totalGb = (primary.totalBytes / (1024 * 1024 * 1024)).clamp(1.0, 4096.0);
-    final usedGb = (primary.usedBytes / (1024 * 1024 * 1024)).clamp(0.0, totalGb);
+    final totalGb = (primary.totalBytes / (1024 * 1024 * 1024)).clamp(
+      1.0,
+      4096.0,
+    );
+    final usedGb = (primary.usedBytes / (1024 * 1024 * 1024)).clamp(
+      0.0,
+      totalGb,
+    );
     final existingIdx = _devices.indexWhere((d) => d.id == liveId);
-    final reclaimedPrev =
-        existingIdx >= 0 ? _devices[existingIdx].reclaimedTotalMb : 0;
+    final reclaimedPrev = existingIdx >= 0
+        ? _devices[existingIdx].reclaimedTotalMb
+        : 0;
 
     final liveProfile = DeviceProfile(
       id: liveId,
@@ -657,11 +719,12 @@ class CleanerController extends ChangeNotifier {
   void selectAllSafeItems() {
     final idx = _devices.indexWhere((d) => d.id == currentDevice.id);
     if (idx == -1) return;
-    final updatedItems = _devices[idx]
-        .items
-        .map((item) => item.cleaned || isPathProtected(item.path)
-            ? item.copyWith(selected: false)
-            : item.copyWith(selected: item.safeToClean))
+    final updatedItems = _devices[idx].items
+        .map(
+          (item) => item.cleaned || isPathProtected(item.path)
+              ? item.copyWith(selected: false)
+              : item.copyWith(selected: item.safeToClean),
+        )
         .toList();
     _devices[idx] = _devices[idx].copyWith(items: updatedItems);
     notifyListeners();
@@ -695,11 +758,10 @@ class CleanerController extends ChangeNotifier {
             .whereType<Map>()
             .map((m) => Map<String, dynamic>.from(m))
             .toList();
-        final corpses =
-            ((sData['corpseFolders'] as List<dynamic>?) ?? const [])
-                .whereType<Map>()
-                .map((m) => Map<String, dynamic>.from(m))
-                .toList();
+        final corpses = ((sData['corpseFolders'] as List<dynamic>?) ?? const [])
+            .whereType<Map>()
+            .map((m) => Map<String, dynamic>.from(m))
+            .toList();
         final caches = ((sData['appCaches'] as List<dynamic>?) ?? const [])
             .whereType<Map>()
             .map((m) => AppCacheEntry.fromMap(m))
@@ -781,8 +843,7 @@ class CleanerController extends ChangeNotifier {
           .map((e) => e.pathPrefix)
           .toList();
       final mediaPaths = paths.where(isLikelyMediaPath).toList();
-      final nonMediaPaths =
-          paths.where((p) => !isLikelyMediaPath(p)).toList();
+      final nonMediaPaths = paths.where((p) => !isLikelyMediaPath(p)).toList();
 
       final removedSet = <String>{};
       var trashedCount = 0;
@@ -822,8 +883,10 @@ class CleanerController extends ChangeNotifier {
           }
           return item;
         }).toList();
-        final newUsed = (_devices[idx].usedStorageGb - freedMb / 1024)
-            .clamp(0.0, _devices[idx].totalStorageGb);
+        final newUsed = (_devices[idx].usedStorageGb - freedMb / 1024).clamp(
+          0.0,
+          _devices[idx].totalStorageGb,
+        );
         _devices[idx] = _devices[idx].copyWith(
           items: updatedItems,
           usedStorageGb: newUsed,
@@ -832,7 +895,8 @@ class CleanerController extends ChangeNotifier {
         );
         final parts = <String>[];
         if (trashedCount > 0) parts.add('$trashedCount trashed');
-        if (delRes.deletedCount > 0) parts.add('${delRes.deletedCount} deleted');
+        if (delRes.deletedCount > 0)
+          parts.add('${delRes.deletedCount} deleted');
         if (delRes.failedPaths.isNotEmpty) {
           parts.add('${delRes.failedPaths.length} failed');
         }
@@ -856,11 +920,13 @@ class CleanerController extends ChangeNotifier {
         final parts = <String>[];
         if (trashedCount > 0) {
           parts.add(
-              'Moved $trashedCount ${trashedCount == 1 ? 'media file' : 'media files'} to Trash');
+            'Moved $trashedCount ${trashedCount == 1 ? 'media file' : 'media files'} to Trash',
+          );
         }
         if (delRes.deletedCount > 0) {
           parts.add(
-              'Deleted ${delRes.deletedCount} ${delRes.deletedCount == 1 ? 'file' : 'files'} (${formatExactBytes(delRes.freedBytes)})');
+            'Deleted ${delRes.deletedCount} ${delRes.deletedCount == 1 ? 'file' : 'files'} (${formatExactBytes(delRes.freedBytes)})',
+          );
         }
         if (skippedMediaCount > 0) {
           parts.add('$skippedMediaCount media skipped');
@@ -876,6 +942,13 @@ class CleanerController extends ChangeNotifier {
         _lastToastMessage =
             'No files removed (${delRes.failedPaths.length + skippedMediaCount} skipped or blocked).';
       }
+      _lastCleanupOutcome = CleanupOutcome(
+        deleted: delRes.deletedCount,
+        trashed: trashedCount,
+        skipped: skippedMediaCount + delRes.skippedProtected.length,
+        failed: delRes.failedPaths.length,
+        bytesFreed: delRes.freedBytes,
+      );
       await _persistState();
       notifyListeners();
       return;
@@ -895,8 +968,10 @@ class CleanerController extends ChangeNotifier {
       }).toList();
 
       final reclaimedGb = selectedMb / 1024;
-      final newUsed = (_devices[idx].usedStorageGb - reclaimedGb)
-          .clamp(0.0, _devices[idx].totalStorageGb);
+      final newUsed = (_devices[idx].usedStorageGb - reclaimedGb).clamp(
+        0.0,
+        _devices[idx].totalStorageGb,
+      );
 
       _devices[idx] = _devices[idx].copyWith(
         items: updatedItems,
@@ -909,6 +984,13 @@ class CleanerController extends ChangeNotifier {
 
     _scanPhase = ScanPhase.idle;
     _scanProgress = 0.0;
+    _lastCleanupOutcome = CleanupOutcome(
+      deleted: selectedItems.length,
+      trashed: 0,
+      skipped: 0,
+      failed: 0,
+      bytesFreed: selectedMb * 1024 * 1024,
+    );
     _lastToastMessage =
         'Freed ${selectedMb >= 1024 ? "${(selectedMb / 1024).toStringAsFixed(2)} GB" : "$selectedMb MB"} safely';
     await _persistState();
@@ -928,8 +1010,8 @@ class CleanerController extends ChangeNotifier {
   void cycleScheduleStatus(String taskId) {
     _schedules = _schedules.map((task) {
       if (task.id == taskId) {
-        final next = TaskStatus.values[
-            (task.status.index + 1) % TaskStatus.values.length];
+        final next = TaskStatus
+            .values[(task.status.index + 1) % TaskStatus.values.length];
         return task.copyWith(status: next);
       }
       return task;
@@ -963,8 +1045,7 @@ class CleanerController extends ChangeNotifier {
       endHour: endHour,
       timeRange: '${fmt(startHour)} - ${fmt(endHour)}',
       status: TaskStatus.upcoming,
-      categories:
-          categories.isEmpty ? [CleanupCategoryId.cache] : categories,
+      categories: categories.isEmpty ? [CleanupCategoryId.cache] : categories,
       expanded: true,
     );
 
@@ -1035,6 +1116,8 @@ class CleanerController extends ChangeNotifier {
       _autoCleanEnabled = prefs.getBool(_prefsKeyAutoClean) ?? false;
       _safeModeEnabled = prefs.getBool(_prefsKeySafeMode) ?? true;
       _onboardingDone = prefs.getBool(_prefsKeyOnboardingDone) ?? false;
+      _themeModePreference = prefs.getString(_prefsKeyThemeMode) ?? 'system';
+      _featureTourSeen = prefs.getBool(_prefsKeyFeatureTourSeen) ?? false;
       _onboardingLoaded = true;
 
       final savedExclusions = prefs.getString(_prefsKeyExclusions);
@@ -1150,8 +1233,10 @@ class CleanerController extends ChangeNotifier {
       await prefs.setInt(_prefsKeyLastScanTimeMs, _lastScanTimeMs);
       final liveIdx = _devices.indexWhere((d) => d.id == 'dev_live_android');
       if (liveIdx >= 0 && _lastScanTimeMs > 0) {
-        final itemsToSave =
-            _devices[liveIdx].items.where((i) => !i.cleaned).take(300).toList();
+        final itemsToSave = _devices[liveIdx].items
+            .where((i) => !i.cleaned)
+            .take(300)
+            .toList();
         await prefs.setString(
           _prefsKeyLastScanItems,
           jsonEncode(itemsToSave.map((i) => i.toFullJson()).toList()),

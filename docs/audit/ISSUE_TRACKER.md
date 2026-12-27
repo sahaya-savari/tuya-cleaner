@@ -1,0 +1,153 @@
+# Audit Issue Tracker
+
+> This tracker records the original audit findings. Follow-up verification on 2026-12-27 is summarized in [FINAL_VERIFICATION_2026-12-27.md](../FINAL_VERIFICATION_2026-12-27.md); the API 37 emulator check reduces the current-source evidence gap but does not close the physical-device gate.
+
+Audit baseline is the clean local checkout at `d595d5d2a27d589a4db1498ef9f24ac82585d5e8`, on `codex/production-audit-fixes-2026-12-26`. The requested `b189b0e` is present as an ancestor. No release or remote repository action was performed.
+
+## Fixed in this branch
+
+### TUYA-DEL-001 — Missing target could be reported as successful
+
+- **Severity / confidence:** P1 / High
+- **Affected code:** `android/app/src/main/kotlin/com/siftix/siftix/PathSafety.kt`, `deleteCollectedVerified`
+- **Reproduction:** Collect a directory tree, then have another actor remove one collected file immediately before its delete iteration.
+- **Impact:** Native callers could receive `allSucceeded=true` despite an item disappearing and being skipped.
+- **Root cause:** `skippedMissing` was omitted from the final success predicate.
+- **Fix:** Any missing node makes `allSucceeded=false`; outcome lists retain the exact missing path.
+- **Regression test:** `safeDeleteDetailed_reportsTargetThatDisappearsAfterPreflightAsIncomplete`.
+- **Result:** Gradle test task passed after this fix; see `TEST_MATRIX.md`.
+- **Remaining risk:** TOCTOU cannot be eliminated with Java `File` operations alone.
+
+### TUYA-DEL-002 — Deduplicator confirmation did not identify targets
+
+- **Severity / confidence:** P1 / High
+- **Affected code:** `lib/screens/deduplicator_screen.dart`, `_removeSelected`
+- **Reproduction:** Select duplicate copies and choose permanent deletion; the old dialog listed only a count and warning.
+- **Impact:** A user could not inspect names, folders, metadata, or which copy remained at the final destructive confirmation.
+- **Root cause:** Confirmation content was static copy.
+- **Fix:** Scrollable dialog lists all selected and remaining copies with names, paths, file types, sizes, and timestamps where scan metadata exists. Busy state prevents repeated submission.
+- **Regression test:** Existing duplicate keep-one model test passes. Dedicated rendered confirmation test is still needed.
+- **Result:** Flutter tests and analysis pass; see `TEST_MATRIX.md`.
+- **Remaining risk:** Verify long lists, TalkBack focus, and large font scale on-device.
+
+### TUYA-DEL-003 — Destructive review lists were truncated
+
+- **Severity / confidence:** P1 / High
+- **Affected code:** `lib/screens/cleaner_screen.dart`, queue confirmation; `lib/widgets/modules_panel.dart`, deep-clean and SAF confirmations
+- **Reproduction:** Select more than six deep-clean paths or eight SAF entries; the old dialog showed an abbreviated list.
+- **Impact:** The user could not inspect every target before a permanent action.
+- **Root cause:** Dialog previews used `take(6)` / `take(8)`.
+- **Fix:** Queue now shows all targets in a scrollable list; deep-clean and SAF dialogs include every selected path.
+- **Regression test:** Existing queue cancellation widget test passes. A focused overflow test with many entries remains open.
+- **Result:** Flutter suite passes; see `TEST_MATRIX.md`.
+- **Remaining risk:** Android layout review for unusually large selections.
+
+### TUYA-SQZ-001 — Unbounded full-resolution bitmap decode
+
+- **Severity / confidence:** P1 / High
+- **Affected code:** `android/app/src/main/kotlin/com/siftix/siftix/StorageBridge.kt`, `squeezeImage`; new `SqueezeMemoryPolicy.kt`
+- **Reproduction:** Request original-resolution compression for a high-resolution image on a device with limited available heap.
+- **Impact:** OOM or process death could interrupt a compression operation.
+- **Root cause:** Decode was attempted before comparing estimated peak bitmap memory with available heap.
+- **Fix:** Estimate decoded plus resize bitmap memory, reserve heap headroom, and refuse unsafe work before decode. Verify compressed output dimensions before publishing.
+- **Regression test:** `squeezeMemoryPolicy_boundsFullResolutionAndExplicitDownscaleEstimates` covers 12 MP, 48 MP, and a very large explicit downscale.
+- **Result:** Gradle test task passed; physical encoder fixtures remain open.
+- **Remaining risk:** Memory estimates are conservative estimates, not a guarantee across vendor codec implementations.
+
+### TUYA-REL-001 — Release build could use debug signing
+
+- **Severity / confidence:** P1 / High
+- **Affected code:** `android/app/build.gradle.kts`, release build type
+- **Reproduction:** Run a release packaging task without configured release credentials.
+- **Impact:** A debug-signed APK could be named and distributed as a release, breaking update continuity and misleading users.
+- **Root cause:** Missing signing configuration fell back to the debug keystore.
+- **Fix:** No fallback signing config; release package tasks throw with the required environment variable names.
+- **Regression test:** `gradlew :app:packageRelease '-Pkotlin.incremental=false'` with no signing credentials.
+- **Result:** Passed; failed at `:app:packageReleaseResources` with the explicit production-keystore error and created no release APK.
+- **Remaining risk:** Valid credentials, certificate fingerprint, and upgrade continuity must be checked by the owner.
+
+### TUYA-UX-001 — Restricted category guidance clipped
+
+- **Severity / confidence:** P2 / High
+- **Affected code:** `lib/widgets/modules_panel.dart`, storage analyzer restricted category row
+- **Reproduction:** Narrow phone width with “Needs All-Files Access to inspect” beside “Restricted”.
+- **Impact:** The action guidance could be truncated.
+- **Root cause:** Guidance copy was too long for the trailing status.
+- **Fix:** Shortened copy to “Grant All-Files Access in Settings”.
+- **Regression test:** Existing narrow-width widget test passes; screenshot recapture remains pending.
+- **Result:** Flutter suite passes.
+- **Remaining risk:** Verify at 360 dp and 2.0x text scale on Android.
+
+### TUYA-SCH-001 — In-app plans could be mistaken for scheduled execution
+
+- **Severity / confidence:** P2 / High
+- **Affected code:** `lib/widgets/quick_action_sheet.dart`, `showAddScheduleDialog`; `lib/screens/schedule_screen.dart`
+- **Reproduction:** Create a calendar entry with selected categories; the saved entry is local UI state and does not execute a cleanup job.
+- **Impact:** A user could expect automatic cleaning or reminders that are not implemented.
+- **Root cause:** “Scan Reminder” language described a stored plan, while a separate native scheduler handles periodic scans.
+- **Fix:** Calendar entries are labeled as cleanup plans. The real JobScheduler remains “Auto-Scan” and states it never deletes.
+- **Regression test:** Existing schedule persistence tests pass; Android scheduler journey remains pending.
+- **Result:** Flutter suite passes.
+- **Remaining risk:** Add a dedicated user journey test for both plan and native scan controls.
+
+## Open findings and release gates
+
+### TUYA-REL-003 — Remote tags and public release assets differ
+
+- **Severity / confidence:** P2 / High
+- **Affected code / configuration:** GitHub tags, `.github/workflows/build-android.yml`, and historical release reports
+- **Reproduction:** Read-only remote inspection on 2026-12-26 shows tags `v1.0.1`–`v1.0.4`; the public GitHub Releases page shows no releases.
+- **Impact:** Existing tags do not provide users with APK release assets; the in-app latest-release endpoint may have no release to return.
+- **Root cause:** Tags and GitHub Releases are separate GitHub objects; historical reports treated older release state as current.
+- **Fix:** Historical reports now carry a banner. No tags or releases were changed. Owner should choose the next version and release workflow behavior before publication.
+- **Test:** Read-only `git ls-remote --heads --tags origin` and GitHub Releases page inspection.
+- **Result:** Confirmed on the audit date.
+- **Remaining risk:** Remote state can change; do not infer that the next workflow run will publish the intended version.
+
+### TUYA-REL-002 — Production signing continuity is not evidenced
+
+- **Severity / confidence:** P1 / High
+- **Affected code:** release signing configuration and release workflow
+- **Reproduction:** Not reproducible without the owner’s release key and credentials.
+- **Impact:** Cannot establish that a future APK upgrades an existing production installation.
+- **Root cause:** No production keystore or certificate fingerprint was supplied to this workspace.
+- **Fix:** No local source change can prove continuity. Owner must build with the original key and compare fingerprints.
+- **Test:** Pending owner credentials and a safe test device.
+- **Result:** Not run.
+- **Remaining risk:** Do not publish a release until signing identity matches the installed/public app.
+
+### TUYA-QA-001 — Current-source device and compatibility evidence is missing
+
+- **Severity / confidence:** P1 / High
+- **Affected code:** storage, MediaStore, Shizuku, JobScheduler, permissions, and UI
+- **Reproduction:** Not attempted on a device using this branch’s source.
+- **Impact:** Scoped storage, Trash, codec, large-media, accessibility, and reboot behavior remain unverified.
+- **Root cause:** Only historical Android 15 screenshots are supplied; they identify `b189b0e`, not current HEAD.
+- **Fix:** Run the matrix in `ANDROID_COMPATIBILITY_MATRIX.md` using synthetic disposable files and recapture UI.
+- **Test:** Pending.
+- **Result:** Not run.
+- **Remaining risk:** Release candidate criteria are not met.
+
+### TUYA-OPS-001 — Release workflow has publication capability
+
+- **Severity / confidence:** P2 / High
+- **Affected code:** `.github/workflows/build-android.yml`
+- **Reproduction:** A qualifying `main` push or workflow dispatch executes the non-PR release job and creates a GitHub Release.
+- **Impact:** A source push can publish a signed APK and move the latest release pointer.
+- **Root cause:** Workflow trigger and `contents: write` permission are configured for release creation.
+- **Fix:** No workflow publication behavior was changed in this local audit because release/tag behavior requires owner review.
+- **Test:** Workflow configuration reviewed; no dispatch or remote write performed.
+- **Result:** Open pending owner decision about automatic versus explicitly dispatched releases.
+- **Remaining risk:** Local changes do not affect the remote workflow until merged.
+
+### TUYA-MEDIA-001 — EXIF and codec behavior lacks synthetic fixture evidence
+
+- **Severity / confidence:** P1 / Medium
+- **Affected code:** `StorageBridge.copyExifMetadata`, image and video compression paths
+- **Reproduction:** Test rotated/mirrored JPEG, HEIC, unsupported metadata, corrupt input, and encoder failure cases on supported devices.
+- **Impact:** Metadata or output correctness could vary by format and Android vendor.
+- **Root cause:** Current evidence is code inspection and pure memory-policy tests, not encoded fixture testing.
+- **Fix:** Add synthetic fixture tests and document unsupported metadata per format.
+- **Test:** Pending.
+- **Result:** Not run.
+- **Remaining risk:** Keep replacement disabled for HEIC; do not claim universal metadata preservation.

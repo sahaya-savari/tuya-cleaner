@@ -35,6 +35,166 @@ class SiftixRadii {
   static const double button = 14;
 }
 
+class SiftixSpacing {
+  const SiftixSpacing._();
+
+  static const double xxs = 4;
+  static const double xs = 8;
+  static const double sm = 8;
+  static const double md = 16;
+  static const double lg = 24;
+  static const double xl = 32;
+  static const double screen = 24;
+  static const double minTouchTarget = 48;
+}
+
+@immutable
+class SiftixPalette extends ThemeExtension<SiftixPalette> {
+  const SiftixPalette({
+    required this.canvas,
+    required this.surface,
+    required this.surfaceSoft,
+    required this.surfaceMuted,
+    required this.ink,
+    required this.inkSecondary,
+    required this.muted,
+    required this.mutedLight,
+    required this.border,
+    required this.divider,
+    required this.orange,
+    required this.orangeSoft,
+    required this.green,
+    required this.greenBright,
+    required this.greenSoft,
+    required this.blueSoft,
+    required this.blue,
+    required this.danger,
+    required this.dangerSoft,
+  });
+
+  final Color canvas, surface, surfaceSoft, surfaceMuted;
+  final Color ink, inkSecondary, muted, mutedLight, border, divider;
+  final Color orange, orangeSoft, green, greenBright, greenSoft;
+  final Color blueSoft, blue, danger, dangerSoft;
+
+  static SiftixPalette of(BuildContext context) =>
+      Theme.of(context).extension<SiftixPalette>() ?? light;
+
+  static const light = SiftixPalette(
+    canvas: Color(0xFFF4F3EF),
+    surface: Color(0xFFFFFFFF),
+    surfaceSoft: Color(0xFFF8F7F4),
+    surfaceMuted: Color(0xFFEAE8E3),
+    ink: Color(0xFF1A1A1A),
+    inkSecondary: Color(0xFF4A4945),
+    muted: Color(0xFF5E5D58),
+    mutedLight: Color(0xFF706F6A),
+    border: Color(0xFFE5E3DD),
+    divider: Color(0xFFECEAE5),
+    orange: Color(0xFFC2410C),
+    orangeSoft: Color(0xFFFFF1E6),
+    green: Color(0xFF16A34A),
+    greenBright: Color(0xFF22C55E),
+    greenSoft: Color(0xFFE6F9ED),
+    blueSoft: Color(0xFFEBF3FF),
+    blue: Color(0xFF2563EB),
+    danger: Color(0xFFDC2626),
+    dangerSoft: Color(0xFFFEE2E2),
+  );
+
+  static const dark = SiftixPalette(
+    canvas: Color(0xFF111210),
+    surface: Color(0xFF1B1C19),
+    surfaceSoft: Color(0xFF22231F),
+    surfaceMuted: Color(0xFF30312C),
+    ink: Color(0xFFF4F3EF),
+    inkSecondary: Color(0xFFD0CFC8),
+    muted: Color(0xFFB4B2AA),
+    mutedLight: Color(0xFF99978F),
+    border: Color(0xFF373832),
+    divider: Color(0xFF2D2E29),
+    orange: Color(0xFFFFA46C),
+    orangeSoft: Color(0xFF39271D),
+    green: Color(0xFF5AD18A),
+    greenBright: Color(0xFF71E39E),
+    greenSoft: Color(0xFF1C3425),
+    blueSoft: Color(0xFF202B3B),
+    blue: Color(0xFF86B4FF),
+    danger: Color(0xFFFF7777),
+    dangerSoft: Color(0xFF3B2222),
+  );
+
+  @override
+  SiftixPalette copyWith({
+    Color? canvas,
+    Color? surface,
+    Color? surfaceSoft,
+    Color? surfaceMuted,
+    Color? ink,
+    Color? inkSecondary,
+    Color? muted,
+    Color? mutedLight,
+    Color? border,
+    Color? divider,
+    Color? orange,
+    Color? orangeSoft,
+    Color? green,
+    Color? greenBright,
+    Color? greenSoft,
+    Color? blueSoft,
+    Color? blue,
+    Color? danger,
+    Color? dangerSoft,
+  }) => SiftixPalette(
+    canvas: canvas ?? this.canvas,
+    surface: surface ?? this.surface,
+    surfaceSoft: surfaceSoft ?? this.surfaceSoft,
+    surfaceMuted: surfaceMuted ?? this.surfaceMuted,
+    ink: ink ?? this.ink,
+    inkSecondary: inkSecondary ?? this.inkSecondary,
+    muted: muted ?? this.muted,
+    mutedLight: mutedLight ?? this.mutedLight,
+    border: border ?? this.border,
+    divider: divider ?? this.divider,
+    orange: orange ?? this.orange,
+    orangeSoft: orangeSoft ?? this.orangeSoft,
+    green: green ?? this.green,
+    greenBright: greenBright ?? this.greenBright,
+    greenSoft: greenSoft ?? this.greenSoft,
+    blueSoft: blueSoft ?? this.blueSoft,
+    blue: blue ?? this.blue,
+    danger: danger ?? this.danger,
+    dangerSoft: dangerSoft ?? this.dangerSoft,
+  );
+
+  @override
+  SiftixPalette lerp(ThemeExtension<SiftixPalette>? other, double t) {
+    if (other is! SiftixPalette) return this;
+    Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
+    return SiftixPalette(
+      canvas: mix(canvas, other.canvas),
+      surface: mix(surface, other.surface),
+      surfaceSoft: mix(surfaceSoft, other.surfaceSoft),
+      surfaceMuted: mix(surfaceMuted, other.surfaceMuted),
+      ink: mix(ink, other.ink),
+      inkSecondary: mix(inkSecondary, other.inkSecondary),
+      muted: mix(muted, other.muted),
+      mutedLight: mix(mutedLight, other.mutedLight),
+      border: mix(border, other.border),
+      divider: mix(divider, other.divider),
+      orange: mix(orange, other.orange),
+      orangeSoft: mix(orangeSoft, other.orangeSoft),
+      green: mix(green, other.green),
+      greenBright: mix(greenBright, other.greenBright),
+      greenSoft: mix(greenSoft, other.greenSoft),
+      blueSoft: mix(blueSoft, other.blueSoft),
+      blue: mix(blue, other.blue),
+      danger: mix(danger, other.danger),
+      dangerSoft: mix(dangerSoft, other.dangerSoft),
+    );
+  }
+}
+
 class SiftixShadows {
   static List<BoxShadow> card = [
     BoxShadow(
@@ -61,24 +221,29 @@ class SiftixTheme {
     FontFeature.tabularFigures(),
   ];
 
-  static ThemeData light() {
-    final baseTextTheme = ThemeData.light().textTheme;
+  static ThemeData light() => _build(Brightness.light, SiftixPalette.light);
+
+  static ThemeData dark() => _build(Brightness.dark, SiftixPalette.dark);
+
+  static ThemeData _build(Brightness brightness, SiftixPalette palette) {
+    final baseTextTheme = ThemeData(brightness: brightness).textTheme;
 
     return ThemeData(
       useMaterial3: true,
       fontFamily: bodyFontFamily,
-      scaffoldBackgroundColor: SiftixColors.canvas,
+      scaffoldBackgroundColor: palette.canvas,
+      extensions: [palette],
       colorScheme: ColorScheme.fromSeed(
         seedColor: SiftixColors.ink,
-        brightness: Brightness.light,
-        surface: SiftixColors.surface,
-        primary: SiftixColors.ink,
-        secondary: SiftixColors.orange,
+        brightness: brightness,
+        surface: palette.surface,
+        primary: palette.ink,
+        secondary: palette.orange,
       ),
       textTheme: baseTextTheme.copyWith(
         headlineMedium: baseTextTheme.headlineMedium?.copyWith(
           fontFamily: displayFontFamily,
-          color: SiftixColors.ink,
+          color: palette.ink,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.6,
           fontSize: 25,
@@ -86,7 +251,7 @@ class SiftixTheme {
         ),
         titleLarge: baseTextTheme.titleLarge?.copyWith(
           fontFamily: displayFontFamily,
-          color: SiftixColors.ink,
+          color: palette.ink,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.35,
           fontSize: 18,
@@ -94,25 +259,25 @@ class SiftixTheme {
         ),
         titleMedium: baseTextTheme.titleMedium?.copyWith(
           fontFamily: bodyFontFamily,
-          color: SiftixColors.ink,
+          color: palette.ink,
           fontWeight: FontWeight.w600,
           letterSpacing: -0.2,
           fontSize: 15,
         ),
         bodyMedium: baseTextTheme.bodyMedium?.copyWith(
           fontFamily: bodyFontFamily,
-          color: SiftixColors.inkSecondary,
+          color: palette.inkSecondary,
           fontSize: 13.5,
           height: 1.4,
         ),
         bodySmall: baseTextTheme.bodySmall?.copyWith(
           fontFamily: bodyFontFamily,
-          color: SiftixColors.muted,
+          color: palette.muted,
           fontSize: 12,
         ),
         labelLarge: baseTextTheme.labelLarge?.copyWith(
           fontFamily: bodyFontFamily,
-          color: SiftixColors.ink,
+          color: palette.ink,
           fontWeight: FontWeight.w600,
           fontSize: 13,
         ),
@@ -121,15 +286,15 @@ class SiftixTheme {
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return Colors.white;
-          return SiftixColors.muted;
+          return palette.muted;
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return SiftixColors.green;
-          return SiftixColors.surfaceMuted;
+          if (states.contains(WidgetState.selected)) return palette.green;
+          return palette.surfaceMuted;
         }),
         trackOutlineColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return Colors.transparent;
-          return SiftixColors.border;
+          return palette.border;
         }),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(

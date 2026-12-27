@@ -6,6 +6,7 @@ import '../models/cleaner_modules.dart';
 import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
+import '../widgets/cleanup_result_sheet.dart';
 
 class MediaSqueezeScreen extends StatefulWidget {
   const MediaSqueezeScreen({
@@ -194,9 +195,25 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
       _status = cancelled
           ? 'Cancelled after $_doneCount/${queue.length} $totalUnit. Saved ${formatExactBytes(saved)}; remaining originals untouched.$trashNote$exifNote'
           : failed == 0
-              ? 'Finished: $successes/${queue.length} compressed, saved ${formatExactBytes(saved)}.$trashNote$exifNote'
-              : 'Finished: $successes compressed, $failed skipped or failed, saved ${formatExactBytes(saved)}.$trashNote$exifNote';
+          ? 'Finished: $successes/${queue.length} compressed, saved ${formatExactBytes(saved)}.$trashNote$exifNote'
+          : 'Finished: $successes compressed, $failed skipped or failed, saved ${formatExactBytes(saved)}.$trashNote$exifNote';
     });
+    if (trashedOriginals > 0 || originalsToTrash.isNotEmpty) {
+      await showCleanupResultSheet(
+        context,
+        CleanupOutcome(
+          deleted: 0,
+          trashed: trashedOriginals,
+          skipped: (originalsToTrash.length - trashedOriginals).clamp(
+            0,
+            1 << 30,
+          ),
+          failed: 0,
+          bytesFreed: 0,
+        ),
+        title: 'Original file result',
+      );
+    }
   }
 
   int get _selectedInputBytes => _candidates
@@ -206,13 +223,15 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
   @override
   Widget build(BuildContext context) {
     final device = widget.controller.currentDevice;
-    final freeGb =
-        (device.totalStorageGb - device.usedStorageGb).clamp(0.0, device.totalStorageGb);
+    final freeGb = (device.totalStorageGb - device.usedStorageGb).clamp(
+      0.0,
+      device.totalStorageGb,
+    );
     final lowSpace = device.totalStorageGb > 1.5 && freeGb < 2.0;
     return Scaffold(
-      backgroundColor: SiftixColors.canvas,
+      backgroundColor: SiftixPalette.of(context).canvas,
       appBar: AppBar(
-        backgroundColor: SiftixColors.canvas,
+        backgroundColor: SiftixPalette.of(context).canvas,
         surfaceTintColor: Colors.transparent,
         title: const Text(
           'Media Squeeze',
@@ -262,9 +281,9 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                         onSelected: _running
                             ? null
                             : (v) => setState(() {
-                                  _useWebP = v;
-                                  if (v) _useHeic = false;
-                                }),
+                                _useWebP = v;
+                                if (v) _useHeic = false;
+                              }),
                       ),
                       FilterChip(
                         label: const Text('HEIC'),
@@ -272,12 +291,12 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                         onSelected: _running
                             ? null
                             : (v) => setState(() {
-                                  _useHeic = v;
-                                  if (v) {
-                                    _useWebP = false;
-                                    _replaceOriginal = false;
-                                  }
-                                }),
+                                _useHeic = v;
+                                if (v) {
+                                  _useWebP = false;
+                                  _replaceOriginal = false;
+                                }
+                              }),
                       ),
                     ],
                   ],
@@ -286,14 +305,16 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      Text('Quality ${_quality.round()}%',
-                          style: const TextStyle(fontSize: 12)),
+                      Text(
+                        'Quality ${_quality.round()}%',
+                        style: const TextStyle(fontSize: 12),
+                      ),
                       Expanded(
                         child: Slider(
                           value: _quality,
                           min: 40,
                           max: 92,
-                          activeColor: SiftixColors.ink,
+                          activeColor: SiftixPalette.of(context).ink,
                           onChanged: _running
                               ? null
                               : (v) => setState(() => _quality = v),
@@ -305,9 +326,12 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                     spacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      const Text(
+                      Text(
                         'Size:',
-                        style: TextStyle(fontSize: 12, color: SiftixColors.muted),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: SiftixPalette.of(context).muted,
+                        ),
                       ),
                       for (final opt in const [
                         (0, 'Original'),
@@ -315,7 +339,10 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                         (1920, '1920 px'),
                       ])
                         ChoiceChip(
-                          label: Text(opt.$2, style: const TextStyle(fontSize: 11.5)),
+                          label: Text(
+                            opt.$2,
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
                           visualDensity: VisualDensity.compact,
                           selected: _maxDimension == opt.$1,
                           onSelected: _running
@@ -331,17 +358,20 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                   value: !_useHeic && _replaceOriginal,
                   title: const Text(
                     'Move original to Trash',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   subtitle: Text(
                     _useHeic && !_videoMode
                         ? 'Disabled for HEIC to protect photo metadata. Saves a copy instead.'
                         : _replaceOriginal
-                            ? 'Saves a smaller copy first, then asks Android to move the original to Trash.'
-                            : 'OFF (recommended): keeps original safe and saves a new copy.',
-                    style: const TextStyle(
+                        ? 'Saves a smaller copy first, then asks Android to move the original to Trash.'
+                        : 'OFF (recommended): keeps original safe and saves a new copy.',
+                    style: TextStyle(
                       fontSize: 11,
-                      color: SiftixColors.muted,
+                      color: SiftixPalette.of(context).muted,
                     ),
                   ),
                   onChanged: _running || (_useHeic && !_videoMode)
@@ -354,18 +384,22 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                           final ok = await showDialog<bool>(
                             context: context,
                             builder: (ctx) => AlertDialog(
-                              backgroundColor: SiftixColors.surface,
+                              backgroundColor: SiftixPalette.of(context)
+                                  .surface,
                               title: const Text(
                                 'Move originals to Trash?',
                                 style: TextStyle(
-                                    fontSize: 16, fontWeight: FontWeight.w700),
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                              content: const Text(
+                              content: Text(
                                 'After saving each smaller copy and verifying metadata, Tuya will ask Android to move the original to Trash. '
                                 'Leave this OFF to always keep originals untouched.',
                                 style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: SiftixColors.inkSecondary),
+                                  fontSize: 12.5,
+                                  color: SiftixPalette.of(context).inkSecondary,
+                                ),
                               ),
                               actions: [
                                 TextButton(
@@ -374,7 +408,9 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                                 ),
                                 FilledButton(
                                   style: FilledButton.styleFrom(
-                                      backgroundColor: SiftixColors.orange),
+                                    backgroundColor: SiftixPalette.of(context)
+                                        .orange,
+                                  ),
                                   onPressed: () => Navigator.pop(ctx, true),
                                   child: const Text('Enable'),
                                 ),
@@ -392,15 +428,15 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                     margin: const EdgeInsets.only(bottom: 6),
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: SiftixColors.orangeSoft,
+                      color: SiftixPalette.of(context).orangeSoft,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
                       'Low free space (${freeGb.toStringAsFixed(1)} GB). Temporary copies need room while compressing.',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
-                        color: SiftixColors.orange,
+                        color: SiftixPalette.of(context).orange,
                       ),
                     ),
                   ),
@@ -409,7 +445,8 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                     padding: const EdgeInsets.only(bottom: 6),
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                          backgroundColor: SiftixColors.ink),
+                        backgroundColor: SiftixPalette.of(context).ink,
+                      ),
                       onPressed: () async {
                         await widget.bridge.requestRuntimePermissions();
                         await _loadCandidates();
@@ -423,9 +460,11 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                     margin: const EdgeInsets.only(bottom: 6),
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: SiftixColors.surface,
+                      color: SiftixPalette.of(context).surface,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: SiftixColors.border),
+                      border: Border.all(
+                        color: SiftixPalette.of(context).border,
+                      ),
                     ),
                     child: Text(_status!, style: const TextStyle(fontSize: 12)),
                   ),
@@ -444,18 +483,18 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                       return Container(
                         margin: const EdgeInsets.only(bottom: 6),
                         decoration: BoxDecoration(
-                          color: SiftixColors.surface,
+                          color: SiftixPalette.of(context).surface,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: isSel
-                                ? SiftixColors.orange
-                                : SiftixColors.border,
+                                ? SiftixPalette.of(context).orange
+                                : SiftixPalette.of(context).border,
                           ),
                         ),
                         child: CheckboxListTile(
                           dense: true,
                           value: isSel,
-                          activeColor: SiftixColors.ink,
+                          activeColor: SiftixPalette.of(context).ink,
                           onChanged: _running
                               ? null
                               : (_) {
@@ -481,11 +520,12 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                                     errorBuilder: (_, _, _) => Container(
                                       width: 40,
                                       height: 40,
-                                      color: SiftixColors.surfaceSoft,
-                                      child: const Icon(
+                                      color: SiftixPalette.of(context)
+                                          .surfaceSoft,
+                                      child: Icon(
                                         Icons.image_outlined,
                                         size: 18,
-                                        color: SiftixColors.muted,
+                                        color: SiftixPalette.of(context).muted,
                                       ),
                                     ),
                                   ),
@@ -498,8 +538,9 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600),
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ],
@@ -508,12 +549,14 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                             onTap: () => showDialog<void>(
                               context: context,
                               builder: (ctx) => AlertDialog(
-                                backgroundColor: SiftixColors.surface,
+                                backgroundColor: SiftixPalette.of(context)
+                                    .surface,
                                 title: Text(
                                   c.name,
                                   style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700),
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                                 content: SelectableText(
                                   'Path:\n${c.path}\n\nSize: ${formatExactBytes(c.sizeBytes)}\n'
@@ -532,14 +575,18 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                               relativeStoragePath(c.path, folderOnly: true),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontSize: 11, color: SiftixColors.muted),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: SiftixPalette.of(context).muted,
+                              ),
                             ),
                           ),
                           secondary: Text(
                             formatExactBytes(c.sizeBytes),
                             style: const TextStyle(
-                                fontSize: 11.5, fontWeight: FontWeight.w700),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       );
@@ -558,8 +605,10 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                     if (_running) ...[
                       OutlinedButton(
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: SiftixColors.ink,
-                          side: const BorderSide(color: SiftixColors.border),
+                          foregroundColor: SiftixPalette.of(context).ink,
+                          side: BorderSide(
+                            color: SiftixPalette.of(context).border,
+                          ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 18,
                             vertical: 14,
@@ -568,14 +617,16 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                         onPressed: _cancelRequested
                             ? null
                             : () => setState(() => _cancelRequested = true),
-                        child: Text(_cancelRequested ? 'Stopping...' : 'Cancel'),
+                        child: Text(
+                          _cancelRequested ? 'Stopping...' : 'Cancel',
+                        ),
                       ),
                       const SizedBox(width: 10),
                     ],
                     Expanded(
                       child: FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: SiftixColors.ink,
+                          backgroundColor: SiftixPalette.of(context).ink,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                         ),
                         onPressed: _running ? null : _runBatch,

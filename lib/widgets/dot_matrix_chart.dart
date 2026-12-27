@@ -16,6 +16,7 @@ class DotMatrixChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = SiftixPalette.of(context);
     return SizedBox(
       height: 82,
       child: Stack(
@@ -27,6 +28,9 @@ class DotMatrixChart extends StatelessWidget {
                 painter: _DotMatrixPainter(
                   bars: bars,
                   highlightScanning: scanning,
+                  inkColor: palette.ink,
+                  orangeColor: palette.orange,
+                  mutedColor: palette.surfaceMuted,
                 ),
               ),
             ),
@@ -37,27 +41,27 @@ class DotMatrixChart extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
               decoration: BoxDecoration(
-                color: SiftixColors.greenSoft,
+                color: palette.greenSoft,
                 borderRadius: BorderRadius.circular(SiftixRadii.pill),
                 border: Border.all(
-                  color: SiftixColors.greenBright.withValues(alpha: 0.25),
+                  color: palette.greenBright.withValues(alpha: 0.25),
                 ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.arrow_outward_rounded,
                     size: 11,
-                    color: SiftixColors.green,
+                    color: palette.green,
                   ),
                   const SizedBox(width: 2),
                   Text(
                     badgeLabel,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w700,
-                      color: SiftixColors.green,
+                      color: palette.green,
                       letterSpacing: -0.2,
                     ),
                   ),
@@ -75,10 +79,16 @@ class _DotMatrixPainter extends CustomPainter {
   _DotMatrixPainter({
     required this.bars,
     required this.highlightScanning,
+    required this.inkColor,
+    required this.orangeColor,
+    required this.mutedColor,
   });
 
   final List<double> bars;
   final bool highlightScanning;
+  final Color inkColor;
+  final Color orangeColor;
+  final Color mutedColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -95,10 +105,10 @@ class _DotMatrixPainter extends CustomPainter {
     final bottomY = size.height;
 
     final activePaint = Paint()
-      ..color = highlightScanning ? SiftixColors.orange : SiftixColors.ink
+      ..color = highlightScanning ? orangeColor : inkColor
       ..style = PaintingStyle.fill;
     final inactivePaint = Paint()
-      ..color = SiftixColors.surfaceMuted
+      ..color = mutedColor
       ..style = PaintingStyle.fill;
 
     for (var col = 0; col < columns; col++) {
@@ -112,10 +122,7 @@ class _DotMatrixPainter extends CustomPainter {
           Rect.fromLTWH(left, top, dotSize, dotSize),
           Radius.circular(dotSize * 0.28),
         );
-        canvas.drawRRect(
-          rect,
-          row < activeRows ? activePaint : inactivePaint,
-        );
+        canvas.drawRRect(rect, row < activeRows ? activePaint : inactivePaint);
       }
     }
   }
@@ -123,6 +130,9 @@ class _DotMatrixPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DotMatrixPainter oldDelegate) {
     return oldDelegate.bars != bars ||
-        oldDelegate.highlightScanning != highlightScanning;
+        oldDelegate.highlightScanning != highlightScanning ||
+        oldDelegate.inkColor != inkColor ||
+        oldDelegate.orangeColor != orangeColor ||
+        oldDelegate.mutedColor != mutedColor;
   }
 }

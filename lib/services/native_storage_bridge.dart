@@ -22,9 +22,10 @@ class NativeScanResult<T> {
 
 class NativeStorageBridge {
   NativeStorageBridge({MethodChannel? channel, EventChannel? dedupEventChannel})
-      : _channel = channel ?? const MethodChannel('com.tuya.cleaner/storage'),
-        _dedupEventChannel = dedupEventChannel ??
-            const EventChannel('com.tuya.cleaner/dedup_progress');
+    : _channel = channel ?? const MethodChannel('com.tuya.cleaner/storage'),
+      _dedupEventChannel =
+          dedupEventChannel ??
+          const EventChannel('com.tuya.cleaner/dedup_progress');
 
   final MethodChannel _channel;
   final EventChannel _dedupEventChannel;
@@ -45,8 +46,9 @@ class NativeStorageBridge {
 
   Future<NativeScanResult<DeviceCapabilities>> getCapabilities() async {
     try {
-      final raw =
-          await _channel.invokeMethod<Map<dynamic, dynamic>>('getCapabilities');
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'getCapabilities',
+      );
       if (raw == null) {
         return const NativeScanResult(data: DeviceCapabilities());
       }
@@ -86,7 +88,8 @@ class NativeStorageBridge {
       return const NativeScanResult(
         data: [],
         supported: false,
-        message: 'Native Android bridge unavailable in this preview environment.',
+        message:
+            'Native Android bridge unavailable in this preview environment.',
       );
     } catch (e) {
       return NativeScanResult(data: const [], message: e.toString());
@@ -94,10 +97,11 @@ class NativeStorageBridge {
   }
 
   Future<NativeScanResult<List<MediaBreakdownItem>>>
-      getStorageBreakdown() async {
+  getStorageBreakdown() async {
     try {
-      final raw =
-          await _channel.invokeMethod<List<dynamic>>('getStorageBreakdown');
+      final raw = await _channel.invokeMethod<List<dynamic>>(
+        'getStorageBreakdown',
+      );
       final items = (raw ?? const [])
           .whereType<Map<dynamic, dynamic>>()
           .map(MediaBreakdownItem.fromMap)
@@ -165,10 +169,10 @@ class NativeStorageBridge {
     int minSizeBytes = 102400,
   }) async {
     try {
-      final raw = await _channel.invokeMethod<List<dynamic>>(
-        'scanDuplicates',
-        {'exclusions': exclusions, 'minSizeBytes': minSizeBytes},
-      );
+      final raw = await _channel.invokeMethod<List<dynamic>>('scanDuplicates', {
+        'exclusions': exclusions,
+        'minSizeBytes': minSizeBytes,
+      });
       final groups = (raw ?? const [])
           .whereType<Map<dynamic, dynamic>>()
           .map(DuplicateGroup.fromMap)
@@ -223,8 +227,8 @@ class NativeStorageBridge {
         message: restricted
             ? 'Android Scoped Storage restricts Android/data. Authorize Shizuku for full detection.'
             : (shizukuUsed
-                ? 'Scanned Android/data, obb & media via Shizuku (no root).'
-                : null),
+                  ? 'Scanned Android/data, obb & media via Shizuku (no root).'
+                  : null),
       );
     } on MissingPluginException {
       return const NativeScanResult(data: [], supported: false);
@@ -242,17 +246,14 @@ class NativeStorageBridge {
     bool includeThumbnails = false,
   }) async {
     try {
-      final raw = await _channel.invokeMethod<List<dynamic>>(
-        'scanSystemJunk',
-        {
-          'exclusions': exclusions,
-          'customRules': customRules.map((r) => r.toMap()).toList(),
-          'includeEmptyDirs': includeEmptyDirs,
-          'includeApks': includeApks,
-          'includeTrashed': includeTrashed,
-          'includeThumbnails': includeThumbnails,
-        },
-      );
+      final raw = await _channel.invokeMethod<List<dynamic>>('scanSystemJunk', {
+        'exclusions': exclusions,
+        'customRules': customRules.map((r) => r.toMap()).toList(),
+        'includeEmptyDirs': includeEmptyDirs,
+        'includeApks': includeApks,
+        'includeTrashed': includeTrashed,
+        'includeThumbnails': includeThumbnails,
+      });
       final items = (raw ?? const [])
           .whereType<Map<dynamic, dynamic>>()
           .map((e) => Map<String, dynamic>.from(e))
@@ -267,8 +268,9 @@ class NativeStorageBridge {
 
   Future<NativeScanResult<List<InstalledAppInfo>>> scanInstalledApps() async {
     try {
-      final raw =
-          await _channel.invokeMethod<List<dynamic>>('scanInstalledApps');
+      final raw = await _channel.invokeMethod<List<dynamic>>(
+        'scanInstalledApps',
+      );
       final apps = (raw ?? const [])
           .whereType<Map<dynamic, dynamic>>()
           .map(InstalledAppInfo.fromMap)
@@ -295,15 +297,17 @@ class NativeStorageBridge {
 
   Future<void> uninstallApp(String packageName) async {
     try {
-      await _channel
-          .invokeMethod<bool>('uninstallApp', {'packageName': packageName});
+      await _channel.invokeMethod<bool>('uninstallApp', {
+        'packageName': packageName,
+      });
     } catch (_) {}
   }
 
   Future<bool> exportApk(String packageName) async {
     try {
-      return (await _channel.invokeMethod<bool>(
-              'exportApk', {'packageName': packageName})) ??
+      return (await _channel.invokeMethod<bool>('exportApk', {
+            'packageName': packageName,
+          })) ??
           false;
     } catch (_) {
       return false;
@@ -433,8 +437,9 @@ class NativeStorageBridge {
 
   Future<bool> trashMedia(List<String> uris) async {
     try {
-      return (await _channel.invokeMethod<bool>(
-              'trashMedia', {'uris': uris})) ??
+      return (await _channel.invokeMethod<bool>('trashMedia', {
+            'uris': uris,
+          })) ??
           false;
     } catch (_) {
       return false;
@@ -454,10 +459,10 @@ class NativeStorageBridge {
     required List<String> exclusions,
   }) async {
     try {
-      final raw = await _channel.invokeMethod<List<dynamic>>(
-        'scanSafFolder',
-        {'treeUri': treeUri, 'exclusions': exclusions},
-      );
+      final raw = await _channel.invokeMethod<List<dynamic>>('scanSafFolder', {
+        'treeUri': treeUri,
+        'exclusions': exclusions,
+      });
       final items = (raw ?? const [])
           .whereType<Map<dynamic, dynamic>>()
           .map((e) => Map<String, dynamic>.from(e))
@@ -476,14 +481,11 @@ class NativeStorageBridge {
     bool requireCharging = false,
   }) async {
     try {
-      return (await _channel.invokeMethod<bool>(
-            'scheduleSweep',
-            {
-              'enabled': enabled,
-              'intervalHours': intervalHours,
-              'requireCharging': requireCharging,
-            },
-          )) ??
+      return (await _channel.invokeMethod<bool>('scheduleSweep', {
+            'enabled': enabled,
+            'intervalHours': intervalHours,
+            'requireCharging': requireCharging,
+          })) ??
           false;
     } catch (_) {
       return false;
@@ -495,10 +497,10 @@ class NativeStorageBridge {
     String fileName = 'tuya_backup.json',
   }) async {
     try {
-      return (await _channel.invokeMethod<bool>(
-            'exportBackupJson',
-            {'json': json, 'fileName': fileName},
-          )) ??
+      return (await _channel.invokeMethod<bool>('exportBackupJson', {
+            'json': json,
+            'fileName': fileName,
+          })) ??
           false;
     } catch (_) {
       return false;
@@ -605,10 +607,9 @@ class NativeStorageBridge {
 
   Future<bool> setUninstallWatcherEnabled(bool enabled) async {
     try {
-      return (await _channel.invokeMethod<bool>(
-            'setUninstallWatcherEnabled',
-            {'enabled': enabled},
-          )) ??
+      return (await _channel.invokeMethod<bool>('setUninstallWatcherEnabled', {
+            'enabled': enabled,
+          })) ??
           false;
     } catch (_) {
       return false;
@@ -617,10 +618,9 @@ class NativeStorageBridge {
 
   Future<bool> armClearCacheForApp(String packageName) async {
     try {
-      return (await _channel.invokeMethod<bool>(
-            'armClearCacheForApp',
-            {'packageName': packageName},
-          )) ??
+      return (await _channel.invokeMethod<bool>('armClearCacheForApp', {
+            'packageName': packageName,
+          })) ??
           false;
     } catch (_) {
       return false;
@@ -635,8 +635,9 @@ class NativeStorageBridge {
 
   Future<Map<String, bool>> requestRuntimePermissions() async {
     try {
-      final raw = await _channel
-          .invokeMethod<Map<dynamic, dynamic>>('requestRuntimePermissions');
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'requestRuntimePermissions',
+      );
       if (raw == null) return const {};
       return raw.map((k, v) => MapEntry(k.toString(), v == true));
     } catch (_) {
@@ -667,8 +668,9 @@ class NativeStorageBridge {
 
   Future<Uint8List?> getVideoThumbnail(String path) async {
     try {
-      return await _channel
-          .invokeMethod<Uint8List>('getVideoThumbnail', {'path': path});
+      return await _channel.invokeMethod<Uint8List>('getVideoThumbnail', {
+        'path': path,
+      });
     } catch (_) {
       return null;
     }
@@ -676,8 +678,9 @@ class NativeStorageBridge {
 
   Future<bool> deleteSafUri(String uri) async {
     try {
-      return (await _channel
-              .invokeMethod<bool>('deleteSafUri', {'uri': uri})) ??
+      return (await _channel.invokeMethod<bool>('deleteSafUri', {
+            'uri': uri,
+          })) ??
           false;
     } catch (_) {
       return false;
@@ -686,8 +689,9 @@ class NativeStorageBridge {
 
   Future<bool> trashMediaByPaths(List<String> paths) async {
     try {
-      return (await _channel
-              .invokeMethod<bool>('trashMediaByPaths', {'paths': paths})) ??
+      return (await _channel.invokeMethod<bool>('trashMediaByPaths', {
+            'paths': paths,
+          })) ??
           false;
     } catch (_) {
       return false;
@@ -717,13 +721,10 @@ class NativeStorageBridge {
     required List<CustomCleanerRule> customRules,
   }) async {
     try {
-      return (await _channel.invokeMethod<bool>(
-            'syncSchedulerConfig',
-            {
-              'exclusions': exclusions,
-              'customRules': customRules.map((r) => r.toMap()).toList(),
-            },
-          )) ??
+      return (await _channel.invokeMethod<bool>('syncSchedulerConfig', {
+            'exclusions': exclusions,
+            'customRules': customRules.map((r) => r.toMap()).toList(),
+          })) ??
           false;
     } catch (_) {
       return false;
@@ -732,8 +733,9 @@ class NativeStorageBridge {
 
   Future<SchedulerStatus> getSchedulerStatus() async {
     try {
-      final raw = await _channel
-          .invokeMethod<Map<dynamic, dynamic>>('getSchedulerStatus');
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'getSchedulerStatus',
+      );
       if (raw == null) return const SchedulerStatus();
       return SchedulerStatus.fromMap(raw);
     } catch (_) {
@@ -743,10 +745,9 @@ class NativeStorageBridge {
 
   Future<bool> armBatchClearCache(List<String> packages) async {
     try {
-      return (await _channel.invokeMethod<bool>(
-            'armBatchClearCache',
-            {'packages': packages},
-          )) ??
+      return (await _channel.invokeMethod<bool>('armBatchClearCache', {
+            'packages': packages,
+          })) ??
           false;
     } catch (_) {
       return false;
@@ -756,8 +757,9 @@ class NativeStorageBridge {
   /// Silently clears internal app caches via Shizuku (`pm trim-caches 99999G`) without root.
   Future<Map<String, dynamic>> trimAllCaches() async {
     try {
-      final raw =
-          await _channel.invokeMethod<Map<dynamic, dynamic>>('trimAllCaches');
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'trimAllCaches',
+      );
       if (raw == null) {
         return {'ok': false, 'freedBytes': 0, 'message': 'Empty response'};
       }
@@ -793,10 +795,9 @@ class NativeStorageBridge {
 
   Future<void> openAppSettings(String packageName) async {
     try {
-      await _channel.invokeMethod<bool>(
-        'openAppSettings',
-        {'packageName': packageName},
-      );
+      await _channel.invokeMethod<bool>('openAppSettings', {
+        'packageName': packageName,
+      });
     } catch (_) {}
   }
 
@@ -813,10 +814,7 @@ class NativeStorageBridge {
       }
       return Map<String, dynamic>.from(raw);
     } on MissingPluginException {
-      return {
-        'ok': false,
-        'message': 'Update check runs on Android builds.',
-      };
+      return {'ok': false, 'message': 'Update check runs on Android builds.'};
     } catch (e) {
       return {'ok': false, 'message': e.toString()};
     }

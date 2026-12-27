@@ -281,7 +281,8 @@ object PathSafety {
     private fun deleteCollectedVerified(
         items: List<File>,
         effectiveExclusions: List<String>,
-        allowedRoots: List<String>
+        allowedRoots: List<String>,
+        beforeEachDelete: ((File) -> Unit)? = null
     ): DeleteOutcome {
         var deletedCount = 0
         var freedBytes = 0L
@@ -290,6 +291,7 @@ object PathSafety {
         val skippedMissing = mutableListOf<String>()
 
         for (item in items) {
+            beforeEachDelete?.invoke(item)
             // Immediate pre-delete revalidation to narrow concurrent-mutation (TOCTOU) window.
             if (!item.exists()) {
                 skippedMissing.add(item.absolutePath)
@@ -333,7 +335,7 @@ object PathSafety {
         }
 
         return DeleteOutcome(
-            allSucceeded = failedPaths.isEmpty() && skippedUnsafe.isEmpty(),
+            allSucceeded = failedPaths.isEmpty() && skippedUnsafe.isEmpty() && skippedMissing.isEmpty(),
             deletedCount = deletedCount,
             failedPaths = failedPaths,
             skippedUnsafe = skippedUnsafe,
@@ -352,7 +354,8 @@ object PathSafety {
         exclusions: List<String>,
         allowedRoots: List<String> = emptyList(),
         maxDepth: Int = DEFAULT_MAX_DELETE_DEPTH,
-        maxEntries: Int = DEFAULT_MAX_DELETE_ENTRIES
+        maxEntries: Int = DEFAULT_MAX_DELETE_ENTRIES,
+        beforeEachDelete: ((File) -> Unit)? = null
     ): DeleteOutcome {
         val effective = mergeDefaultExclusions(exclusions)
         if (!target.exists()) {
@@ -379,7 +382,7 @@ object PathSafety {
             skippedMissing = emptyList(),
             freedBytes = 0L
         )
-        return deleteCollectedVerified(items, effective, allowedRoots)
+        return deleteCollectedVerified(items, effective, allowedRoots, beforeEachDelete)
     }
 
     fun safeDeleteFileOrDir(

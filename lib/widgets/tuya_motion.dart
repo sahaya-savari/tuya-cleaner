@@ -72,10 +72,7 @@ class _TuyaStaggeredRevealState extends State<TuyaStaggeredReveal>
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: TuyaMotion.standard,
-    );
+    _ctrl = AnimationController(vsync: this, duration: TuyaMotion.standard);
     _opacity = CurvedAnimation(parent: _ctrl, curve: TuyaMotion.easeOut);
     _slide = Tween<Offset>(
       begin: Offset(0, widget.offsetY / 48),
@@ -111,10 +108,7 @@ class _TuyaStaggeredRevealState extends State<TuyaStaggeredReveal>
   Widget build(BuildContext context) {
     return FadeTransition(
       opacity: _opacity,
-      child: SlideTransition(
-        position: _slide,
-        child: widget.child,
-      ),
+      child: SlideTransition(position: _slide, child: widget.child),
     );
   }
 }
@@ -209,12 +203,13 @@ class _TuyaShimmerSkeletonState extends State<TuyaShimmerSkeleton>
 
   @override
   Widget build(BuildContext context) {
+    final palette = SiftixPalette.of(context);
     if (TuyaMotion.reduceMotion(context)) {
       return Container(
         height: widget.height,
         width: widget.width,
         decoration: BoxDecoration(
-          color: SiftixColors.surfaceMuted,
+          color: palette.surfaceMuted,
           borderRadius: BorderRadius.circular(widget.radius),
         ),
       );
@@ -223,8 +218,8 @@ class _TuyaShimmerSkeletonState extends State<TuyaShimmerSkeleton>
       animation: _ctrl,
       builder: (context, _) {
         final c = Color.lerp(
-          SiftixColors.surfaceMuted,
-          SiftixColors.surfaceSoft,
+          palette.surfaceMuted,
+          palette.surfaceSoft,
           Curves.easeInOut.transform(_ctrl.value),
         );
         return Container(
@@ -504,25 +499,21 @@ class TuyaEmptyState extends StatelessWidget {
           Container(
             width: 56,
             height: 56,
-            decoration: BoxDecoration(
-              color: iconBg,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
             child: Icon(icon, size: 26, color: iconColor),
           ),
           const SizedBox(height: 14),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(
             subtitle,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
               color: SiftixColors.muted,
               height: 1.4,
@@ -535,14 +526,20 @@ class TuyaEmptyState extends StatelessWidget {
               style: FilledButton.styleFrom(
                 backgroundColor: SiftixColors.ink,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 11,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(SiftixRadii.pill),
                 ),
               ),
               child: Text(
                 actionLabel!,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],

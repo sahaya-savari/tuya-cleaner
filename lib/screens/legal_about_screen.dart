@@ -19,13 +19,11 @@ class LegalDocuments {
   static const List<LegalSection> privacyPolicy = [
     LegalSection(
       title: '1. Zero Data Collection',
-      body:
-          'Tuya does not collect, sell, upload, or share personal information, files, photos, app lists, telemetry, crash analytics, or advertising IDs.',
+      body: 'Tuya does not collect, sell, upload, or share personal information, files, photos, app lists, telemetry, crash analytics, or advertising IDs.',
     ),
     LegalSection(
       title: '2. 100% On-Device Processing',
-      body:
-          'Storage analysis, duplicate hashing (SHA-256 & perceptual dHash), leftover scanning, media compression, rule matching, and scheduling run strictly on your device. No account or cloud sync is required.',
+      body: 'Storage analysis, duplicate hashing (SHA-256 & perceptual dHash), leftover scanning, media compression, rule matching, and scheduling run strictly on your device. No account or cloud sync is required.',
     ),
     LegalSection(
       title: '3. Permissions Used',
@@ -39,46 +37,38 @@ class LegalDocuments {
     ),
     LegalSection(
       title: '4. Network Usage',
-      body:
-          'Tuya contains no ad networks or background trackers. The only network call happens when you manually tap Check for Updates to read public GitHub Releases metadata.',
+      body: 'Tuya contains no ad networks or background trackers. The only network call happens when you manually tap Check for Updates to read public GitHub Releases metadata.',
     ),
     LegalSection(
       title: '5. Exports & Local Storage',
-      body:
-          'Preferences, Protected Paths, custom rules, and cleaning reports stay in Android SharedPreferences on your phone. JSON exports are written only to the folder you pick via Android SAF.',
+      body: 'Preferences, Protected Paths, custom rules, and cleaning reports stay in Android SharedPreferences on your phone. JSON exports are written only to the folder you pick via Android SAF.',
     ),
     LegalSection(
       title: '6. Open Source Transparency',
-      body:
-          'This policy and Tuya\'s complete source code are publicly inspectable at github.com/sahaya-savari/tuya-cleaner.',
+      body: 'This policy and Tuya\'s complete source code are publicly inspectable at github.com/sahaya-savari/tuya-cleaner.',
     ),
   ];
 
   static const List<LegalSection> termsConditions = [
     LegalSection(
       title: '1. Open-Source License (GPL-3.0)',
-      body:
-          'Tuya Cleaner is free, open-source software licensed under the GNU General Public License v3.0. You are free to inspect, study, modify, and share the code under the terms of GPL-3.0.',
+      body: 'Tuya Cleaner is free, open-source software licensed under the GNU General Public License v3.0. You are free to inspect, study, modify, and share the code under the terms of GPL-3.0.',
     ),
     LegalSection(
       title: '2. Safety Defaults & Responsibility',
-      body:
-          'Tuya uses Android Trash first for supported media files across the Review Queue, Deduplicator, Swiper, and Media Squeeze. Protected Paths (/WhatsApp/Databases and /Documents) are always enforced, and Review First items are never pre-selected. Permanent deletion of non-media files or manual Delete actions always asks for confirmation.',
+      body: 'Tuya uses Android Trash first for supported media files across the Review Queue, Deduplicator, Swiper, and Media Squeeze. Protected Paths (/WhatsApp/Databases and /Documents) are always enforced, and Review First items are never pre-selected. Permanent deletion of non-media files or manual Delete actions always asks for confirmation.',
     ),
     LegalSection(
       title: '3. Optional Shizuku & Accessibility Tools',
-      body:
-          'Shizuku integration is optional and only runs when you install, start, and authorize Shizuku. The pm trim-caches command requests Android to reclaim eligible temporary caches and may clear temporary offline app content. Any optional Accessibility Helper in non-Play builds requires explicit opt-in consent.',
+      body: 'Shizuku integration is optional and only runs when you install, start, and authorize Shizuku. The pm trim-caches command requests Android to reclaim eligible temporary caches and may clear temporary offline app content. Any optional Accessibility Helper in non-Play builds requires explicit opt-in consent.',
     ),
     LegalSection(
       title: '4. No Warranty',
-      body:
-          'Consistent with GPL-3.0, Tuya is provided "AS IS" without warranty of any kind, express or implied, across different Android versions and OEM customizations.',
+      body: 'Consistent with GPL-3.0, Tuya is provided "AS IS" without warranty of any kind, express or implied, across different Android versions and OEM customizations.',
     ),
     LegalSection(
       title: '5. Independent Project',
-      body:
-          'Tuya is an independent open-source application and is not affiliated with, endorsed by, or cloned from SD Maid SE or any commercial cleaner app. All trademarks belong to their respective owners.',
+      body: 'Tuya is an independent open-source application and is not affiliated with, endorsed by, or cloned from SD Maid SE or any commercial cleaner app. All trademarks belong to their respective owners.',
     ),
   ];
 }
@@ -100,15 +90,12 @@ class LegalDocumentScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: SiftixColors.canvas,
+      backgroundColor: SiftixPalette.of(context).canvas,
       appBar: AppBar(
-        backgroundColor: SiftixColors.canvas,
+        backgroundColor: SiftixPalette.of(context).canvas,
         elevation: 0,
         scrolledUnderElevation: 0,
-        title: Text(
-          title,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
+        title: Text(title, style: Theme.of(context).textTheme.titleLarge),
         actions: [
           if (externalUrl != null)
             IconButton(
@@ -123,12 +110,12 @@ class LegalDocumentScreen extends StatelessWidget {
         children: [
           Text(
             subtitle,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
-              color: SiftixColors.muted,
+              color: SiftixPalette.of(context).muted,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           ...List.generate(sections.length, (i) {
             final section = sections[i];
             return Padding(
@@ -138,7 +125,7 @@ class LegalDocumentScreen extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: SiftixColors.surface,
+                    color: SiftixPalette.of(context).surface,
                     borderRadius: BorderRadius.circular(SiftixRadii.cardSm),
                     boxShadow: SiftixShadows.card,
                   ),
@@ -147,19 +134,19 @@ class LegalDocumentScreen extends StatelessWidget {
                     children: [
                       Text(
                         section.title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: SiftixColors.ink,
+                          color: SiftixPalette.of(context).ink,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         section.body,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           height: 1.48,
-                          color: SiftixColors.inkSecondary,
+                          color: SiftixPalette.of(context).inkSecondary,
                         ),
                       ),
                     ],
@@ -169,10 +156,13 @@ class LegalDocumentScreen extends StatelessWidget {
             );
           }),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Available offline · Last updated December 25, 2026',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: SiftixPalette.of(context).muted,
+            ),
           ),
         ],
       ),
@@ -181,10 +171,7 @@ class LegalDocumentScreen extends StatelessWidget {
 }
 
 class AboutCollaborateScreen extends StatelessWidget {
-  const AboutCollaborateScreen({
-    super.key,
-    required this.onReplayOnboarding,
-  });
+  const AboutCollaborateScreen({super.key, required this.onReplayOnboarding});
 
   final VoidCallback onReplayOnboarding;
 
@@ -193,9 +180,9 @@ class AboutCollaborateScreen extends StatelessWidget {
     final bridge = NativeStorageBridge();
 
     return Scaffold(
-      backgroundColor: SiftixColors.canvas,
+      backgroundColor: SiftixPalette.of(context).canvas,
       appBar: AppBar(
-        backgroundColor: SiftixColors.canvas,
+        backgroundColor: SiftixPalette.of(context).canvas,
         elevation: 0,
         scrolledUnderElevation: 0,
         title: Text(
@@ -210,7 +197,7 @@ class AboutCollaborateScreen extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: SiftixColors.surface,
+                color: SiftixPalette.of(context).surface,
                 borderRadius: BorderRadius.circular(SiftixRadii.card),
                 boxShadow: SiftixShadows.card,
               ),
@@ -221,7 +208,7 @@ class AboutCollaborateScreen extends StatelessWidget {
                     height: 60,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: SiftixColors.ink,
+                      color: SiftixPalette.of(context).ink,
                       borderRadius: BorderRadius.circular(18),
                     ),
                     child: Image.asset(
@@ -230,7 +217,7 @@ class AboutCollaborateScreen extends StatelessWidget {
                       semanticLabel: '$kAppName logo',
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Text(
                     '$kAppName Cleaner',
                     style: Theme.of(context).textTheme.headlineMedium,
@@ -242,26 +229,26 @@ class AboutCollaborateScreen extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: SiftixColors.greenSoft,
+                      color: SiftixPalette.of(context).greenSoft,
                       borderRadius: BorderRadius.circular(SiftixRadii.pill),
                     ),
-                    child: const Text(
+                    child: Text(
                       'v1.0.0 · Open Source · GPL-3.0',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
-                        color: SiftixColors.green,
+                        color: SiftixPalette.of(context).green,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  const Text(
+                  const SizedBox(height: 8),
+                  Text(
                     'A calm, privacy-first Android storage cleaner built without ads, paywalls, or root requirements. Built openly with the community.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13,
                       height: 1.45,
-                      color: SiftixColors.inkSecondary,
+                      color: SiftixPalette.of(context).inkSecondary,
                     ),
                   ),
                 ],
@@ -269,10 +256,7 @@ class AboutCollaborateScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Text(
-            'Collaborate',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
+          Text('Collaborate', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           _CardGroup(
             children: [
@@ -376,7 +360,7 @@ class _CardGroup extends StatelessWidget {
         boxShadow: SiftixShadows.card,
       ),
       child: Material(
-        color: SiftixColors.surface,
+        color: SiftixPalette.of(context).surface,
         borderRadius: BorderRadius.circular(SiftixRadii.card),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -384,11 +368,11 @@ class _CardGroup extends StatelessWidget {
             return Column(
               children: [
                 if (i > 0)
-                  const Divider(
+                  Divider(
                     height: 1,
                     indent: 56,
                     endIndent: 16,
-                    color: SiftixColors.divider,
+                    color: SiftixPalette.of(context).divider,
                   ),
                 children[i],
               ],
@@ -421,27 +405,30 @@ class _ActionRow extends StatelessWidget {
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          color: SiftixColors.surfaceSoft,
+          color: SiftixPalette.of(context).surfaceSoft,
           borderRadius: BorderRadius.circular(11),
         ),
-        child: Icon(icon, size: 19, color: SiftixColors.ink),
+        child: Icon(icon, size: 19, color: SiftixPalette.of(context).ink),
       ),
       title: Text(
         title,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13.5,
           fontWeight: FontWeight.w600,
-          color: SiftixColors.ink,
+          color: SiftixPalette.of(context).ink,
         ),
       ),
       subtitle: Text(
         subtitle,
-        style: const TextStyle(fontSize: 11.5, color: SiftixColors.muted),
+        style: TextStyle(
+          fontSize: 11.5,
+          color: SiftixPalette.of(context).muted,
+        ),
       ),
-      trailing: const Icon(
+      trailing: Icon(
         Icons.chevron_right_rounded,
         size: 19,
-        color: SiftixColors.mutedLight,
+        color: SiftixPalette.of(context).mutedLight,
       ),
     );
   }
