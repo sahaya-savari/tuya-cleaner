@@ -179,7 +179,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                         onPressed: () => _goToPage(_page + 1),
                         style: FilledButton.styleFrom(
                           backgroundColor: SiftixPalette.of(context).ink,
-                          foregroundColor: Colors.white,
+                          foregroundColor: contrastForeground(
+                            SiftixPalette.of(context).ink,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(
                               SiftixRadii.pill,
@@ -203,7 +205,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                         onPressed: () => widget.onFinish(true),
                         style: FilledButton.styleFrom(
                           backgroundColor: SiftixPalette.of(context).orange,
-                          foregroundColor: Colors.white,
+                          foregroundColor: contrastForeground(
+                            SiftixPalette.of(context).orange,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(
                               SiftixRadii.pill,
@@ -725,7 +729,9 @@ class _PermissionCard extends StatelessWidget {
                 onPressed: onAction,
                 style: FilledButton.styleFrom(
                   backgroundColor: SiftixPalette.of(context).ink,
-                  foregroundColor: Colors.white,
+                  foregroundColor: contrastForeground(
+                    SiftixPalette.of(context).ink,
+                  ),
                   minimumSize: const Size(0, 36),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   shape: RoundedRectangleBorder(

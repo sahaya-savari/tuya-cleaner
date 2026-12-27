@@ -33,3 +33,11 @@ Current automated checks and device evidence are recorded in [FINAL_VERIFICATION
 ## Why release status is blocked
 
 The release key is absent, so the build cannot establish the production certificate or upgrade continuity. The phone pass deliberately did not run cleanup against personal files; it covered launch, navigation, tutorial, and shortcuts only. API 28/37 emulators also received launch smoke checks, not full behavior coverage. `ISSUE_TRACKER.md` records the remaining verification work.
+
+## 2026-12-28 update
+
+- Flutter analyze and all 39 Flutter tests pass. Android unit tests pass (29). Android Lint passes with seven non-blocking warnings.
+- Current debug APK version `1.0.5+2005` installed on Realme RMX2001 / Android 11 / API 30 and matches the installed `base.apk` byte-for-byte. Main navigation, Settings and Advanced Access were captured in both themes; the saved user theme was restored to Dark.
+- A fresh Settings capture exposed a storage/status text collision; the card now displays those values on separate rows, covered by a widget assertion.
+- Release packaging was attempted and intentionally failed closed with: `Release packaging requires a configured production keystore`. No `.jks`, `.keystore`, `.p12`, `.pfx`, `android/key.properties`, or signing environment variables were found in the project or the named project workspace. Do not publish a production release until the original signing identity is supplied and upgrade continuity is tested.
+- Device destructive operations, Shizuku, video codec fixtures, notifications, widgets, accessibility stress, and the broad Android/OEM matrix remain unverified.

@@ -105,7 +105,11 @@ Future<bool> showRemovalReviewDialog(
                 backgroundColor: destructive
                     ? SiftixPalette.of(context).danger
                     : SiftixPalette.of(context).ink,
-                foregroundColor: Colors.white,
+                foregroundColor: contrastForeground(
+                  destructive
+                      ? SiftixPalette.of(context).danger
+                      : SiftixPalette.of(context).ink,
+                ),
               ),
               onPressed: () => Navigator.pop(dialogContext, true),
               child: Text(confirmLabel),

@@ -295,8 +295,10 @@ class _SiftixShellState extends State<_SiftixShell> {
                 ),
                 content: Text(
                   toast,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: contrastForeground(
+                      SiftixPalette.of(context).ink,
+                    ),
                     fontSize: 12.5,
                     fontWeight: FontWeight.w500,
                   ),

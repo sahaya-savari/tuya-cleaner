@@ -49,6 +49,9 @@ void main() {
       id: '2',
       name: 'Old BAK files',
       extensions: ['bak', 'old'],
+      namePattern: '*.old',
+      namePatternMode: 'glob',
+      targetType: 'files',
       minSizeBytes: 1024,
       minAgeDays: 7,
     );
@@ -57,6 +60,39 @@ void main() {
     expect(decoded.name, 'Old BAK files');
     expect(decoded.extensions, ['bak', 'old']);
     expect(decoded.minAgeDays, 7);
+    expect(decoded.namePattern, '*.old');
+    expect(decoded.namePatternMode, 'glob');
+  });
+
+  test('Swiper sessions restore their candidate order and undo history', () {
+    const session = SwiperSessionRecord(
+      id: 'sw_saved',
+      label: 'ALL · OLDEST_FIRST',
+      totalItems: 2,
+      currentIndex: 1,
+      keptCount: 0,
+      trashedCount: 1,
+      createdAtMs: 1,
+      trashedUris: ['content://media/1'],
+      sortOrder: 'OLDEST_FIRST',
+      fileTypeFilter: 'ALL',
+      history: [true],
+      items: [
+        {
+          'uri': 'content://media/1',
+          'name': 'sample.jpg',
+          'path': '/storage/emulated/0/DCIM/sample.jpg',
+          'sizeBytes': 100,
+          'modifiedMs': 2,
+          'mimeType': 'image/jpeg',
+        },
+      ],
+    );
+    final restored = SwiperSessionRecord.fromJson(session.toJson());
+    expect(restored.currentIndex, 1);
+    expect(restored.history, [true]);
+    expect(restored.items.single['uri'], 'content://media/1');
+    expect(restored.fileTypeFilter, 'ALL');
   });
 
   test(

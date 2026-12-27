@@ -569,6 +569,9 @@ class CustomCleanerRule {
     required this.name,
     this.extensions = const [],
     this.nameContains = '',
+    this.namePattern = '',
+    this.namePatternMode = 'contains',
+    this.targetType = 'files',
     this.minSizeBytes = 0,
     this.minAgeDays = 0,
     this.enabled = true,
@@ -578,6 +581,9 @@ class CustomCleanerRule {
   final String name;
   final List<String> extensions;
   final String nameContains;
+  final String namePattern;
+  final String namePatternMode;
+  final String targetType;
   final int minSizeBytes;
   final int minAgeDays;
   final bool enabled;
@@ -585,16 +591,29 @@ class CustomCleanerRule {
   bool get isValid =>
       name.trim().isNotEmpty &&
       (extensions.any((e) => e.trim().isNotEmpty) ||
-          nameContains.trim().isNotEmpty);
+          nameContains.trim().isNotEmpty || namePattern.trim().isNotEmpty);
 
-  CustomCleanerRule copyWith({bool? enabled}) {
+  CustomCleanerRule copyWith({
+    bool? enabled,
+    String? name,
+    List<String>? extensions,
+    String? nameContains,
+    String? namePattern,
+    String? namePatternMode,
+    String? targetType,
+    int? minSizeBytes,
+    int? minAgeDays,
+  }) {
     return CustomCleanerRule(
       id: id,
-      name: name,
-      extensions: extensions,
-      nameContains: nameContains,
-      minSizeBytes: minSizeBytes,
-      minAgeDays: minAgeDays,
+      name: name ?? this.name,
+      extensions: extensions ?? this.extensions,
+      nameContains: nameContains ?? this.nameContains,
+      namePattern: namePattern ?? this.namePattern,
+      namePatternMode: namePatternMode ?? this.namePatternMode,
+      targetType: targetType ?? this.targetType,
+      minSizeBytes: minSizeBytes ?? this.minSizeBytes,
+      minAgeDays: minAgeDays ?? this.minAgeDays,
       enabled: enabled ?? this.enabled,
     );
   }
@@ -604,6 +623,9 @@ class CustomCleanerRule {
     'name': name,
     'extensions': extensions,
     'nameContains': nameContains,
+    'namePattern': namePattern,
+    'namePatternMode': namePatternMode,
+    'targetType': targetType,
     'minSizeBytes': minSizeBytes,
     'minAgeDays': minAgeDays,
     'enabled': enabled,
@@ -617,6 +639,9 @@ class CustomCleanerRule {
           .map((e) => e.toString())
           .toList(),
       nameContains: (json['nameContains'] as String?) ?? '',
+      namePattern: (json['namePattern'] as String?) ?? '',
+      namePatternMode: (json['namePatternMode'] as String?) ?? 'contains',
+      targetType: (json['targetType'] as String?) ?? 'files',
       minSizeBytes: (json['minSizeBytes'] as num?)?.toInt() ?? 0,
       minAgeDays: (json['minAgeDays'] as num?)?.toInt() ?? 0,
       enabled: (json['enabled'] as bool?) ?? true,
@@ -665,6 +690,10 @@ class SwiperSessionRecord {
     required this.trashedCount,
     required this.createdAtMs,
     this.trashedUris = const [],
+    this.items = const [],
+    this.history = const [],
+    this.sortOrder = 'OLDEST_FIRST',
+    this.fileTypeFilter = 'ALL',
   });
 
   final String id;
@@ -675,6 +704,10 @@ class SwiperSessionRecord {
   final int trashedCount;
   final int createdAtMs;
   final List<String> trashedUris;
+  final List<Map<String, dynamic>> items;
+  final List<bool> history;
+  final String sortOrder;
+  final String fileTypeFilter;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -685,6 +718,10 @@ class SwiperSessionRecord {
     'trashedCount': trashedCount,
     'createdAtMs': createdAtMs,
     'trashedUris': trashedUris,
+    'items': items,
+    'history': history,
+    'sortOrder': sortOrder,
+    'fileTypeFilter': fileTypeFilter,
   };
 
   factory SwiperSessionRecord.fromJson(Map<String, dynamic> json) {
@@ -699,6 +736,15 @@ class SwiperSessionRecord {
       trashedUris: ((json['trashedUris'] as List<dynamic>?) ?? const [])
           .map((e) => e.toString())
           .toList(),
+      items: ((json['items'] as List<dynamic>?) ?? const [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList(),
+      history: ((json['history'] as List<dynamic>?) ?? const [])
+          .map((e) => e == true)
+          .toList(),
+      sortOrder: (json['sortOrder'] as String?) ?? 'OLDEST_FIRST',
+      fileTypeFilter: (json['fileTypeFilter'] as String?) ?? 'ALL',
     );
   }
 }

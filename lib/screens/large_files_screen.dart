@@ -197,6 +197,7 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
     );
     if (!mounted || !confirmed) return;
 
+    final selectedCount = _selected.length;
     final safePaths = _selected
         .where(
           (p) => !widget.controller.isPathProtected(p, moduleId: 'largeFiles'),
@@ -218,19 +219,22 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
       return;
     }
 
-    final ok = await widget.bridge.trashMediaByPaths(safePaths);
+    final trashResult = await widget.bridge.trashMediaByPathsDetailed(
+      safePaths,
+      exclusions: widget.controller.exclusionsFor('largeFiles'),
+    );
     if (!mounted) return;
-    if (ok) {
+    if (trashResult.trashedCount > 0) {
       widget.controller.recordReport(
         tool: 'Large Files',
-        itemsAffected: safePaths.length,
+        itemsAffected: trashResult.trashedCount,
         bytesFreed: 0,
         summary:
-            'Moved ${safePaths.length} item(s) to Trash (${_fmtBytes(bytes)})',
+            'Moved ${trashResult.trashedCount} item(s) to Trash (${_fmtBytes(bytes)})',
       );
       setState(() {
         _status =
-            'Moved ${safePaths.length} item(s) to Trash (${_fmtBytes(bytes)}).';
+            'Moved ${trashResult.trashedCount} item(s) to Trash (${_fmtBytes(bytes)}).';
       });
       await _load();
       if (!mounted) return;
@@ -238,15 +242,26 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
         context,
         CleanupOutcome(
           deleted: 0,
-          trashed: safePaths.length,
-          skipped: _selected.length - safePaths.length,
-          failed: 0,
+          trashed: trashResult.trashedCount,
+          skipped: trashResult.skippedPaths.length,
+          failed: trashResult.ok ? 0 : trashResult.skippedPaths.length,
           bytesFreed: 0,
         ),
         title: 'Large Files result',
       );
     } else {
-      setState(() => _status = 'Cancelled - nothing removed.');
+      setState(() => _status = 'Cancelled or protected files were skipped.');
+      await showCleanupResultSheet(
+        context,
+        CleanupOutcome(
+          deleted: 0,
+          trashed: 0,
+          skipped: trashResult.skippedPaths.length,
+          failed: trashResult.skippedPaths.isEmpty ? selectedCount : 0,
+          bytesFreed: 0,
+        ),
+        title: 'Nothing moved',
+      );
     }
   }
 
@@ -580,7 +595,9 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
                     onPressed: _trashSelected,
                     style: FilledButton.styleFrom(
                       backgroundColor: SiftixPalette.of(context).orange,
-                      foregroundColor: Colors.white,
+                      foregroundColor: contrastForeground(
+                        SiftixPalette.of(context).orange,
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(SiftixRadii.pill),
                       ),
@@ -612,7 +629,9 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
       labelStyle: TextStyle(
         fontSize: 12.5,
         fontWeight: FontWeight.w600,
-        color: selected ? Colors.white : SiftixPalette.of(context).inkSecondary,
+        color: selected
+            ? contrastForeground(SiftixPalette.of(context).ink)
+            : SiftixPalette.of(context).inkSecondary,
       ),
       side: BorderSide(
         color: selected

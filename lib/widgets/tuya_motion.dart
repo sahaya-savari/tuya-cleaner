@@ -242,20 +242,21 @@ class TuyaProgressRing extends StatelessWidget {
     required this.progress,
     this.size = 64,
     this.strokeWidth = 6,
-    this.color = SiftixColors.orange,
-    this.trackColor = SiftixColors.surfaceMuted,
+    this.color,
+    this.trackColor,
     this.child,
   });
 
   final double progress;
   final double size;
   final double strokeWidth;
-  final Color color;
-  final Color trackColor;
+  final Color? color;
+  final Color? trackColor;
   final Widget? child;
 
   @override
   Widget build(BuildContext context) {
+    final palette = SiftixPalette.of(context);
     final clamped = progress.clamp(0.0, 1.0);
     final duration = TuyaMotion.reduceMotion(context)
         ? Duration.zero
@@ -272,8 +273,8 @@ class TuyaProgressRing extends StatelessWidget {
             painter: _RingPainter(
               progress: value,
               strokeWidth: strokeWidth,
-              color: color,
-              trackColor: trackColor,
+              color: color ?? palette.orange,
+              trackColor: trackColor ?? palette.surfaceMuted,
             ),
             child: Center(child: child),
           );
@@ -334,12 +335,12 @@ class TuyaScanPulse extends StatefulWidget {
   const TuyaScanPulse({
     super.key,
     required this.active,
-    this.color = SiftixColors.orange,
+    this.color,
     this.size = 10,
   });
 
   final bool active;
-  final Color color;
+  final Color? color;
   final double size;
 
   @override
@@ -379,6 +380,7 @@ class _TuyaScanPulseState extends State<TuyaScanPulse>
 
   @override
   Widget build(BuildContext context) {
+    final color = widget.color ?? SiftixPalette.of(context).orange;
     if (!widget.active || TuyaMotion.reduceMotion(context)) {
       return Container(
         width: widget.size,
@@ -403,7 +405,7 @@ class _TuyaScanPulseState extends State<TuyaScanPulse>
                   height: widget.size,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: widget.color.withValues(alpha: (1 - t) * 0.4),
+                    color: color.withValues(alpha: (1 - t) * 0.4),
                   ),
                 ),
               ),
@@ -428,16 +430,17 @@ class TuyaFadeScrollEdge extends StatelessWidget {
   const TuyaFadeScrollEdge({
     super.key,
     required this.child,
-    this.fadeColor = SiftixColors.canvas,
+    this.fadeColor,
     this.width = 24,
   });
 
   final Widget child;
-  final Color fadeColor;
+  final Color? fadeColor;
   final double width;
 
   @override
   Widget build(BuildContext context) {
+    final color = fadeColor ?? SiftixPalette.of(context).canvas;
     return Stack(
       children: [
         child,
@@ -452,7 +455,7 @@ class TuyaFadeScrollEdge extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
-                  colors: [fadeColor.withValues(alpha: 0.0), fadeColor],
+                colors: [color.withValues(alpha: 0.0), color],
                 ),
               ),
             ),
@@ -470,8 +473,8 @@ class TuyaEmptyState extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
-    this.iconColor = SiftixColors.ink,
-    this.iconBg = SiftixColors.surfaceSoft,
+    this.iconColor,
+    this.iconBg,
     this.actionLabel,
     this.onAction,
   });
@@ -479,17 +482,18 @@ class TuyaEmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  final Color iconColor;
-  final Color iconBg;
+  final Color? iconColor;
+  final Color? iconBg;
   final String? actionLabel;
   final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
+    final palette = SiftixPalette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
       decoration: BoxDecoration(
-        color: SiftixColors.surface,
+        color: palette.surface,
         borderRadius: BorderRadius.circular(SiftixRadii.card),
         boxShadow: SiftixShadows.card,
       ),
@@ -499,8 +503,11 @@ class TuyaEmptyState extends StatelessWidget {
           Container(
             width: 56,
             height: 56,
-            decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
-            child: Icon(icon, size: 26, color: iconColor),
+            decoration: BoxDecoration(
+              color: iconBg ?? palette.surfaceSoft,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 26, color: iconColor ?? palette.ink),
           ),
           const SizedBox(height: 14),
           Text(
@@ -515,7 +522,7 @@ class TuyaEmptyState extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12.5,
-              color: SiftixColors.muted,
+              color: palette.muted,
               height: 1.4,
             ),
           ),
@@ -524,8 +531,10 @@ class TuyaEmptyState extends StatelessWidget {
             FilledButton(
               onPressed: onAction,
               style: FilledButton.styleFrom(
-                backgroundColor: SiftixColors.ink,
-                foregroundColor: Colors.white,
+                backgroundColor: SiftixPalette.of(context).ink,
+                foregroundColor: contrastForeground(
+                  SiftixPalette.of(context).ink,
+                ),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
                   vertical: 11,

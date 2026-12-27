@@ -462,6 +462,37 @@ class CleanerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  String exportCustomRulesJson() => const JsonEncoder.withIndent('  ').convert({
+    'schemaVersion': 1,
+    'app': 'tuya-cleaner-custom-rules',
+    'rules': _customRules.map((rule) => rule.toMap()).toList(),
+  });
+
+  bool importCustomRulesJson(String rawJson) {
+    try {
+      final decoded = jsonDecode(rawJson);
+      final rawRules = decoded is List<dynamic>
+          ? decoded
+          : decoded is Map<String, dynamic>
+          ? decoded['rules'] ?? decoded['customRules']
+          : null;
+      if (rawRules is! List<dynamic>) return false;
+      final rules = rawRules
+          .whereType<Map<String, dynamic>>()
+          .map(CustomCleanerRule.fromJson)
+          .where((rule) => rule.isValid)
+          .toList();
+      if (rules.length != rawRules.length) return false;
+      _customRules = rules;
+      _persistState();
+      unawaited(_syncNativeSchedulerConfig());
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Cleaning Reports & History
   // ---------------------------------------------------------------------------

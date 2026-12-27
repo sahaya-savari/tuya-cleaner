@@ -132,26 +132,11 @@ class _AppControlScreenState extends State<AppControlScreen> {
                 const SizedBox(height: 8),
                 ListTile(
                   leading: const Icon(Icons.settings_outlined),
-                  title: const Text('Open Cache & App Info'),
+                  title: const Text('Open Android App Info'),
+                  subtitle: const Text('Review storage, clear cache, or force stop'),
                   onTap: () {
                     Navigator.pop(ctx);
                     widget.bridge.openAppSettings(app.packageName);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.stop_circle_outlined),
-                  title: const Text('Force Stop (Shizuku or Settings)'),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    final res = await widget.bridge.forceStopApp(
-                      app.packageName,
-                    );
-                    if (!mounted) return;
-                    setState(() {
-                      _status = (res['ok'] == true)
-                          ? 'Force-stopped ${app.appLabel} via Shizuku.'
-                          : '${res['message'] ?? 'Opened App Info.'}';
-                    });
                   },
                 ),
                 ListTile(
@@ -296,14 +281,18 @@ class _AppControlScreenState extends State<AppControlScreen> {
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: _showSystem
-                              ? Colors.white
+                              ? contrastForeground(
+                                  SiftixPalette.of(context).ink,
+                                )
                               : SiftixPalette.of(context).inkSecondary,
                         ),
                       ),
                       selected: _showSystem,
                       selectedColor: SiftixPalette.of(context).ink,
                       backgroundColor: SiftixPalette.of(context).surface,
-                      checkmarkColor: Colors.white,
+                      checkmarkColor: contrastForeground(
+                        SiftixPalette.of(context).ink,
+                      ),
                       side: BorderSide(
                         color: _showSystem
                             ? SiftixPalette.of(context).ink

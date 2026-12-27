@@ -16,6 +16,7 @@ import android.os.Build
 import androidx.core.content.edit
 import org.json.JSONArray
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Persisted Android JobScheduler background scan notifier.
@@ -25,19 +26,23 @@ import java.util.concurrent.Executors
 class ScheduledSweepJobService : JobService() {
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val runGeneration = AtomicLong(0L)
 
     override fun onStartJob(params: JobParameters?): Boolean {
+        val generation = runGeneration.incrementAndGet()
         executor.execute {
+            val bridge = StorageBridge(applicationContext)
             try {
                 val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 val exclusions = loadSavedExclusions(prefs.getString(KEY_EXCLUSIONS, null))
                 val customRules = loadSavedCustomRules(prefs.getString(KEY_CUSTOM_RULES, null))
 
-                val bridge = StorageBridge(applicationContext)
                 val matches = bridge.scanSystemJunkInternal(
                     exclusions = exclusions,
-                    customRules = customRules
+                    customRules = customRules,
+                    shouldCancel = { runGeneration.get() != generation }
                 )
+                if (runGeneration.get() != generation) return@execute
                 val totalBytes = matches.sumOf { (it["sizeBytes"] as? Long) ?: 0L }
 
                 prefs.edit {
@@ -52,13 +57,17 @@ class ScheduledSweepJobService : JobService() {
                     postSummaryNotification(matches.size, totalBytes)
                 }
             } finally {
-                jobFinished(params, false)
+                bridge.dispose()
+                if (runGeneration.get() == generation) jobFinished(params, false)
             }
         }
         return true
     }
 
-    override fun onStopJob(params: JobParameters?): Boolean = true
+    override fun onStopJob(params: JobParameters?): Boolean {
+        runGeneration.incrementAndGet()
+        return true
+    }
 
     override fun onDestroy() {
         executor.shutdown()
@@ -66,12 +75,12 @@ class ScheduledSweepJobService : JobService() {
     }
 
     private fun loadSavedExclusions(json: String?): List<String> {
-        if (json.isNullOrBlank()) return listOf("/WhatsApp/Databases", "/Documents")
+        if (json.isNullOrBlank()) return PathSafety.DEFAULT_PROTECTED_EXCLUSIONS
         return try {
             val arr = JSONArray(json)
             List(arr.length()) { i -> arr.optString(i, "") }.filter { it.isNotEmpty() }
         } catch (_: Exception) {
-            listOf("/WhatsApp/Databases", "/Documents")
+            PathSafety.DEFAULT_PROTECTED_EXCLUSIONS
         }
     }
 
@@ -91,6 +100,9 @@ class ScheduledSweepJobService : JobService() {
                         "name" to obj.optString("name", "Custom rule"),
                         "extensions" to exts,
                         "nameContains" to obj.optString("nameContains", ""),
+                        "namePattern" to obj.optString("namePattern", ""),
+                        "namePatternMode" to obj.optString("namePatternMode", "contains"),
+                        "targetType" to obj.optString("targetType", "files"),
                         "minSizeBytes" to obj.optLong("minSizeBytes", 0L),
                         "minAgeDays" to obj.optInt("minAgeDays", 0),
                         "enabled" to obj.optBoolean("enabled", true)

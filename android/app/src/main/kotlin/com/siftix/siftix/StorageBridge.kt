@@ -43,6 +43,10 @@ import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
+import androidx.media3.effect.Presentation
+import androidx.media3.transformer.DefaultEncoderFactory
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.VideoEncoderSettings
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -153,6 +157,19 @@ class StorageBridge(
         executor.shutdown()
     }
 
+    private fun openShizukuApp(): Boolean {
+        return try {
+            val intent = context.packageManager
+                .getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                ?: return false
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "getCapabilities" -> runAsync(result) { getCapabilities() }
@@ -160,6 +177,7 @@ class StorageBridge(
                 val requested = shizukuOps.requestPermission()
                 result.success(requested)
             }
+            "openShizukuApp" -> result.success(openShizukuApp())
             "getVolumes" -> runAsync(result) { getVolumes() }
             "getStorageBreakdown" -> runAsync(result) { getStorageBreakdown() }
             "listDirectoryEntries" -> {
@@ -257,7 +275,9 @@ class StorageBridge(
                 val path = call.argument<String>("path") ?: ""
                 val replaceOriginal = call.argument<Boolean>("replaceOriginal") ?: false
                 val minSavingsPercent = call.argument<Int>("minSavingsPercent") ?: 10
-                squeezeVideo(path, replaceOriginal, minSavingsPercent, result)
+                val qualityPercent = call.argument<Int>("qualityPercent") ?: 55
+                val maxDimension = call.argument<Int>("maxDimension") ?: 1080
+                squeezeVideo(path, replaceOriginal, minSavingsPercent, qualityPercent, maxDimension, result)
             }
             "scanMessengerJunk" -> {
                 val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
@@ -293,7 +313,8 @@ class StorageBridge(
             }
             "deleteSafUri" -> {
                 val uriStr = call.argument<String>("uri") ?: ""
-                runAsync(result) { deleteSafUri(uriStr) }
+                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                runAsync(result) { deleteSafUri(uriStr, exclusions) }
             }
             "trashMediaByPaths" -> {
                 val paths = call.argument<List<String>>("paths") ?: emptyList()
@@ -336,7 +357,19 @@ class StorageBridge(
                             Environment.getExternalStorageDirectory().absolutePath.trimEnd('/') + "/"
                         )
                 }
-                if (externalMediaPaths.size == paths.size && externalMediaPaths.isNotEmpty()) {
+                if (externalMediaPaths.isNotEmpty() && externalMediaPaths.size != paths.size) {
+                    result.success(
+                        mapOf(
+                            "deletedCount" to 0,
+                            "freedBytes" to 0L,
+                            "deletedPaths" to emptyList<String>(),
+                            "failedPaths" to emptyList<String>(),
+                            "skippedProtected" to emptyList<String>(),
+                            "skippedChanged" to emptyList<String>(),
+                            "error" to "Mixed media and file selections must be reviewed in separate batches."
+                        )
+                    )
+                } else if (externalMediaPaths.isNotEmpty()) {
                     deleteMediaFilesWithSystemConsent(externalMediaPaths, exclusions, expectedMeta, result)
                 } else {
                     runAsync(result) { deleteFiles(paths, exclusions, useShizuku, expectedMeta) }
@@ -344,7 +377,8 @@ class StorageBridge(
             }
             "trashMedia" -> {
                 val uris = call.argument<List<String>>("uris") ?: emptyList()
-                trashMedia(uris, result)
+                val exclusions = call.argument<List<String>>("exclusions") ?: emptyList()
+                trashMedia(uris, exclusions, result)
             }
             "pickSafFolder" -> pickSafFolder(result)
             "scanSafFolder" -> {
@@ -831,7 +865,8 @@ class StorageBridge(
         includeEmptyDirs: Boolean = true,
         includeApks: Boolean = true,
         includeTrashed: Boolean = false,
-        includeThumbnails: Boolean = false
+        includeThumbnails: Boolean = false,
+        shouldCancel: () -> Boolean = { false }
     ): List<Map<String, Any>> {
         val root = Environment.getExternalStorageDirectory()
         val results = mutableListOf<Map<String, Any>>()
@@ -853,7 +888,7 @@ class StorageBridge(
         stack.add(root to 0)
         var visited = 0
 
-        while (stack.isNotEmpty() && visited < 15_000) {
+        while (stack.isNotEmpty() && visited < 15_000 && !shouldCancel()) {
             val (dir, depth) = stack.removeLast()
             if (depth > 7 || PathSafety.isSymlink(dir) || PathSafety.isExcluded(dir.absolutePath, exclusions)) {
                 continue
@@ -867,12 +902,29 @@ class StorageBridge(
             } ?: continue
 
             for (file in children) {
+                if (shouldCancel()) break
                 visited++
                 if (PathSafety.isSymlink(file) || PathSafety.isExcluded(file.absolutePath, exclusions)) {
                     continue
                 }
                 val lowerName = file.name.lowercase()
                 if (file.isDirectory) {
+                    val folderSize = PathSafety.safeDirSize(file)
+                    val matchedCustomFolder = parsedCustomRules.firstOrNull {
+                        it.matches(file, folderSize, now - file.lastModified())
+                    }
+                    if (matchedCustomFolder != null) {
+                        results.add(
+                            junkEntry(
+                                "${file.name} folder",
+                                file.absolutePath,
+                                folderSize,
+                                "custom:${matchedCustomFolder.name}",
+                                false
+                            )
+                        )
+                        continue
+                    }
                     when {
                         includeThumbnails && lowerName == ".thumbnails" -> {
                             results.add(junkEntry("${file.name} folder", file.absolutePath, PathSafety.safeDirSize(file), "thumbnails", true))
@@ -1018,15 +1070,38 @@ class StorageBridge(
         val name: String,
         val extensions: Set<String>,
         val nameContains: String,
+        val namePattern: String,
+        val namePatternMode: String,
+        val targetType: String,
         val minSizeBytes: Long,
         val minAgeDays: Int
     ) {
         fun matches(file: File, size: Long, ageMs: Long): Boolean {
+            if (targetType == "folders" && !file.isDirectory) return false
+            if (targetType == "files" && file.isDirectory) return false
             if (size < minSizeBytes) return false
             if (minAgeDays > 0 && ageMs < minAgeDays * 24L * 60L * 60L * 1000L) return false
             val extOk = extensions.isEmpty() || file.extension.lowercase() in extensions
             val nameOk = nameContains.isEmpty() || file.name.lowercase().contains(nameContains)
-            return (extensions.isNotEmpty() || nameContains.isNotEmpty()) && extOk && nameOk
+            val patternOk = when (namePatternMode) {
+                "regex" -> runCatching { Regex(namePattern, RegexOption.IGNORE_CASE).containsMatchIn(file.name) }.getOrDefault(false)
+                "glob" -> runCatching {
+                    val regex = buildString {
+                        append('^')
+                        namePattern.forEach { char ->
+                            when (char) {
+                                '*' -> append(".*")
+                                '?' -> append('.')
+                                else -> append(Regex.escape(char.toString()))
+                            }
+                        }
+                        append('$')
+                    }
+                    Regex(regex, RegexOption.IGNORE_CASE).matches(file.name)
+                }.getOrDefault(false)
+                else -> namePattern.isEmpty() || file.name.contains(namePattern, ignoreCase = true)
+            }
+            return (extensions.isNotEmpty() || nameContains.isNotEmpty() || namePattern.isNotEmpty()) && extOk && nameOk && patternOk
         }
 
         companion object {
@@ -1039,10 +1114,16 @@ class StorageBridge(
                     ?.filter { it.isNotEmpty() }
                     ?.toSet() ?: emptySet()
                 val contains = (map["nameContains"] as? String)?.trim()?.lowercase().orEmpty()
+                val pattern = (map["namePattern"] as? String)?.trim().orEmpty().take(128)
+                val patternMode = (map["namePatternMode"] as? String)?.lowercase()
+                    ?.takeIf { it in setOf("contains", "glob", "regex") } ?: "contains"
+                val targetType = (map["targetType"] as? String)?.lowercase()
+                    ?.takeIf { it in setOf("files", "folders", "both") } ?: "files"
                 val minSize = ((map["minSizeBytes"] as? Number) ?: 0L).toLong().coerceAtLeast(0L)
                 val minAge = ((map["minAgeDays"] as? Number) ?: 0).toInt().coerceAtLeast(0)
-                if (exts.isEmpty() && contains.isEmpty()) return null
-                return CustomRule(name, exts, contains, minSize, minAge)
+                if (exts.isEmpty() && contains.isEmpty() && pattern.isEmpty()) return null
+                if (patternMode == "regex" && pattern.isNotEmpty() && runCatching { Regex(pattern) }.isFailure) return null
+                return CustomRule(name, exts, contains, pattern, patternMode, targetType, minSize, minAge)
             }
         }
     }
@@ -1147,7 +1228,6 @@ class StorageBridge(
 
         val sorted = entries.values
             .sortedByDescending { (it["cacheBytes"] as Long) }
-            .take(80)
 
         return mapOf(
             "needsPermission" to (!hasUsage && !shizukuUsed),
@@ -1161,14 +1241,23 @@ class StorageBridge(
     // 4. CorpseFinder: Strict package regex + Shizuku Android/data & obb
     // -------------------------------------------------------------------------
     private fun scanCorpseFolders(exclusions: List<String>): Map<String, Any> {
-        val installed = loadInstalledVersionCodes().keys.toMutableSet()
+        val installedPackages = loadInstalledVersionCodes().keys
+        if (installedPackages.isEmpty()) {
+            return mapOf(
+                "scopedStorageRestricted" to true,
+                "installedPackageListUnavailable" to true,
+                "shizukuUsed" to false,
+                "folders" to emptyList<Map<String, Any>>()
+            )
+        }
+        val installed = installedPackages.map { it.lowercase() }.toMutableSet()
         // Include packages visible in other/work profiles so they aren't falsely flagged.
         try {
             val um = context.getSystemService(Context.USER_SERVICE) as UserManager
             val la = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
             for (profile in um.userProfiles) {
                 for (actInfo in la.getActivityList(null, profile)) {
-                    installed.add(actInfo.applicationInfo.packageName)
+                    installed.add(actInfo.applicationInfo.packageName.lowercase())
                 }
             }
         } catch (_: Throwable) {
@@ -1231,7 +1320,7 @@ class StorageBridge(
                 // Strict package regex prevents false positives on dotfiles/user folders.
                 if (!PathSafety.isLikelyPackageName(name)) continue
                 if (PathSafety.isProtectedCorpseName(name)) continue
-                if (installed.contains(name)) continue
+                if (installed.contains(name.lowercase())) continue
                 val canon = PathSafety.normalizePath(dir.absolutePath)
                 if (foundByPath.containsKey(canon) || PathSafety.isExcluded(canon, exclusions)) continue
                 val assessment = CorpseConfidence.assess(dir.absolutePath, "standard")
@@ -1370,7 +1459,6 @@ class StorageBridge(
                 )
             }
             .sortedByDescending { (it["sizeBytes"] as Long) * ((it["paths"] as List<*>).size - 1) }
-            .take(80)
         emitDedupProgress("done", fullTotal, fullTotal, startMs)
         return result
     }
@@ -2063,6 +2151,8 @@ class StorageBridge(
         path: String,
         replaceOriginal: Boolean,
         minSavingsPercent: Int,
+        qualityPercent: Int,
+        maxDimension: Int,
         result: MethodChannel.Result
     ) {
         val source = File(path)
@@ -2073,6 +2163,33 @@ class StorageBridge(
         val originalBytes = source.length()
         val parent = source.parentFile ?: context.cacheDir
         val tempOut = File(parent, ".tuya_vid_${System.nanoTime()}.mp4")
+        val retriever = MediaMetadataRetriever()
+        val metadata = try {
+            retriever.setDataSource(source.absolutePath)
+            val sourceBitrate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+                ?.toLongOrNull()
+                ?.takeIf { it > 0L }
+                ?: ((originalBytes * 8L * 1000L) /
+                    (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull()?.coerceAtLeast(1L) ?: 1L))
+            val sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                ?.toIntOrNull() ?: 0
+            val sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                ?.toIntOrNull() ?: 0
+            Triple(sourceBitrate.coerceIn(250_000L, 40_000_000L), sourceWidth, sourceHeight)
+        } catch (_: Throwable) {
+            Triple(((originalBytes * 8L * 1000L) / 60_000L).coerceIn(250_000L, 40_000_000L), 0, 0)
+        } finally {
+            runCatching { retriever.release() }
+        }
+        val targetBitrate = (metadata.first * qualityPercent.coerceIn(30, 90) / 100L)
+            .coerceIn(250_000L, 40_000_000L)
+            .toInt()
+        val requestedDimension = maxDimension.coerceIn(0, 3840)
+        val sourceLongSide = maxOf(metadata.second, metadata.third)
+        val appliedDimension = if (requestedDimension > 0 && sourceLongSide > 0) {
+            minOf(requestedDimension, sourceLongSide)
+        } else requestedDimension
 
         if (executor.isShutdown) {
             result.success(mapOf("success" to false, "reason" to "Bridge disposed"))
@@ -2099,7 +2216,13 @@ class StorageBridge(
             val transformerRef = AtomicReference<Transformer?>(null)
             mainHandler.post {
                 try {
+                    val encoderFactory = DefaultEncoderFactory.Builder(context)
+                        .setRequestedVideoEncoderSettings(
+                            VideoEncoderSettings.Builder().setBitrate(targetBitrate).build()
+                        )
+                        .build()
                     val transformer = Transformer.Builder(context)
+                        .setEncoderFactory(encoderFactory)
                         .addListener(object : Transformer.Listener {
                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                 latch.countDown()
@@ -2117,7 +2240,12 @@ class StorageBridge(
                         .build()
                     transformerRef.set(transformer)
                     val mediaItem = MediaItem.fromUri(Uri.fromFile(source))
-                    val edited = EditedMediaItem.Builder(mediaItem).build()
+                    val videoEffects = if (appliedDimension > 0 && appliedDimension < sourceLongSide) {
+                        listOf(Presentation.createForHeight(appliedDimension))
+                    } else emptyList()
+                    val edited = EditedMediaItem.Builder(mediaItem)
+                        .setEffects(Effects(emptyList(), videoEffects))
+                        .build()
                     transformer.start(edited, tempOut.absolutePath)
                 } catch (e: Throwable) {
                     errRef.set(e.message ?: "Could not start video transformer")
@@ -2407,10 +2535,19 @@ class StorageBridge(
         }
     }
 
-    private fun deleteSafUri(uriStr: String): Boolean {
+    private fun deleteSafUri(uriStr: String, exclusions: List<String>): Boolean {
         if (uriStr.isBlank()) return false
         return try {
-            DocumentsContract.deleteDocument(context.contentResolver, uriStr.toUri())
+            val uri = uriStr.toUri()
+            val docId = DocumentsContract.getDocumentId(uri)
+            val relativePath = docId.substringAfter(':', docId)
+                .replace('\\', '/')
+                .trimStart('/')
+            val effectiveExclusions = PathSafety.mergeDefaultExclusions(exclusions)
+            if (relativePath.isBlank() ||
+                PathSafety.isExcluded(relativePath, effectiveExclusions) ||
+                PathSafety.isExcluded(docId, effectiveExclusions)
+            ) false else DocumentsContract.deleteDocument(context.contentResolver, uri)
         } catch (_: Throwable) {
             false
         }
@@ -2514,7 +2651,11 @@ class StorageBridge(
             result.success(false)
             return
         }
-        val mediaPaths = paths.filter { PathSafety.isMediaFile(it) && !PathSafety.isSymlink(File(it)) }
+        val mediaPaths = paths.filter {
+            PathSafety.isMediaFile(it) &&
+                !PathSafety.isSymlink(File(it)) &&
+                !PathSafety.isExcluded(it, PathSafety.DEFAULT_PROTECTED_EXCLUSIONS)
+        }
         if (mediaPaths.isEmpty() || executor.isShutdown) {
             result.success(false)
             return
@@ -2559,8 +2700,36 @@ class StorageBridge(
         }
     }
 
-    private fun trashMedia(uriStrings: List<String>, result: MethodChannel.Result) {
-        val uris = uriStrings.mapNotNull { runCatching { it.toUri() }.getOrNull() }
+    private fun trashMedia(uriStrings: List<String>, exclusions: List<String>, result: MethodChannel.Result) {
+        val effectiveExclusions = PathSafety.mergeDefaultExclusions(exclusions)
+        val uris = uriStrings.mapNotNull { raw ->
+            runCatching {
+                val uri = raw.toUri()
+                val path = if (uri.scheme == "file") uri.path.orEmpty() else {
+                    context.contentResolver.query(
+                        uri,
+                        arrayOf(
+                            MediaStore.MediaColumns.DATA,
+                            MediaStore.MediaColumns.RELATIVE_PATH
+                        ),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        if (!cursor.moveToFirst()) return@use ""
+                        val dataIndex = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                        val dataPath = if (dataIndex >= 0) cursor.getString(dataIndex).orEmpty() else ""
+                        if (dataPath.isNotBlank()) {
+                            dataPath
+                        } else {
+                            val relativeIndex = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                            if (relativeIndex >= 0) cursor.getString(relativeIndex).orEmpty() else ""
+                        }
+                    }.orEmpty()
+                }
+                if (path.isBlank() || PathSafety.isExcluded(path, effectiveExclusions)) null else uri
+            }.getOrNull()
+        }
         if (uris.isEmpty()) {
             result.success(false)
             return
@@ -2617,7 +2786,14 @@ class StorageBridge(
                         val name = c.getString(1) ?: continue
                         val mime = c.getString(2) ?: ""
                         val size = c.getLong(3).coerceAtLeast(0L)
-                        if (PathSafety.isExcluded(docId, exclusions) || PathSafety.isExcluded(name, exclusions)) {
+                        val relativePath = docId.substringAfter(':', docId)
+                            .replace('\\', '/')
+                            .trimStart('/')
+                        val effectiveExclusions = PathSafety.mergeDefaultExclusions(exclusions)
+                        if (PathSafety.isExcluded(relativePath, effectiveExclusions) ||
+                            PathSafety.isExcluded(docId, effectiveExclusions) ||
+                            PathSafety.isExcluded(name, effectiveExclusions)
+                        ) {
                             continue
                         }
                         if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
@@ -2869,13 +3045,15 @@ class StorageBridge(
             val service = shizukuOps.ensureService()
             if (service != null) {
                 try {
-                    val installedPkgs = loadInstalledVersionCodes().keys.toMutableSet()
+                    val installedPkgs = loadInstalledVersionCodes().keys
+                        .map { it.lowercase() }
+                        .toMutableSet()
                     try {
                         val um = context.getSystemService(Context.USER_SERVICE) as UserManager
                         val la = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
                         for (profile in um.userProfiles) {
                             for (actInfo in la.getActivityList(null, profile)) {
-                                installedPkgs.add(actInfo.applicationInfo.packageName)
+                                installedPkgs.add(actInfo.applicationInfo.packageName.lowercase())
                             }
                         }
                     } catch (_: Throwable) {

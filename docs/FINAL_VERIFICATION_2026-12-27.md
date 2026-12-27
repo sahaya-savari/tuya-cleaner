@@ -101,3 +101,39 @@ No cleanup scan or deletion was run against personal files. This device pass the
 - From the new location, Flutter analysis passed, all **38 tests passed**, and `flutter build apk --debug --no-pub` completed successfully.
 - Latest post-move APK: 180,408,315 bytes, SHA-256 `780E51C6234660D66F0079B0455801B6AF5BB13B09A6369A661387094F52ED72`, version `1.0.5+2005`, debug signed. No Android device was connected to install or compare this rebuilt artifact.
 - No tracked source or documentation contains the old repository path. Ignored historical CMake/build metadata and device capture files still contain old-path records; they are retained as local audit/build artifacts.
+
+## Latest follow-up: preview, access controls, and deletion safety
+
+- Flutter 3.50.4: analyzer clean; **39 Flutter tests passed** with `--concurrency=1`, including custom-rule pattern fields and Swiper snapshot/undo restoration.
+- Android: `:app:testDebugUnitTest` passed **29 tests**. The latest debug APK built successfully after the native SAF/media safety changes.
+- APK: 208,004,301 bytes, version `1.0.5+2005`, SHA-256 `EFAC5203BCC3D0E3EA7BE1248F018D723611AFB04B2C14B4C1EFAE818924ADE3`. Installed in place on Realme RMX2001 / Android 11 / API 30 without clearing app data; pulled installed `base.apk` matched byte-for-byte and `MainActivity` resumed.
+- Dark-mode device captures confirmed readable Home, Settings, and Advanced Access screens. No personal-file scan or destructive operation was submitted during this pass.
+- Implemented since the prior report: duplicate-row image/video preview affordances; explicit Swiper direction guidance and persisted candidate order/undo history; Android App Info handoff in App Control with Shizuku moved to Advanced Access; user-started guided cache helper opt-in; custom rule name patterns, file/folder targeting, minimum size, and JSON import/export; bounded scheduler cancellation; corrected leading-slash exclusion handling; `files/cache` recognition; removed app-cache and duplicate-group result caps; and safer empty installed-package handling in Corpse Finder.
+- Deletion boundaries now reject mixed media/file batches before acting, check effective exclusions for SAF delete/scan and MediaStore Trash, and require all-media batches to use Android's system consent flow. Large-file result counts are clamped and report skipped paths.
+- Storage Analyzer now exposes Android's folder picker to scan a user-granted SD card or folder via SAF; provider visibility still depends on the grant and Android version.
+- Local build note: Gradle's Kotlin incremental cache failed to close in a dependency module. The build and unit tests passed with temporary `kotlin.incremental=false` and in-process compilation settings; those temporary lines were removed from the repository's Gradle properties afterward.
+- Still not verified on device: light theme in this pass, the actual guided accessibility batch, SAF providers, deletion/Trash cancellation and partial-failure journeys, compression codecs, Shizuku, scheduled notification delivery, widgets, TalkBack, and the wider OEM/API matrix. The guided cache batch still needs visible per-app progress and explicit skip/retry controls. This pass does not establish full SD Maid feature parity or release readiness.
+
+## Follow-up: guided cache batch controls — 2026-12-28
+
+- Added a user-started guided batch notification with per-app progress and Retry, Skip app, and Stop actions. The Accessibility service still targets only the cache-clearing control, never Clear storage/data, uninstall, or confirmation controls. The UI requests notification permission before starting a batch when Android requires it.
+- Standard App Control continues to use Android App Info; Shizuku actions remain under Advanced Access. The Storage Analyzer folder picker and SAF scan path are available for user-granted SD-card/folder access.
+- Flutter analysis is clean and **39 Flutter tests passed**. Android `:app:testDebugUnitTest` passed **29 tests**. Debug APK build succeeded.
+- APK: 208,001,825 bytes, version `1.0.5+2005`, SHA-256 `EA33F1F3BAEFCCE26C0EA4D263C37B23522003B12F895838BBA1302CD8E90EE5`. Installed in place on Realme RMX2001 / Android 11 / API 30 without clearing app data; pulled `base.apk` matched byte-for-byte and `MainActivity` resumed.
+- The cache batch notification actions were not exercised on-device because the Accessibility service is user-opt-in and would clear real apps' caches. Their behavior is source- and compile-verified; an explicitly opted-in disposable-device journey remains required. Broader SD-card provider behavior, video quality/resolution controls, app disable/freeze, automatic scheduled cleanup, and the remaining feature matrix are still open.
+
+## Follow-up: video compression controls and Android build — 2026-12-28
+
+- Media Squeeze now exposes a target bitrate percentage and maximum output dimension for video. The native Media3 transcode requests those settings and applies downscaling only when the selected dimension is below the source long side; smaller inputs are not upscaled.
+- Flutter analysis is clean and all **39 Flutter tests passed**. Android unit task completed successfully (**29 tests**, previously executed at this source checkpoint); Android debug build succeeded and compiled the current Kotlin bridge.
+- APK: 208,003,838 bytes, version `1.0.5+2005`, SHA-256 `856B425584123687F08614933D778D77223E335BD635B5ED0E4886E7BCA3EC37`. Installed on Realme RMX2001 / Android 11 / API 30; the app process was running and `MainActivity` was resumed after launch.
+- The video controls and media codecs were not exercised with a synthetic fixture on-device. Compression ratio, orientation/metadata preservation, unsupported encoder handling, cancellation, and low-storage behavior remain unverified.
+
+## Follow-up: Settings layout and current device evidence — 2026-12-28
+
+- A fresh RMX2001 capture showed the storage-used label and scan-status label colliding in the Settings device card. They now render as separate rows, and the widget test checks both labels.
+- Flutter analysis reports no issues; all **39 Flutter tests passed**. Android unit tests: **29 passed**. Android Lint completed successfully with **seven non-blocking warnings** (two KTX suggestions, two `/sdcard` alias warnings, one `TargetApi` suggestion, and two obsolete API guards). A first lint attempt used a stale report from malformed machine-local `android/local.properties`; the local properties file was corrected and the forced lint run passed.
+- Rebuilt debug APK: 208,005,269 bytes, version `1.0.5+2005`, SHA-256 `B00AC9F74B9F118B3724F10E41EBD1FEC76B125ADB7A1FDF35800045DD5E66A0`. Installed in place on RMX2001 / Android 11 / API 30; the pulled installed APK matched byte-for-byte and `MainActivity` resumed.
+- Home, Clean, Schedule, Settings, and Advanced Access were revisited and captured after installation. Light-theme Home and Settings were also reviewed; Dark mode was restored afterward. A read-only Deduplicator scan completed with nine groups on the owner's media; no delete, trash, or compression action was taken. That populated view was excluded from the shareable screenshot ZIP.
+- Screenshot ZIP: `artifacts/real-device-RMX2001-2026-12-28/Tuya-Real-Device-Screenshots-RMX2001-2026-12-28.zip` (seven main/theme screenshots; local, Git-ignored).
+- Physical validation is still a smoke pass. It does not verify cache clearing, Trash behavior, video codecs, Shizuku, schedules, widgets, accessibility, or Android/OEM coverage beyond this device.

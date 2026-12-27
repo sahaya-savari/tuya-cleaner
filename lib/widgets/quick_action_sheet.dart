@@ -231,7 +231,9 @@ Future<void> showAddScheduleDialog(
                         selectedColor: SiftixPalette.of(context).ink,
                         labelStyle: TextStyle(
                           color: active
-                              ? Colors.white
+                              ? contrastForeground(
+                                  SiftixPalette.of(context).ink,
+                                )
                               : SiftixPalette.of(context).ink,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -371,7 +373,9 @@ Future<void> showAddDeviceDialog(
                           t.icon,
                           size: 15,
                           color: active
-                              ? Colors.white
+                              ? contrastForeground(
+                                  SiftixPalette.of(context).ink,
+                                )
                               : SiftixPalette.of(context).ink,
                         ),
                         label: Text(t.label),
@@ -379,7 +383,9 @@ Future<void> showAddDeviceDialog(
                         selectedColor: SiftixPalette.of(context).ink,
                         labelStyle: TextStyle(
                           color: active
-                              ? Colors.white
+                              ? contrastForeground(
+                                  SiftixPalette.of(context).ink,
+                                )
                               : SiftixPalette.of(context).ink,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,

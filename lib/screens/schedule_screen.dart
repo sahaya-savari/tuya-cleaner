@@ -379,11 +379,14 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
                   }),
                 ),
                 if (intervalHours < 1 || intervalHours > 720)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(top: 4),
                     child: Text(
                       'Enter a value from 1 to 720 hours.',
-                      style: TextStyle(color: Colors.red, fontSize: 11),
+                      style: TextStyle(
+                        color: SiftixPalette.of(context).danger,
+                        fontSize: 11,
+                      ),
                     ),
                   ),
               ],
@@ -557,7 +560,9 @@ class _TimelineTaskCard extends StatelessWidget {
                     height: 36,
                     margin: const EdgeInsets.only(top: 2),
                     decoration: BoxDecoration(
-                      color: task.status.accentColor,
+                      color: task.status.accentColorFor(
+                        SiftixPalette.of(context),
+                      ),
                       borderRadius: BorderRadius.circular(99),
                     ),
                   ),
@@ -645,11 +650,17 @@ class _TimelineTaskCard extends StatelessWidget {
                       height: 24,
                       margin: const EdgeInsets.only(right: 4),
                       decoration: BoxDecoration(
-                        color: cat.tint.withValues(alpha: 0.12),
+                        color: cat
+                            .tintFor(SiftixPalette.of(context))
+                            .withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 1.5),
                       ),
-                      child: Icon(cat.icon, size: 12, color: cat.tint),
+                      child: Icon(
+                        cat.icon,
+                        size: 12,
+                        color: cat.tintFor(SiftixPalette.of(context)),
+                      ),
                     ),
                   ),
                   const Spacer(),

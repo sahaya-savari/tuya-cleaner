@@ -100,6 +100,10 @@ class _SwiperScreenState extends State<SwiperScreen> {
       }
       _index++;
     });
+    _persistSession();
+  }
+
+  void _persistSession() {
     widget.controller.saveSwiperSession(
       SwiperSessionRecord(
         id: _sessionId,
@@ -110,9 +114,22 @@ class _SwiperScreenState extends State<SwiperScreen> {
         trashedCount: _trashedUris.length,
         createdAtMs: DateTime.now().millisecondsSinceEpoch,
         trashedUris: List<String>.from(_trashedUris),
+        items: _items.map(_swiperCandidateToMap).toList(),
+        history: List<bool>.from(_history),
+        sortOrder: _sortOrder,
+        fileTypeFilter: _filter,
       ),
     );
   }
+
+  Map<String, dynamic> _swiperCandidateToMap(SwiperCandidate item) => {
+    'uri': item.uri,
+    'name': item.name,
+    'path': item.path,
+    'sizeBytes': item.sizeBytes,
+    'modifiedMs': item.modifiedMs,
+    'mimeType': item.mimeType,
+  };
 
   void _undo() {
     if (_history.isEmpty || _index == 0) return;
@@ -129,6 +146,7 @@ class _SwiperScreenState extends State<SwiperScreen> {
         _kept = (_kept - 1).clamp(0, _items.length);
       }
     });
+    _persistSession();
   }
 
   Future<void> _commitTrash() async {
@@ -156,7 +174,10 @@ class _SwiperScreenState extends State<SwiperScreen> {
       destructive: false,
     );
     if (!mounted || !confirmed) return;
-    final ok = await widget.bridge.trashMedia(_trashedUris);
+    final ok = await widget.bridge.trashMedia(
+      _trashedUris,
+      exclusions: _exclusions,
+    );
     if (!mounted) return;
     if (ok) {
       final count = _trashedUris.length;
@@ -253,11 +274,22 @@ class _SwiperScreenState extends State<SwiperScreen> {
                               Navigator.pop(ctx);
                               setState(() {
                                 _sessionId = s.id;
+                                _sortOrder = s.sortOrder;
+                                _filter = s.fileTypeFilter;
+                                _items = s.items
+                                    .map((item) => SwiperCandidate.fromMap(item))
+                                    .toList();
                                 _index = s.currentIndex.clamp(0, _items.length);
                                 _kept = s.keptCount;
                                 _trashedUris
                                   ..clear()
                                   ..addAll(s.trashedUris);
+                                _history
+                                  ..clear()
+                                  ..addAll(s.history.take(_index));
+                                _trashedBytes = _items
+                                    .where((item) => _trashedUris.contains(item.uri))
+                                    .fold(0, (sum, item) => sum + item.sizeBytes);
                                 _status =
                                     'Resumed session (${s.currentIndex}/${s.totalItems}).';
                               });
@@ -378,6 +410,23 @@ class _SwiperScreenState extends State<SwiperScreen> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: SiftixPalette.of(context).surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: SiftixPalette.of(context).border),
+              ),
+              child: Text(
+                'Swipe left: mark for Trash  ·  swipe right: Keep  ·  up/down: no action. Nothing moves until you confirm.',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: SiftixPalette.of(context).inkSecondary,
+                ),
+              ),
             ),
             const SizedBox(height: 8),
             if (_status != null)

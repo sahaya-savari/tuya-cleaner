@@ -6,6 +6,7 @@ import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 import '../widgets/feature_tour.dart';
+import 'advanced_access_screen.dart';
 import 'legal_about_screen.dart';
 
 class DevicesSettingsScreen extends StatelessWidget {
@@ -96,7 +97,9 @@ class DevicesSettingsScreen extends StatelessWidget {
                                   isSelected &&
                                       Theme.of(context).brightness ==
                                           Brightness.dark
-                                  ? const Color(0xFF111210)
+                                  ? contrastForeground(
+                                      SiftixPalette.of(context).ink,
+                                    )
                                   : isSelected
                                   ? Colors.white
                                   : SiftixPalette.of(context).ink,
@@ -150,22 +153,20 @@ class DevicesSettingsScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Text(
-                              '${device.usedStorageGb.toStringAsFixed(1)} GB of ${device.totalStorageGb.round()} GB used',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: SiftixPalette.of(context).inkSecondary,
-                                fontWeight: FontWeight.w500,
-                              ),
+                          Text(
+                            '${device.usedStorageGb.toStringAsFixed(1)} GB of ${device.totalStorageGb.round()} GB used',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: SiftixPalette.of(context).inkSecondary,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(height: 2),
                           Text(
                             device.lastScanLabel.startsWith('Not scanned')
                                 ? 'Not scanned yet'
@@ -305,6 +306,35 @@ class DevicesSettingsScreen extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11.5,
                       color: SiftixPalette.of(context).muted,
+                    ),
+                  ),
+                ),
+                Divider(
+                  height: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: SiftixPalette.of(context).divider,
+                ),
+                ListTile(
+                  leading: const Icon(Icons.tune_rounded),
+                  title: const Text(
+                    'Advanced Access',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Optional Android permissions and expert tools',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: SiftixPalette.of(context).muted,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AdvancedAccessScreen(),
                     ),
                   ),
                 ),

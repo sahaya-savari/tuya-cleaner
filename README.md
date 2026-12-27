@@ -13,27 +13,51 @@ Tuya is a free, open-source Android storage cleaner built with Flutter and Kotli
 - Package-aware orphan and cache views, with guarded native file operations
 - Exact and similar media duplicate review with a keep-at-least-one safeguard
 - Shared image/video previews with paths, metadata, keeper state, and compression size comparison
+- Resumable Swiper sessions that keep the reviewed file order and undo history; left marks Trash, right keeps
 - Large-file browsing, media compression, and swipe-based media review
 - Saved cleanup plans and a separately labeled scan-only scheduled job
 - Protected-path exclusions scoped to selected tools, with legacy rules applying everywhere
 - Custom scan intervals, with Android background deferral explained
 - Optional Shizuku integration for operations Android otherwise restricts
+- A separate Advanced Access page for optional permissions, Shizuku setup, the guided cache helper, and uninstall watcher
+- Custom cleaner rules with size, filename pattern, file/folder targeting, and JSON import/export
 - Light and charcoal appearance, compact spacing, reduced-motion-aware animations, and root-tab swipe navigation
 - Explicit cleanup outcome sheets, an optional app tour, home-screen widget actions, and scan notifications
 
 Cleanup remains review-first. Android permissions and storage-provider capabilities determine what each device can inspect. MediaStore Trash is used where supported; operations that cannot use Trash require an explicit permanent-delete confirmation. Tuya does not silently bypass Android access limits.
 
+## Access and permissions
+
+- Media permissions let the app find and preview photos, videos, and audio. Android 14+ may grant selected media only.
+- Usage Access enables per-app usage and storage estimates; the app remains usable without it.
+- All-files access is optional. SAF folder grants provide a narrower alternative for folders and removable storage.
+- Notifications are used for scheduled scan results and guided batch progress. Android 13+ asks for notification permission.
+- Shizuku and the guided Accessibility helper are optional advanced tools. Neither is needed for ordinary media review; Accessibility only runs after the user starts a reviewed cache batch.
+
+The exact capabilities and Android limits are listed in [permissions and capabilities](docs/ANDROID_PERMISSIONS_AND_CAPABILITIES.md).
+
+## Architecture
+
+Flutter provides the screens, review flows, preferences, and local state. A Kotlin MethodChannel handles Android storage, MediaStore, app inventory, media codecs, notifications, and platform permission handoffs. Shizuku uses a separate constrained AIDL service for optional shell-level access. Data stays on the device except the user-triggered HTTPS update check.
+
+Project areas: `lib/` contains Flutter UI, state, models, and services; `android/app/src/main/` contains the Kotlin bridge, manifest, and Android resources; `test/` and `android/app/src/test/` contain Flutter and Kotlin tests; `docs/` contains audit, compatibility, safety, and release records.
+
+## Screenshots
+
+The historical screenshot archive and current local-only physical-device captures are documented in the [screenshot index](docs/SCREENSHOT_INDEX.md). Current screenshots are not committed because real-device storage state is visible.
+
 ## Current verification
 
 The current audit branch is version `1.0.5+2005`. Latest verification reports:
 
-- Flutter: **38 tests passed** with `--concurrency=1`; `flutter analyze --no-pub` reports no issues.
-- Android: the latest debug APK builds successfully and compiles the current Kotlin bridge. The prior Android unit suite passed 27 tests; lint has not been rerun after this preview bridge change.
-- Latest post-move APK: 180,408,315 bytes, SHA-256 `780E51C6234660D66F0079B0455801B6AF5BB13B09A6369A661387094F52ED72`. It was rebuilt from the relocated checkout; the phone was disconnected for this check. The prior Realme install matched the preceding APK recorded in the final report.
-- Devices: the preceding APK was installed in place and launched on Realme RMX2001 / Android 11 / API 30. Android reported Tuya's main activity resumed, with no fatal exception or ANR in sampled logs. That launch check did not submit a deletion or inspect personal files. Earlier OnePlus CPH2569 and API 28/API 37 emulator evidence is recorded in the final report.
+- Flutter: **39 tests passed** with `--concurrency=1`; `flutter analyze` reports no issues.
+- Android: `:app:testDebugUnitTest` passed **29 tests**; Android Lint passed with seven non-blocking warnings. The debug APK compiled and launched on the physical Realme RMX2001 / Android 11 / API 30.
+- Latest APK: 208,005,269 bytes, SHA-256 `B00AC9F74B9F118B3724F10E41EBD1FEC76B125ADB7A1FDF35800045DD5E66A0`. The installed `base.apk` matched byte-for-byte and `MainActivity` resumed.
+- Device UI: Home, Clean, Schedule, Settings, Advanced Access, and light-theme Home/Settings were captured. The Settings storage and scan labels now use separate rows. Dark mode was restored after the light-theme check. A ZIP of these seven screens is kept locally under `artifacts/real-device-RMX2001-2026-12-28/`; it is ignored by Git.
+- Build note: this Windows Gradle workspace needs Kotlin incremental compilation disabled for local builds because its dependency cache fails while closing. The workaround was temporary and is not in `android/gradle.properties`.
 - Removal review: delete and Trash flows show selected names, paths, sizes, photo thumbnails, video/file icons, and app icons before the final action. Duplicate keeper copies are marked `KEEP`; SAF image URIs request a native thumbnail when their provider supports decoding.
 - Security checks: OSV found no advisories in 56 Pub packages and 109 Maven runtime artifacts; the secret scan reported only three metadata/identifier false positives.
-- Still open: production signing and upgrade continuity, Trash cancellation and partial-failure journeys, timed notification delivery, codec and Shizuku hardware checks, accessibility stress checks, and the complete Android/OEM matrix.
+- Still open: production signing and upgrade continuity, Trash cancellation and partial-failure journeys, guided cache-batch OEM verification, timed notification delivery, codec and Shizuku hardware checks, accessibility stress checks, and the complete Android/OEM matrix. Full SD Maid feature parity is not claimed; Android and storage-provider limits still apply.
 
 See [the final verification report](docs/FINAL_VERIFICATION_2026-12-27.md), [UI/UX implementation report](docs/UI_UX_IMPLEMENTATION_REPORT.md), [test matrix](docs/audit/TEST_MATRIX.md), [security audit](docs/audit/PRODUCTION_SECURITY_AUDIT.md), and [release readiness](docs/audit/RELEASE_READINESS.md) for detail. Historical reports are labeled where their evidence describes an older source checkpoint.
 
@@ -48,7 +72,7 @@ flutter analyze --no-fatal-infos
 flutter build apk --debug
 ```
 
-Release packaging requires the original production signing credentials. A debug certificate is not used as a release fallback.
+Release packaging requires the original production signing credentials. This checkout has no production keystore, `android/key.properties`, or signing environment variables, so release packaging fails closed. A debug certificate is not used as a release fallback; provide the existing production credentials before a signed APK/AAB or update-compatible release can be verified.
 
 ## Project documents
 

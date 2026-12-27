@@ -9,16 +9,17 @@ class MiniTrendChart extends StatelessWidget {
     super.key,
     required this.values,
     required this.peakIndex,
-    this.accentColor = SiftixColors.orange,
+    this.accentColor,
   });
 
   final List<double> values;
   final int peakIndex;
-  final Color accentColor;
+  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) {
     final palette = SiftixPalette.of(context);
+    final accent = accentColor ?? palette.orange;
     return SizedBox(
       height: 76,
       width: double.infinity,
@@ -26,7 +27,7 @@ class MiniTrendChart extends StatelessWidget {
         painter: _MiniTrendPainter(
           values: values,
           peakIndex: peakIndex,
-          accentColor: accentColor,
+          accentColor: accent,
           inkColor: palette.ink,
           mutedColor: palette.muted,
           surfaceColor: palette.surface,

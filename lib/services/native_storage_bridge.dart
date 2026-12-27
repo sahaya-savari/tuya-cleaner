@@ -77,6 +77,14 @@ class NativeStorageBridge {
     }
   }
 
+  Future<bool> openShizukuApp() async {
+    try {
+      return (await _channel.invokeMethod<bool>('openShizukuApp')) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<NativeScanResult<List<StorageVolumeInfo>>> getVolumes() async {
     try {
       final raw = await _channel.invokeMethod<List<dynamic>>('getVolumes');
@@ -216,6 +224,8 @@ class NativeStorageBridge {
         {'exclusions': exclusions},
       );
       final restricted = (raw?['scopedStorageRestricted'] as bool?) ?? false;
+      final installedListUnavailable =
+          (raw?['installedPackageListUnavailable'] as bool?) ?? false;
       final shizukuUsed = (raw?['shizukuUsed'] as bool?) ?? false;
       final folders = ((raw?['folders'] as List<dynamic>?) ?? const [])
           .whereType<Map<dynamic, dynamic>>()
@@ -225,7 +235,9 @@ class NativeStorageBridge {
         data: folders,
         scopedStorageRestricted: restricted,
         shizukuUsed: shizukuUsed,
-        message: restricted
+        message: installedListUnavailable
+            ? 'Installed apps could not be verified. Leftover detection was skipped for safety.'
+            : restricted
             ? 'Android Scoped Storage restricts Android/data. Authorize Shizuku for full detection.'
             : (shizukuUsed
                   ? 'Scanned Android/data, obb & media via Shizuku (no root).'
@@ -459,10 +471,11 @@ class NativeStorageBridge {
     }
   }
 
-  Future<bool> trashMedia(List<String> uris) async {
+  Future<bool> trashMedia(List<String> uris, {List<String> exclusions = const []}) async {
     try {
       return (await _channel.invokeMethod<bool>('trashMedia', {
             'uris': uris,
+            'exclusions': exclusions,
           })) ??
           false;
     } catch (_) {
@@ -573,6 +586,8 @@ class NativeStorageBridge {
     required String path,
     bool replaceOriginal = false,
     int minSavingsPercent = 10,
+    int qualityPercent = 55,
+    int maxDimension = 1080,
   }) async {
     try {
       final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
@@ -581,6 +596,8 @@ class NativeStorageBridge {
           'path': path,
           'replaceOriginal': replaceOriginal,
           'minSavingsPercent': minSavingsPercent,
+          'qualityPercent': qualityPercent,
+          'maxDimension': maxDimension,
         },
       );
       if (raw == null) {
@@ -700,10 +717,11 @@ class NativeStorageBridge {
     }
   }
 
-  Future<bool> deleteSafUri(String uri) async {
+  Future<bool> deleteSafUri(String uri, {List<String> exclusions = const []}) async {
     try {
       return (await _channel.invokeMethod<bool>('deleteSafUri', {
             'uri': uri,
+            'exclusions': exclusions,
           })) ??
           false;
     } catch (_) {

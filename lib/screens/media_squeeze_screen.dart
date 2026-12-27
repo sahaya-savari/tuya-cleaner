@@ -33,6 +33,8 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
   bool _replaceOriginal = false;
   int _maxDimension = 0; // 0 = keep original resolution
   double _quality = 80;
+  double _videoQuality = 55;
+  int _videoMaxDimension = 1080;
   bool _loading = true;
   bool _needsMediaPerm = false;
   bool _running = false;
@@ -154,6 +156,8 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
           ? await widget.bridge.squeezeVideo(
               path: path,
               replaceOriginal: _replaceOriginal,
+              qualityPercent: _videoQuality.round(),
+              maxDimension: _videoMaxDimension,
             )
           : await widget.bridge.squeezeImage(
               path: path,
@@ -377,6 +381,68 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                               : (_) => setState(() => _maxDimension = opt.$1),
                         ),
                     ],
+                  ),
+                ],
+                if (_videoMode) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Text(
+                        'Video bitrate ${_videoQuality.round()}%',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: _videoQuality,
+                          min: 35,
+                          max: 80,
+                          divisions: 9,
+                          activeColor: SiftixPalette.of(context).ink,
+                          onChanged: _running
+                              ? null
+                              : (value) => setState(() => _videoQuality = value),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Longest side:',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: SiftixPalette.of(context).muted,
+                        ),
+                      ),
+                      for (final option in const [
+                        (2160, '4K'),
+                        (1080, '1080p'),
+                        (720, '720p'),
+                        (480, '480p'),
+                      ])
+                        ChoiceChip(
+                          label: Text(option.$2),
+                          visualDensity: VisualDensity.compact,
+                          selected: _videoMaxDimension == option.$1,
+                          onSelected: _running
+                              ? null
+                              : (_) => setState(
+                                  () => _videoMaxDimension = option.$1,
+                                ),
+                        ),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'The device encoder may adjust these requests. The original stays safe unless you enable Move original to Trash.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: SiftixPalette.of(context).muted,
+                      ),
+                    ),
                   ),
                 ],
                 SwitchListTile(

@@ -44,12 +44,11 @@ class _ModulesPanelState extends State<ModulesPanel> {
   List<DuplicateGroup> _similarPhotos = const [];
   List<Map<String, dynamic>> _corpseFolders = [];
   List<Map<String, dynamic>> _systemJunk = [];
-  List<Map<String, dynamic>> _safItems = [];
+  final List<Map<String, dynamic>> _safItems = [];
   final Set<String> _selectedPaths = {};
   final Set<String> _selectedSafUris = {};
   final GlobalKey _resultsKey = GlobalKey();
   Timer? _snackTimer;
-  bool _capsExpanded = false;
 
   bool _includeThumbnails = false;
   bool _includeTrashed = false;
@@ -77,6 +76,28 @@ class _ModulesPanelState extends State<ModulesPanel> {
       .map((e) => e.pathPrefix)
       .toSet()
       .toList();
+
+  Future<void> _pickAndScanSafFolder() async {
+    final treeUri = await _bridge.pickSafFolder();
+    if (!mounted || treeUri == null || treeUri.isEmpty) return;
+    setState(() {
+      _statusMessage = 'Scanning the folder you selected...';
+      _selectedSafUris.clear();
+    });
+    final result = await _bridge.scanSafFolder(
+      treeUri: treeUri,
+      exclusions: _exclusionsFor('storageAnalyzer'),
+    );
+    if (!mounted) return;
+    setState(() {
+      _safItems
+        ..clear()
+        ..addAll(result.data);
+      _statusMessage = result.supported
+          ? 'Found ${result.data.length} file(s) in the selected folder.'
+          : 'The selected folder could not be scanned.';
+    });
+  }
 
   bool _isVideoPath(String path) => const [
     '.mp4',
@@ -384,13 +405,6 @@ class _ModulesPanelState extends State<ModulesPanel> {
     if (!mounted || !res.supported) return;
     setState(() {
       _caps = res.data;
-      final c = res.data;
-      if (c.hasMediaPermission &&
-          c.hasNotificationPermission &&
-          c.hasUsageAccess &&
-          (c.shizukuPermissionGranted || !c.shizukuInstalled)) {
-        _capsExpanded = false;
-      }
     });
   }
 
@@ -889,20 +903,6 @@ class _ModulesPanelState extends State<ModulesPanel> {
     });
   }
 
-  Future<void> _scanSafUri(String uri) async {
-    setState(() => _statusMessage = 'Scanning SAF folder...');
-    final res = await _bridge.scanSafFolder(
-      treeUri: uri,
-      exclusions: _exclusionsFor('systemCleaner'),
-    );
-    if (!mounted) return;
-    setState(() {
-      _safItems = res.data;
-      _statusMessage =
-          'Found ${res.data.length} file(s) inside granted SAF folder.';
-    });
-  }
-
   Future<void> _trashSelectedMedia() async {
     final media = _selectedPaths.where(isMediaFilePath).toList();
     if (media.isEmpty) {
@@ -927,41 +927,44 @@ class _ModulesPanelState extends State<ModulesPanel> {
       destructive: false,
     );
     if (!mounted || !confirmed) return;
-    final ok = await _bridge.trashMediaByPaths(media);
+    final trashResult = await _bridge.trashMediaByPathsDetailed(
+      media,
+      exclusions: _exclusionsFor('messengerJunk'),
+    );
     if (!mounted) return;
-    if (ok) {
+    if (trashResult.trashedCount > 0) {
       widget.controller.recordReport(
         tool: 'Trash',
-        itemsAffected: media.length,
+        itemsAffected: trashResult.trashedCount,
         bytesFreed: 0,
-        summary: 'Moved ${media.length} media file(s) to Android Trash',
+        summary: 'Moved ${trashResult.trashedCount} media file(s) to Android Trash',
       );
       setState(() {
         _selectedPaths.removeAll(media);
         _systemJunk.removeWhere((e) => media.contains(e['path']));
         _statusMessage =
-            'Moved ${media.length} file(s) to Trash (30-day recovery).';
+            'Moved ${trashResult.trashedCount} file(s) to Trash (30-day recovery).';
       });
       await showCleanupResultSheet(
         context,
         CleanupOutcome(
           deleted: 0,
-          trashed: media.length,
-          skipped: 0,
-          failed: 0,
+          trashed: trashResult.trashedCount,
+          skipped: trashResult.skippedPaths.length,
+          failed: trashResult.ok ? 0 : trashResult.skippedPaths.length,
           bytesFreed: 0,
         ),
         title: 'Trash result',
       );
     } else {
-      setState(() => _statusMessage = 'Trash cancelled or unsupported.');
+      setState(() => _statusMessage = 'Trash cancelled, protected, or unavailable.');
       await showCleanupResultSheet(
         context,
         CleanupOutcome(
           deleted: 0,
           trashed: 0,
-          skipped: media.length,
-          failed: media.length,
+          skipped: trashResult.skippedPaths.length,
+          failed: trashResult.skippedPaths.isEmpty ? media.length : 0,
           bytesFreed: 0,
         ),
         title: 'Nothing moved',
@@ -986,7 +989,10 @@ class _ModulesPanelState extends State<ModulesPanel> {
           message,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12, color: Colors.white),
+          style: TextStyle(
+            fontSize: 12,
+            color: contrastForeground(SiftixPalette.of(context).ink),
+          ),
         ),
         action: SnackBarAction(
           label: 'View',
@@ -1089,7 +1095,10 @@ class _ModulesPanelState extends State<ModulesPanel> {
         failed.add('$name (protected)');
         continue;
       }
-      final ok = await _bridge.deleteSafUri(uri);
+      final ok = await _bridge.deleteSafUri(
+        uri,
+        exclusions: _exclusionsFor('storageAnalyzer'),
+      );
       if (ok) {
         deleted.add(uri);
       } else {
@@ -1117,254 +1126,29 @@ class _ModulesPanelState extends State<ModulesPanel> {
     );
   }
 
-  String _shizukuLabel(DeviceCapabilities c) {
-    if (!c.shizukuInstalled) return 'Shizuku: Not installed';
-    if (!c.shizukuRunning) return 'Shizuku: Installed (stopped)';
-    if (!c.shizukuPermissionGranted) return 'Shizuku: Running - Authorize';
-    if (c.shizukuServiceBound) return 'Shizuku: Connected (no root)';
-    return 'Shizuku: Authorized (no root)';
-  }
-
   @override
   Widget build(BuildContext context) {
     final caps = _caps;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Access & Diagnostics Card (clearly separated from Cleaning Tools)
-        if (caps != null) ...[
-          Padding(
-            padding: EdgeInsets.only(left: 2, bottom: 6),
-            child: Text(
-              'Access & diagnostics',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: SiftixPalette.of(context).muted,
-              ),
-            ),
-          ),
+        if (caps != null)
           Container(
             width: double.infinity,
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            margin: const EdgeInsets.only(bottom: 12),
             decoration: BoxDecoration(
               color: SiftixPalette.of(context).surface,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: SiftixPalette.of(context).border),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                InkWell(
-                  onTap: () => setState(() => _capsExpanded = !_capsExpanded),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Android ${caps.release} · ${_shizukuLabel(caps)}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: SiftixPalette.of(context).ink,
-                          ),
-                        ),
-                      ),
-                      Icon(
-                        _capsExpanded
-                            ? Icons.expand_less_rounded
-                            : Icons.expand_more_rounded,
-                        size: 18,
-                        color: SiftixPalette.of(context).muted,
-                      ),
-                    ],
-                  ),
-                ),
-                if (_capsExpanded) ...[
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      if (!caps.hasMediaPermission ||
-                          !caps.hasNotificationPermission)
-                        ActionChip(
-                          label: const Text(
-                            'Grant Permissions',
-                            style: TextStyle(fontSize: 11),
-                          ),
-                          onPressed: () async {
-                            await _bridge.requestRuntimePermissions();
-                            await _refreshCapabilities();
-                          },
-                        ),
-                      if (caps.shizukuRunning && !caps.shizukuPermissionGranted)
-                        ActionChip(
-                          label: const Text(
-                            'Authorize Shizuku',
-                            style: TextStyle(fontSize: 11),
-                          ),
-                          onPressed: () async {
-                            await _bridge.requestShizukuPermission();
-                            await _refreshCapabilities();
-                          },
-                        ),
-                      if (caps.shizukuInstalled && !caps.shizukuRunning)
-                        ActionChip(
-                          label: const Text(
-                            'Shizuku: Stopped',
-                            style: TextStyle(fontSize: 11),
-                          ),
-                          onPressed: () {
-                            const msg =
-                                'Open the Shizuku app and start it (Wireless Debugging) to unlock Android/data caches & Trim Caches.';
-                            setState(() => _statusMessage = msg);
-                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                              SnackBar(
-                                behavior: SnackBarBehavior.floating,
-                                backgroundColor: SiftixPalette.of(context).ink,
-                                margin: const EdgeInsets.fromLTRB(
-                                  20,
-                                  0,
-                                  20,
-                                  92,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                content: const Text(
-                                  msg,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      if (!caps.hasUsageAccess)
-                        ActionChip(
-                          label: const Text(
-                            'Usage Access',
-                            style: TextStyle(fontSize: 11),
-                          ),
-                          onPressed: _bridge.openUsageAccessSettings,
-                        ),
-                      if (!caps.hasAllFilesAccess && caps.scopedStorageActive)
-                        ActionChip(
-                          label: const Text(
-                            'All-Files Access',
-                            style: TextStyle(fontSize: 11),
-                          ),
-                          onPressed: _bridge.openAllFilesSettings,
-                        ),
-                      ActionChip(
-                        label: const Text(
-                          'Pick SAF Folder',
-                          style: TextStyle(fontSize: 11),
-                        ),
-                        onPressed: () async {
-                          final uri = await _bridge.pickSafFolder();
-                          if (uri != null) {
-                            setState(
-                              () => _statusMessage = 'Granted SAF folder: $uri',
-                            );
-                            _refreshCapabilities();
-                          }
-                        },
-                      ),
-                      ActionChip(
-                        label: Text(
-                          caps.uninstallWatcherEnabled
-                              ? 'Uninstall Watcher: ON'
-                              : 'Uninstall Watcher: OFF',
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        onPressed: () async {
-                          await _bridge.setUninstallWatcherEnabled(
-                            !caps.uninstallWatcherEnabled,
-                          );
-                          await _refreshCapabilities();
-                        },
-                      ),
-                      ActionChip(
-                        label: Text(
-                          caps.accessibilityEnabled
-                              ? 'Cache Helper (ACS): ON'
-                              : 'Cache Helper (ACS)',
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        onPressed: () async {
-                          final ok = await showDialog<bool>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              backgroundColor: SiftixPalette.of(context)
-                                  .surface,
-                              title: const Text(
-                                'Optional Accessibility Helper',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              content: Text(
-                                'This optional helper only taps "Storage" and "Clear cache" '
-                                'when you manually trigger it. It never reads or sends screen text.\n\n'
-                                'Note: Prefer Shizuku "Trim Caches" when available. Accessibility '
-                                'services are intended primarily for accessibility tools and require '
-                                'special justification for Google Play submissions.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: SiftixPalette.of(context).inkSecondary,
-                                ),
-                              ),
-                              actions: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: [
-                                    TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(ctx, false),
-                                      child: const Text('Cancel'),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    FilledButton(
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: SiftixPalette.of(
-                                          context,
-                                        ).ink,
-                                      ),
-                                      onPressed: () => Navigator.pop(ctx, true),
-                                      child: const Text('Open Settings'),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          );
-                          if (ok == true) {
-                            _bridge.openAccessibilitySettings();
-                          }
-                        },
-                      ),
-                      ...caps.safUris.map(
-                        (uri) => ActionChip(
-                          label: const Text(
-                            'Scan SAF',
-                            style: TextStyle(fontSize: 11),
-                          ),
-                          onPressed: () => _scanSafUri(uri),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
+            child: ListTile(
+              leading: const Icon(Icons.tune_rounded),
+              title: const Text('Advanced access'),
+              subtitle: const Text('Optional permissions and expert tools live in Settings.'),
+              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+              onTap: () => widget.controller.setTab(3),
             ),
           ),
-        ],
-
         Padding(
           padding: EdgeInsets.only(left: 2, bottom: 6),
           child: Row(
@@ -1402,12 +1186,14 @@ class _ModulesPanelState extends State<ModulesPanel> {
                 ),
                 onPressed: _runningOneTap ? null : _runOneTap,
                 icon: _runningOneTap
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 16,
                         height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.white,
+                          color: contrastForeground(
+                            SiftixPalette.of(context).ink,
+                          ),
                         ),
                       )
                     : const Icon(Icons.bolt_rounded, size: 18),
@@ -1483,7 +1269,11 @@ class _ModulesPanelState extends State<ModulesPanel> {
             _QuickToolTile(
               icon: Icons.rule_rounded,
               label: 'Rules',
-              onTap: () => showCustomRulesSheet(context, widget.controller),
+              onTap: () => showCustomRulesSheet(
+                context,
+                widget.controller,
+                _bridge,
+              ),
             ),
             _QuickToolTile(
               icon: Icons.chat_bubble_outline_rounded,
@@ -1741,9 +1531,19 @@ class _ModulesPanelState extends State<ModulesPanel> {
         ],
         if (_breakdown.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text(
-            'Media Breakdown',
-            style: Theme.of(context).textTheme.titleMedium,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Media Breakdown',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              TextButton.icon(
+                onPressed: _pickAndScanSafFolder,
+                icon: const Icon(Icons.sd_storage_outlined, size: 17),
+                label: const Text('Scan SD or folder'),
+              ),
+            ],
           ),
           const SizedBox(height: 6),
           if (caps != null && !caps.hasMediaPermission)
@@ -1862,11 +1662,20 @@ class _ModulesPanelState extends State<ModulesPanel> {
                 TextButton(
                   onPressed: () async {
                     final pkgs = _appCaches
-                        .take(10)
                         .map((a) => a.packageName)
                         .toList();
                     if (pkgs.isEmpty) return;
-                    final batch = _appCaches.take(10).toList();
+                    if (caps?.hasNotificationPermission == false) {
+                      await _bridge.requestRuntimePermissions();
+                      await _refreshCapabilities();
+                      if (!mounted) return;
+                      if (_caps?.hasNotificationPermission != true) {
+                        setState(() => _statusMessage = 'Allow notifications to see batch progress and its retry, skip, and stop controls.');
+                        return;
+                      }
+                    }
+                    final batch = _appCaches;
+                    if (!context.mounted) return;
                     final confirmed = await showRemovalReviewDialog(
                       context,
                       title: 'Review app caches before batch clear',
@@ -1890,10 +1699,16 @@ class _ModulesPanelState extends State<ModulesPanel> {
                       destructive: false,
                     );
                     if (!mounted || !confirmed) return;
-                    _bridge.armBatchClearCache(pkgs);
+                    final started = await _bridge.armBatchClearCache(pkgs);
+                    if (!mounted) return;
+                    setState(() {
+                      _statusMessage = started
+                          ? 'Guided cache batch started. Use its notification to track progress, retry, skip an app, or stop.'
+                          : 'Enable Tuya’s guided cache helper in Android Accessibility settings, then try again.';
+                    });
                   },
-                  child: const Text(
-                    'Batch Clear (ACS)',
+                  child: Text(
+                    'Guided batch (${_appCaches.length})',
                     style: TextStyle(fontSize: 11.5),
                   ),
                 ),
@@ -2032,7 +1847,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
             ],
           ),
           const SizedBox(height: 6),
-          ..._safItems.take(20).map((f) {
+          ..._safItems.map((f) {
             final uri = '${f['uri']}';
             return _SimpleResultRow(
               title: '${f['name']}',

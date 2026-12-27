@@ -282,7 +282,9 @@ class _CleanerScreenState extends State<CleanerScreen> {
                       FilledButton(
                         style: FilledButton.styleFrom(
                           backgroundColor: SiftixPalette.of(context).ink,
-                          foregroundColor: Colors.white,
+                          foregroundColor: contrastForeground(
+                            SiftixPalette.of(context).ink,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(
                               SiftixRadii.pill,
@@ -344,8 +346,10 @@ class _CleanerScreenState extends State<CleanerScreen> {
                           isCleaning
                               ? 'Cleaning ${(controller.scanProgress * 100).round()}%'
                               : '${formatExactBytes(device.selectedBytes)} selected',
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: contrastForeground(
+                              SiftixPalette.of(context).ink,
+                            ),
                             fontWeight: FontWeight.w700,
                             fontSize: 13.5,
                           ),
@@ -353,7 +357,9 @@ class _CleanerScreenState extends State<CleanerScreen> {
                         Text(
                           'Confirm before removing',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.78),
+                            color: contrastForeground(
+                              SiftixPalette.of(context).ink,
+                            ).withValues(alpha: 0.78),
                             fontSize: 11,
                           ),
                         ),
@@ -484,7 +490,9 @@ class _CleanerScreenState extends State<CleanerScreen> {
                           },
                     style: FilledButton.styleFrom(
                       backgroundColor: SiftixPalette.of(context).orange,
-                      foregroundColor: Colors.white,
+                      foregroundColor: contrastForeground(
+                        SiftixPalette.of(context).orange,
+                      ),
                       padding: const EdgeInsets.symmetric(horizontal: 18),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(SiftixRadii.pill),
@@ -535,7 +543,7 @@ class _ModeTabButton extends StatelessWidget {
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
               color: selected
-                  ? Colors.white
+                  ? contrastForeground(SiftixPalette.of(context).ink)
                   : SiftixPalette.of(context).inkSecondary,
             ),
           ),
@@ -574,7 +582,7 @@ class _FilterChipPill extends StatelessWidget {
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
               color: selected
-                  ? Colors.white
+                  ? contrastForeground(SiftixPalette.of(context).ink)
                   : SiftixPalette.of(context).inkSecondary,
             ),
           ),
@@ -615,12 +623,14 @@ class _SelectableItemCard extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: item.category.tint.withValues(alpha: 0.1),
+                  color: item.category
+                      .tintFor(SiftixPalette.of(context))
+                      .withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   item.category.icon,
-                  color: item.category.tint,
+                  color: item.category.tintFor(SiftixPalette.of(context)),
                   size: 20,
                 ),
               ),
@@ -710,10 +720,12 @@ class _SelectableItemCard extends StatelessWidget {
                       ),
                     ),
                     child: item.selected
-                        ? const Icon(
+                        ? Icon(
                             Icons.check_rounded,
                             size: 14,
-                            color: Colors.white,
+                            color: contrastForeground(
+                              SiftixPalette.of(context).ink,
+                            ),
                           )
                         : null,
                   ),

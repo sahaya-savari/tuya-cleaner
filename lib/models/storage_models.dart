@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/siftix_theme.dart';
+
 enum DeviceType { androidPhone, iPhone, tablet, sdCard }
 
 extension DeviceTypeX on DeviceType {
@@ -92,6 +94,21 @@ extension CleanupCategoryIdX on CleanupCategoryId {
         return const Color(0xFF7C3AED);
     }
   }
+
+  Color tintFor(SiftixPalette palette) {
+    switch (this) {
+      case CleanupCategoryId.cache:
+        return palette.orange;
+      case CleanupCategoryId.corpses:
+        return palette.inkSecondary;
+      case CleanupCategoryId.duplicates:
+        return palette.green;
+      case CleanupCategoryId.largeMedia:
+        return palette.blue;
+      case CleanupCategoryId.residuals:
+        return palette.danger;
+    }
+  }
 }
 
 enum TaskStatus { inProgress, upcoming, completed }
@@ -116,6 +133,17 @@ extension TaskStatusX on TaskStatus {
         return const Color(0xFF1A1A1A);
       case TaskStatus.completed:
         return const Color(0xFF16A34A);
+    }
+  }
+
+  Color accentColorFor(SiftixPalette palette) {
+    switch (this) {
+      case TaskStatus.inProgress:
+        return palette.orange;
+      case TaskStatus.upcoming:
+        return palette.inkSecondary;
+      case TaskStatus.completed:
+        return palette.green;
     }
   }
 }

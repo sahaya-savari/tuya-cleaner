@@ -44,9 +44,12 @@ class HomeScreen extends StatelessWidget {
               width: 38,
               height: 38,
               padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1A1A1A),
+            decoration: BoxDecoration(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? SiftixPalette.of(context).surfaceMuted
+                  : SiftixPalette.of(context).ink,
                 borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: SiftixPalette.of(context).border),
               ),
               child: Image.asset(
                 'assets/branding/tuya_logo_light.png',
@@ -254,10 +257,9 @@ class HomeScreen extends StatelessWidget {
                     backgroundColor: SiftixPalette.of(context).orange,
                     disabledBackgroundColor: SiftixPalette.of(context)
                         .surfaceMuted,
-                    foregroundColor:
-                        Theme.of(context).brightness == Brightness.dark
-                        ? SiftixPalette.of(context).ink
-                        : Colors.white,
+                    foregroundColor: contrastForeground(
+                      SiftixPalette.of(context).orange,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(SiftixRadii.pill),
                     ),

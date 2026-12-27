@@ -1,4 +1,20 @@
 # Screenshot Index — Tuya Cleaner (Android 15, OnePlus CPH2569)
+
+## Current local captures — 2026-12-28
+
+Seven fresh screenshots were captured from the debug build on Realme RMX2001 / Android 11 / API 30 after fixing the Settings device-card label collision. The local ZIP is `artifacts/real-device-RMX2001-2026-12-28/Tuya-Real-Device-Screenshots-RMX2001-2026-12-28.zip` and contains Home, Clean, Schedule, Settings, Advanced Access, and light-theme Settings/Home. It is Git-ignored because real-device storage state is visible. The populated Deduplicator capture is not included because it showed personal media. No destructive action was run.
+
+| File in ZIP | Section | What it demonstrates | Limitation |
+|---|---|---|---|
+| `01-home.png` | Home | Device storage card, scan entry point, tool shortcuts, and main navigation | Real device storage figures are visible; local evidence only |
+| `02-clean.png` | Clean | Empty review queue and module navigation | No cleanup action was run |
+| `03-schedule.png` | Schedule | Scan-only background schedule state and empty plan view | No scheduled job was enabled |
+| `04-settings.png` | Settings | Appearance, auto-scan preference, update entry, Advanced Access, and corrected device card | Dark theme only |
+| `05-advanced-access.png` | Advanced Access | Optional Android permissions, Shizuku setup, guided cache helper, and uninstall watcher | Shizuku was not installed on the device |
+| `06-settings-light.png` | Settings | Light-theme text, device status, preferences, and controls remain readable | Theme was restored to Dark after capture |
+| `07-home-light.png` | Home | Light-theme dashboard, tool cards, and navigation contrast | Theme was restored to Dark after capture |
+
+The historical OnePlus / Android 15 screenshot package below remains evidence for its stated earlier build only.
 > **Historical evidence:** This report describes an earlier source/build checkpoint and is not validation of the current audit branch. See [the current audit](audit/PRODUCTION_SECURITY_AUDIT.md) and [release readiness](audit/RELEASE_READINESS.md).
 
 

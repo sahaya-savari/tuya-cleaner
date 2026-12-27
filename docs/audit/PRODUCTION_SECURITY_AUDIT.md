@@ -58,3 +58,9 @@ See [ISSUE_TRACKER.md](ISSUE_TRACKER.md), [TEST_MATRIX.md](TEST_MATRIX.md), and 
 - `detect-secrets` identified three false positives in Flutter revision metadata and Xcode scheme identifiers; no actual secret was found.
 - Current version `1.0.5+2005` launched on API 28 and API 37 emulators and on OnePlus CPH2569 / Android 15 / API 35. The phone check covered the tour and navigation only, and its installed APK matched the local debug APK byte for byte.
 - Production signing, upgrade continuity, destructive cleanup, codec fixtures, Shizuku, reboot, timed notifications, and widget device journeys remain open.
+
+## 2026-12-28 follow-up
+
+- The Android Lint task passed after correcting the ignored machine-local `android/local.properties`. It reported seven non-blocking warnings: `/sdcard` compatibility alias checks, `TargetApi` annotation guidance, obsolete SDK guards, and two optional KTX suggestions.
+- The dependency set did not change in this pass. The previous OSV scan remains the latest available dependency scan (zero advisories across 56 Pub packages and 109 Maven runtime artifacts); no OSV or secret-scanner executable is installed in this session to refresh those scans. No credentials or new network endpoints were added.
+- The Android release build was deliberately blocked by the missing original signing identity. No debug fallback or new key was used.

@@ -19,14 +19,18 @@ class SiftixColors {
 
   static const Color orange = Color(0xFFC2410C);
   static const Color orangeSoft = Color(0xFFFFF1E6);
-  static const Color green = Color(0xFF16A34A);
+  static const Color green = Color(0xFF15803D);
   static const Color greenBright = Color(0xFF22C55E);
   static const Color greenSoft = Color(0xFFE6F9ED);
   static const Color blueSoft = Color(0xFFEBF3FF);
   static const Color blue = Color(0xFF2563EB);
-  static const Color danger = Color(0xFFDC2626);
+  static const Color danger = Color(0xFFB91C1C);
   static const Color dangerSoft = Color(0xFFFEE2E2);
 }
+
+/// Picks readable text for a filled color in either appearance theme.
+Color contrastForeground(Color background) =>
+    background.computeLuminance() >= 0.179 ? Colors.black : Colors.white;
 
 class SiftixRadii {
   static const double card = 22;
@@ -93,12 +97,12 @@ class SiftixPalette extends ThemeExtension<SiftixPalette> {
     divider: Color(0xFFECEAE5),
     orange: Color(0xFFC2410C),
     orangeSoft: Color(0xFFFFF1E6),
-    green: Color(0xFF16A34A),
+    green: Color(0xFF15803D),
     greenBright: Color(0xFF22C55E),
     greenSoft: Color(0xFFE6F9ED),
     blueSoft: Color(0xFFEBF3FF),
     blue: Color(0xFF2563EB),
-    danger: Color(0xFFDC2626),
+    danger: Color(0xFFB91C1C),
     dangerSoft: Color(0xFFFEE2E2),
   );
 
@@ -238,7 +242,11 @@ class SiftixTheme {
         brightness: brightness,
         surface: palette.surface,
         primary: palette.ink,
+        onPrimary: contrastForeground(palette.ink),
         secondary: palette.orange,
+        onSecondary: contrastForeground(palette.orange),
+        error: palette.danger,
+        onError: contrastForeground(palette.danger),
       ),
       textTheme: baseTextTheme.copyWith(
         headlineMedium: baseTextTheme.headlineMedium?.copyWith(
@@ -285,7 +293,9 @@ class SiftixTheme {
       splashFactory: InkRipple.splashFactory,
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return Colors.white;
+          if (states.contains(WidgetState.selected)) {
+            return contrastForeground(palette.green);
+          }
           return palette.muted;
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {

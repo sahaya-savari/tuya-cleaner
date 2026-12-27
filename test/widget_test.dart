@@ -70,6 +70,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'Settings layout');
       expect(find.text('Device & Settings'), findsOneWidget);
+      expect(find.textContaining('GB of'), findsOneWidget);
+      expect(find.text('Not scanned yet'), findsOneWidget);
       final devicesList = find.byType(Scrollable).last;
       await tester.scrollUntilVisible(
         find.text('Protected Paths'),

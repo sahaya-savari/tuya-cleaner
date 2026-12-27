@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/cleaner_modules.dart';
+import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 
 Future<void> showCustomRulesSheet(
   BuildContext context,
   CleanerController controller,
+  NativeStorageBridge bridge,
 ) async {
   await showModalBottomSheet<void>(
     context: context,
@@ -41,14 +43,44 @@ Future<void> showCustomRulesSheet(
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: SiftixPalette.of(context).ink,
-                          ),
-                          onPressed: () =>
-                              _showAddCustomRuleDialog(ctx, controller),
-                          icon: const Icon(Icons.add_rounded, size: 17),
-                          label: const Text('Add'),
+                        Wrap(
+                          spacing: 4,
+                          children: [
+                            IconButton(
+                              tooltip: 'Import rule JSON',
+                              onPressed: () async {
+                                final raw = await bridge.importBackupJson();
+                                if (!ctx.mounted || raw == null) return;
+                                final ok = controller.importCustomRulesJson(raw);
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  SnackBar(content: Text(ok ? 'Custom rules imported.' : 'Invalid custom-rules JSON.')),
+                                );
+                              },
+                              icon: const Icon(Icons.file_open_outlined),
+                            ),
+                            IconButton(
+                              tooltip: 'Export rule JSON',
+                              onPressed: () async {
+                                final ok = await bridge.exportBackupJson(
+                                  controller.exportCustomRulesJson(),
+                                  fileName: 'tuya_custom_rules.json',
+                                );
+                                if (!ctx.mounted) return;
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  SnackBar(content: Text(ok ? 'Custom rules exported.' : 'Custom rule export cancelled.')),
+                                );
+                              },
+                              icon: const Icon(Icons.file_download_outlined),
+                            ),
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: SiftixPalette.of(context).ink,
+                              ),
+                              onPressed: () => _showAddCustomRuleDialog(ctx, controller),
+                              icon: const Icon(Icons.add_rounded, size: 17),
+                              label: const Text('Add'),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -146,7 +178,11 @@ Future<void> _showAddCustomRuleDialog(
   final nameCtrl = TextEditingController();
   final extCtrl = TextEditingController();
   final matchCtrl = TextEditingController();
+  final patternCtrl = TextEditingController();
+  final sizeCtrl = TextEditingController(text: '0');
   final ageCtrl = TextEditingController(text: '0');
+  var patternMode = 'contains';
+  var targetType = 'files';
 
   await showDialog<void>(
     context: context,
@@ -157,9 +193,12 @@ Future<void> _showAddCustomRuleDialog(
           'New Custom Rule',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
             TextField(
               controller: nameCtrl,
               decoration: const InputDecoration(labelText: 'Rule name'),
@@ -179,13 +218,58 @@ Future<void> _showAddCustomRuleDialog(
               ),
             ),
             TextField(
+              controller: patternCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Filename or folder pattern (optional)',
+                hintText: 'Glob: *.tmp  ·  Regex: ^cache_.*',
+              ),
+            ),
+            StatefulBuilder(
+              builder: (ctx, setDialogState) => Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: patternMode,
+                      decoration: const InputDecoration(labelText: 'Match'),
+                      items: const [
+                        DropdownMenuItem(value: 'contains', child: Text('Contains')),
+                        DropdownMenuItem(value: 'glob', child: Text('Glob')),
+                        DropdownMenuItem(value: 'regex', child: Text('Regex')),
+                      ],
+                      onChanged: (value) => setDialogState(() => patternMode = value ?? 'contains'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: targetType,
+                      decoration: const InputDecoration(labelText: 'Target'),
+                      items: const [
+                        DropdownMenuItem(value: 'files', child: Text('Files')),
+                        DropdownMenuItem(value: 'folders', child: Text('Folders')),
+                        DropdownMenuItem(value: 'both', child: Text('Both')),
+                      ],
+                      onChanged: (value) => setDialogState(() => targetType = value ?? 'files'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TextField(
+              controller: sizeCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Minimum size (MB)'),
+            ),
+            TextField(
               controller: ageCtrl,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(
                 labelText: 'Minimum age (days)',
               ),
             ),
-          ],
+              ],
+            ),
+          ),
         ),
         actions: [
           TextButton(
@@ -209,6 +293,11 @@ Future<void> _showAddCustomRuleDialog(
                     : nameCtrl.text.trim(),
                 extensions: exts,
                 nameContains: matchCtrl.text.trim(),
+                namePattern: patternCtrl.text.trim(),
+                namePatternMode: patternMode,
+                targetType: targetType,
+                minSizeBytes: (int.tryParse(sizeCtrl.text.trim()) ?? 0)
+                    .clamp(0, 1 << 30) * 1024 * 1024,
                 minAgeDays: int.tryParse(ageCtrl.text.trim()) ?? 0,
               );
               controller.addCustomRule(rule);

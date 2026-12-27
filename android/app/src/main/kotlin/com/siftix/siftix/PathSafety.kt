@@ -76,7 +76,7 @@ object PathSafety {
 
     private val PACKAGE_NAME_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$")
     private val ANDROID_PKG_REGEX = Regex("/android/(?:data|obb|media)/([^/]+)")
-    private val ANDROID_DATA_CACHE_REGEX = Regex("/android/data/[^/]+/cache$")
+    private val ANDROID_DATA_CACHE_REGEX = Regex("/android/data/[^/]+/(?:files/)?cache$")
     private val REPO_REGEX = Regex("^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$")
     private val DRIVE_PREFIX_REGEX = Regex("^[a-z]:/")
 
@@ -153,13 +153,22 @@ object PathSafety {
             val rule = rawRule.trim().replace('\\', '/').trimEnd('/').lowercase()
             if (rule.isEmpty()) continue
 
-            val isAbsolute = rule.startsWith("/") || DRIVE_PREFIX_REGEX.containsMatchIn(rule)
+            val isDriveAbsolute = DRIVE_PREFIX_REGEX.containsMatchIn(rule)
+            val isAndroidAbsolute = rule.startsWith("/storage/") ||
+                rule.startsWith("/mnt/") ||
+                rule.startsWith("/data/") ||
+                rule == "/sdcard" || rule.startsWith("/sdcard/")
+            val isAbsolute = isDriveAbsolute || isAndroidAbsolute
             if (isAbsolute) {
                 if (normalized == rule || normalized.startsWith("$rule/")) return true
-            } else if (rule.contains("/")) {
-                if (normalized.contains("/$rule/") || normalized.endsWith("/$rule")) return true
             } else {
-                if (rule in segments) return true
+                val relativeRule = rule.trimStart('/')
+                if (relativeRule.isEmpty()) continue
+                if (relativeRule.contains("/")) {
+                    if (normalized.contains("/$relativeRule/") || normalized.endsWith("/$relativeRule")) return true
+                } else if (relativeRule in segments) {
+                    return true
+                }
             }
         }
         return false

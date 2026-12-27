@@ -55,6 +55,31 @@ class PathSafetyTest {
     }
 
     @Test
+    fun isExcluded_leadingSlashRuleMatchesStorageRelativePathWithoutPrefixCollision() {
+        val rule = listOf("/DCIM/Camera")
+        assertTrue(
+            PathSafety.isExcluded(
+                "/storage/emulated/0/DCIM/Camera/IMG_20261227.jpg",
+                rule
+            )
+        )
+        assertFalse(
+            PathSafety.isExcluded(
+                "/storage/emulated/0/DCIM/CameraBackup/IMG_20261227.jpg",
+                rule
+            )
+        )
+    }
+
+    @Test
+    fun isAndroidDataCacheDir_acceptsFilesCacheButRejectsSiblingPaths() {
+        assertTrue(PathSafety.isAndroidDataCacheDir("/storage/emulated/0/Android/data/com.example.app/cache"))
+        assertTrue(PathSafety.isAndroidDataCacheDir("/storage/emulated/0/Android/data/com.example.app/files/cache"))
+        assertFalse(PathSafety.isAndroidDataCacheDir("/storage/emulated/0/Android/data/com.example.app/files/cache-backup"))
+        assertFalse(PathSafety.isAndroidDataCacheDir("/storage/emulated/0/Android/media/com.example.app/files/cache"))
+    }
+
+    @Test
     fun isSafeDeletionTarget_blocksTraversalOutsideRootAndExcluded() {
         val root = tempFolder.newFolder("storage")
         val safeFile = File(root, "temp/cache.tmp").apply {

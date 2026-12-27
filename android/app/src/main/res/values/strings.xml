@@ -4,4 +4,5 @@
     <string name="tuya_widget_calculating">Calculating free space…</string>
     <string name="tuya_widget_scan">Scan</string>
     <string name="tuya_widget_review">Review</string>
+    <string name="cache_helper_accessibility_description">With your explicit request, opens Android app settings and taps only the Clear cache button. It does not clear app data, uninstall apps, or run in the background.</string>
 </resources>

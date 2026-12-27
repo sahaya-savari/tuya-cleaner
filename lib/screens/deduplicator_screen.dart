@@ -337,7 +337,9 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: SiftixPalette.of(context).danger,
-              foregroundColor: Colors.white,
+              foregroundColor: contrastForeground(
+                SiftixPalette.of(context).danger,
+              ),
             ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Delete forever'),
@@ -734,8 +736,15 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                                   activeColor: SiftixPalette.of(context).orange,
                                   title: Row(
                                     children: [
+                                      FilePreviewThumbnail(
+                                        path: p,
+                                        isVideo: _isVideoPath(p),
+                                        bridge: widget.bridge,
+                                      ),
+                                      const SizedBox(width: 8),
                                       Expanded(
                                         child: InkWell(
+                                          borderRadius: BorderRadius.circular(8),
                                           onTap: () => showFilePreviewSheet(
                                             context,
                                             path: p,
@@ -777,6 +786,11 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                                             ),
                                           ),
                                         ),
+                                      ),
+                                      Icon(
+                                        Icons.open_in_full_rounded,
+                                        size: 14,
+                                        color: SiftixPalette.of(context).muted,
                                       ),
                                       if (isKeeper) ...[
                                         const SizedBox(width: 6),
@@ -876,7 +890,9 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                         child: FilledButton(
                           style: FilledButton.styleFrom(
                             backgroundColor: SiftixPalette.of(context).orange,
-                            foregroundColor: Colors.white,
+                            foregroundColor: contrastForeground(
+                              SiftixPalette.of(context).orange,
+                            ),
                           ),
                           onPressed: _actionInProgress
                               ? null

@@ -38,6 +38,118 @@ Future<void> showFilePreviewSheet(
   );
 }
 
+class FilePreviewThumbnail extends StatefulWidget {
+  const FilePreviewThumbnail({
+    super.key,
+    required this.path,
+    required this.isVideo,
+    required this.bridge,
+    this.size = 52,
+  });
+
+  final String path;
+  final bool isVideo;
+  final NativeStorageBridge bridge;
+  final double size;
+
+  @override
+  State<FilePreviewThumbnail> createState() => _FilePreviewThumbnailState();
+}
+
+class _FilePreviewThumbnailState extends State<FilePreviewThumbnail> {
+  Uint8List? _videoThumbnail;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isVideo) _loadVideoThumbnail();
+  }
+
+  @override
+  void didUpdateWidget(covariant FilePreviewThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path || oldWidget.isVideo != widget.isVideo) {
+      _videoThumbnail = null;
+      if (widget.isVideo) _loadVideoThumbnail();
+    }
+  }
+
+  Future<void> _loadVideoThumbnail() async {
+    setState(() => _loading = true);
+    final bytes = await widget.bridge.getVideoPreviewThumbnail(widget.path);
+    if (!mounted) return;
+    setState(() {
+      _videoThumbnail = bytes;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = SiftixPalette.of(context);
+    final image = widget.isVideo
+        ? _videoThumbnail == null
+              ? null
+              : Image.memory(
+                  _videoThumbnail!,
+                  fit: BoxFit.cover,
+                  width: widget.size,
+                  height: widget.size,
+                )
+        : Image.file(
+            File(widget.path),
+            fit: BoxFit.cover,
+            width: widget.size,
+            height: widget.size,
+            cacheWidth: (widget.size * MediaQuery.devicePixelRatioOf(context))
+                .round(),
+            errorBuilder: (_, _, _) => _placeholder(context, false),
+          );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Container(color: palette.surfaceSoft),
+            ?image,
+            if (image == null)
+              Center(
+                child: _loading
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: palette.muted,
+                        ),
+                      )
+                    : _placeholder(context, widget.isVideo),
+              ),
+            if (widget.isVideo && image != null)
+              Center(
+                child: Icon(
+                  Icons.play_circle_fill_rounded,
+                  color: Colors.white,
+                  size: widget.size * 0.45,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _placeholder(BuildContext context, bool video) => Icon(
+    video ? Icons.video_file_outlined : Icons.broken_image_outlined,
+    size: 22,
+    color: SiftixPalette.of(context).muted,
+  );
+}
+
 class _FilePreviewSheet extends StatefulWidget {
   const _FilePreviewSheet({
     required this.path,

@@ -120,7 +120,10 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
         installedPackagesJson: String,
         exclusionsJson: String
     ): String {
-        val installed = parseStringList(installedPackagesJson).toSet()
+        val installed = parseStringList(installedPackagesJson)
+            .map { it.lowercase() }
+            .toSet()
+        if (installed.isEmpty()) return JSONArray().toString()
         val exclusions = PathSafety.mergeDefaultExclusions(parseStringList(exclusionsJson))
         val result = JSONArray()
         val seenPaths = mutableSetOf<String>()
@@ -138,7 +141,7 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
                 val name = child.name
                 if (!PathSafety.isLikelyPackageName(name)) continue
                 if (PathSafety.isProtectedCorpseName(name)) continue
-                if (installed.contains(name)) continue
+                if (installed.contains(name.lowercase())) continue
                 val canon = PathSafety.normalizePath(child.absolutePath)
                 if (!seenPaths.add(canon)) continue
                 if (PathSafety.isExcluded(canon, exclusions)) continue
@@ -162,7 +165,9 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
     ): String {
         val paths = parseStringList(pathsJson)
         val exclusions = PathSafety.mergeDefaultExclusions(parseStringList(exclusionsJson))
-        val installed = parseStringList(installedPackagesJson).toSet()
+        val installed = parseStringList(installedPackagesJson)
+            .map { it.lowercase() }
+            .toSet()
         val deleted = JSONArray()
         val failed = JSONArray()
         var freedBytes = 0L
@@ -179,11 +184,15 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
             val pkgMatch = PathSafety.extractAndroidPkgName(file.absolutePath)
             val isCacheTarget = PathSafety.isAndroidDataCacheDir(file.absolutePath)
             if (pkgMatch != null) {
+                if (installed.isEmpty()) {
+                    failed.put(raw)
+                    continue
+                }
                 if (PathSafety.isProtectedCorpseName(pkgMatch)) {
                     failed.put(raw)
                     continue
                 }
-                if (installed.contains(pkgMatch) && !isCacheTarget) {
+                if (installed.contains(pkgMatch.lowercase()) && !isCacheTarget) {
                     failed.put(raw)
                     continue
                 }
@@ -224,22 +233,26 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
 
     override fun forceStopPackage(packageName: String): Boolean {
         if (!PathSafety.isLikelyPackageName(packageName)) return false
-        return try {
-            val process = ProcessBuilder("am", "force-stop", packageName)
-                .redirectErrorStream(true)
-                .start()
-            process.waitFor() == 0
-        } catch (_: Throwable) {
-            false
-        }
+        return runShellCommand(listOf("am", "force-stop", packageName), 8L)
     }
 
     override fun trimAllCaches(): Boolean {
+        return runShellCommand(listOf("pm", "trim-caches", "99999G"), 25L)
+    }
+
+    private fun runShellCommand(args: List<String>, timeoutSeconds: Long): Boolean {
         return try {
-            val process = ProcessBuilder("pm", "trim-caches", "99999G")
-                .redirectErrorStream(true)
+            val process = ProcessBuilder(args)
+                .redirectOutput(File("/dev/null"))
+                .redirectError(File("/dev/null"))
                 .start()
-            process.waitFor() == 0
+            val finished = process.waitFor(timeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                false
+            } else {
+                process.exitValue() == 0
+            }
         } catch (_: Throwable) {
             false
         }
