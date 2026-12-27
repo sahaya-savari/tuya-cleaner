@@ -51,14 +51,14 @@ The historical screenshot archive and current local-only physical-device capture
 
 The current audit branch is version `1.0.5+2005`. Latest verification reports:
 
-- Flutter: **40 tests passed** with `--concurrency=1`; `flutter analyze` reports no issues.
-- Android: `:app:testDebugUnitTest` passed **32 tests**; Android Lint passed with seven warnings. The earlier debug build launched on Realme RMX2001 / Android 11 / API 30; the latest policy build was installed and hash-checked while the phone display was asleep.
-- Latest APK: 208,009,827 bytes, SHA-256 `724EC7FE88F250065ADCF8980B53F20696CD45224C7377A971A6D4A819A31F68`. The installed RMX2001 `base.apk` matched byte-for-byte. The latest build was not freshly launched or used to exercise Shizuku app freezing.
-- Device UI: Home, Clean, Schedule, Settings, Advanced Access, and light-theme Home/Settings were captured. The Settings storage and scan labels now use separate rows. Dark mode was restored after the light-theme check. A ZIP of these seven screens is kept locally under `artifacts/real-device-RMX2001-2026-12-28/`; it is ignored by Git.
+- Flutter: **42 tests passed**; `flutter analyze` reports no issues.
+- Android: `:app:testDebugUnitTest` passed **32 tests**; Android Lint passed with seven warnings. Earlier source builds launched on Realme RMX2001 / Android 11 / API 30; the latest APK was installed and hash-checked while the phone was locked, so visible launch and routes were not verified for this artifact.
+- Latest APK: 208,010,714 bytes, SHA-256 `548660F570BCEEDAA46F68D855AD08D158263BEA737254431DC1EB1D9C7AE122`. The installed RMX2001 `base.apk` matched byte-for-byte. It is debug-signed.
+- Device UI: An earlier source checkpoint has Home, Clean, Schedule, Settings, Advanced Access, and light-theme Home/Settings captures. Those screenshots are not evidence for the latest SAF change. The settings card uses separate storage and scan-status rows.
 - Build note: this Windows Gradle workspace needs Kotlin incremental compilation disabled for local builds because its dependency cache fails while closing. The workaround was temporary and is not in `android/gradle.properties`.
 - Removal review: delete and Trash flows show selected names, paths, sizes, photo thumbnails, video/file icons, and app icons before the final action. Duplicate keeper copies are marked `KEEP`; SAF image URIs request a native thumbnail when their provider supports decoding.
 - Security checks: OSV found no advisories in 56 Pub packages and 109 Maven runtime artifacts; the secret scan reported only three metadata/identifier false positives.
-- Still open: production signing and upgrade continuity, Trash cancellation and partial-failure journeys, guided cache-batch OEM verification, timed notification delivery, codec and Shizuku hardware checks, accessibility stress checks, and the complete Android/OEM matrix. Full SD Maid feature parity is not claimed; Android and storage-provider limits still apply.
+- Still open: production signing and upgrade continuity, full SD-card/SAF provider behavior, Trash cancellation and partial-failure journeys, guided cache-batch OEM verification, timed notification delivery, codec and Shizuku hardware checks, accessibility stress checks, and the complete Android/OEM matrix. Full SD Maid feature parity is not claimed; Android and storage-provider limits still apply.
 
 See [the final verification report](docs/FINAL_VERIFICATION_2026-12-27.md), [UI/UX implementation report](docs/UI_UX_IMPLEMENTATION_REPORT.md), [test matrix](docs/audit/TEST_MATRIX.md), [security audit](docs/audit/PRODUCTION_SECURITY_AUDIT.md), and [release readiness](docs/audit/RELEASE_READINESS.md) for detail. Historical reports are labeled where their evidence describes an older source checkpoint.
 

@@ -15,7 +15,7 @@ Automated checks, exact artifact identity, and current device evidence are recor
 
 - Added optional Shizuku freeze/restore for user-installed apps under Advanced Access. App Control shows disabled state but does not expose privileged actions. The native bridge validates the installed target, and blocks system apps, Tuya, the current launcher, and keyboard; the Shizuku service uses argument-array `pm` commands for the current Android user. This is source/build verified, not yet verified with Shizuku on a physical device.
 - A real Android 11 SAF picker attempt did not navigate from the storage root during this automated session. A text-only disposable fixture under Downloads was removed by its exact path before any scan/delete request. SAF scanning/deletion is therefore still unverified on that provider; no personal file was touched.
-- Flutter 3.50.4: 40 tests passed and analyzer is clean. Android unit tests passed (32); Android Lint passed with 7 warnings after a forced rerun. Three added Android policy tests cover allowed user apps, blocked packages, and invalid user IDs. The latest debug APK installed on Realme RMX2001 / API 30 and matched byte-for-byte; the display was asleep, so the latest build was not freshly launched.
+- Flutter 3.50.4: 42 tests passed and analyzer is clean. Android unit tests passed (32); Android Lint passed with 7 warnings after a forced rerun. The latest debug APK installed on Realme RMX2001 / API 30 and matched byte-for-byte; the phone was locked, so visible launch and route verification did not complete.
 - Production signing, Shizuku actions, codec journeys, Trash failure cases, notifications, widgets, accessibility stress, and broad device coverage remain release blockers.
 
 ## 2026-12-28 SAF result reporting

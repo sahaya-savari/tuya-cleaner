@@ -13,4 +13,4 @@
 - System scheduling can delay periodic jobs because of Android battery and background execution rules.
 - Release signing continuity cannot be verified without the original production key. Release builds now fail closed if credentials are missing.
 - The screenshot evidence is private and tied to an older source commit. Current-source device screenshots and device journeys are pending.
-- Dependency vulnerability scanning, secret scanning, Android lint, broad codec fixtures, and Android 11–16 device testing were not completed in this audit.
+- Broad codec fixtures and complete Android 11–16/OEM device testing remain unfinished. Dependency and secret scans completed at an earlier documented checkpoint, and Android lint has passed on the current checkpoint.

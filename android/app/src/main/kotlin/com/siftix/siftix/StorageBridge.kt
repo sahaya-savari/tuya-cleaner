@@ -67,8 +67,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Independent FOSS storage cleaner bridge with full SD Maid SE Free & Pro-equivalent
- * feature coverage over MethodChannel("com.tuya.cleaner/storage") — no root required.
+ * Independent FOSS storage cleaner bridge with Android-supported
+ * capabilities over MethodChannel("com.tuya.cleaner/storage"); no root required.
  *
  * Modules:
  *  1. StorageAnalyzer (volumes, full MediaStore breakdown, folder drill-down)

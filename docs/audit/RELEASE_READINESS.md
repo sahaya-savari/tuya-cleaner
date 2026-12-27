@@ -49,3 +49,10 @@ The release key is absent, so the build cannot establish the production certific
 - Flutter test suite: 40 passed; Flutter analyzer: clean. Android `:app:testDebugUnitTest` passed 32 tests; `:app:lintDebug` passed with 7 warnings.
 - SAF provider verification did not complete: automated input did not advance the Android 11 folder picker. The disposable text fixture was removed by exact path before any Tuya deletion was submitted.
 - Production signing and all previously listed device-specific gates remain open.
+
+## 2026-12-28 SAF result reporting
+
+- SAF deletion results now include provider-reported pre-delete sizes and show the sum for successful removals. Flutter regression coverage verifies result parsing; no SAF provider deletion was run on the locked phone.
+- Flutter suite: 42 passed; analyzer clean. Android unit tests: 32 passed. Forced lint passed with seven warnings.
+- Latest debug APK `1.0.5+2005` installed on RMX2001 / API 30; the pulled APK hash matches the local build (`548660F570BCEEDAA46F68D855AD08D158263BEA737254431DC1EB1D9C7AE122`). The phone remained locked during the latest launch attempt.
+- Release decision remains **NOT READY** because production signing continuity and physical feature journeys are still unverified.
