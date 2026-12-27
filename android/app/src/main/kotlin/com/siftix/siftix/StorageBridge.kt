@@ -1846,7 +1846,8 @@ class StorageBridge(
         } catch (_: Exception) {
             return mapOf("ok" to false, "message" to "That app is no longer installed.")
         }
-        if ((info.flags and ApplicationInfo.FLAG_SYSTEM) != 0) {
+        val isSystemApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        if (isSystemApp) {
             return mapOf("ok" to false, "message" to "System apps cannot be disabled here.")
         }
         val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
@@ -1868,13 +1869,21 @@ class StorageBridge(
             context.contentResolver,
             android.provider.Settings.Secure.DEFAULT_INPUT_METHOD
         )?.substringBefore('/')
-        if (packageName == homePackage || packageName == defaultKeyboardPackage) {
+        val userId = android.os.Process.myUid() / 100_000
+        if (!UserAppControlPolicy.isAllowedTarget(
+                packageName = packageName,
+                ownPackageName = context.packageName,
+                isSystemApp = isSystemApp,
+                userId = userId,
+                protectedPackages = listOfNotNull(homePackage, defaultKeyboardPackage).toSet()
+            )
+        ) {
             return mapOf("ok" to false, "message" to "Your current launcher and keyboard are protected.")
         }
         val service = shizukuOps.ensureService()
             ?: return mapOf("ok" to false, "message" to "Start and authorize Shizuku in Advanced Access.")
         val ok = try {
-            service.setUserAppEnabled(packageName, enabled, android.os.Process.myUid() / 100_000)
+            service.setUserAppEnabled(packageName, enabled, userId)
         } catch (_: Throwable) {
             false
         }

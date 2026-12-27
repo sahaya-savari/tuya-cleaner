@@ -241,8 +241,12 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
     }
 
     override fun setUserAppEnabled(packageName: String, enabled: Boolean, userId: Int): Boolean {
-        if (!PathSafety.isLikelyPackageName(packageName) ||
-            packageName == "com.siftix.siftix" || userId !in 0..999
+        if (!UserAppControlPolicy.isAllowedTarget(
+                packageName = packageName,
+                ownPackageName = "com.siftix.siftix",
+                isSystemApp = false,
+                userId = userId
+            )
         ) return false
         val command = if (enabled) "enable" else "disable-user"
         return runShellCommand(listOf("pm", command, "--user", userId.toString(), packageName), 12L)

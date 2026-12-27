@@ -45,7 +45,7 @@ The release key is absent, so the build cannot establish the production certific
 ## 2026-12-28 continuation
 
 - Optional user-app freeze/restore is now implemented through Advanced Access and compiled. The ordinary App Control page only shows enabled/disabled state. System apps, Tuya, the current launcher, and keyboard are blocked. No app was frozen during verification; Shizuku was not exercised.
-- The final updated APK was installed on Realme RMX2001 / API 30 and launched. It is 208,009,622 bytes; SHA-256: `152D321DD4CF49F88F3F6EC6CBE9BB14C2C0CDF081D61AE8B5F077809EBE5861`.
-- Flutter test suite: 40 passed; Flutter analyzer: clean. Android `:app:testDebugUnitTest` passed; `:app:lintDebug` passed with 7 non-blocking warnings.
+- Latest policy build: 208,009,827 bytes; SHA-256 `724EC7FE88F250065ADCF8980B53F20696CD45224C7377A971A6D4A819A31F68`. Installed base APK on RMX2001 / API 30 matches byte-for-byte. The phone display was asleep, so this build was not freshly launched.
+- Flutter test suite: 40 passed; Flutter analyzer: clean. Android `:app:testDebugUnitTest` passed 32 tests; `:app:lintDebug` passed with 7 warnings.
 - SAF provider verification did not complete: automated input did not advance the Android 11 folder picker. The disposable text fixture was removed by exact path before any Tuya deletion was submitted.
 - Production signing and all previously listed device-specific gates remain open.

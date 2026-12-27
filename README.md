@@ -52,8 +52,8 @@ The historical screenshot archive and current local-only physical-device capture
 The current audit branch is version `1.0.5+2005`. Latest verification reports:
 
 - Flutter: **40 tests passed** with `--concurrency=1`; `flutter analyze` reports no issues.
-- Android: `:app:testDebugUnitTest` passed **29 tests**; Android Lint passed with seven non-blocking warnings. The debug APK compiled and launched on the physical Realme RMX2001 / Android 11 / API 30.
-- Latest APK: 208,009,622 bytes, SHA-256 `152D321DD4CF49F88F3F6EC6CBE9BB14C2C0CDF081D61AE8B5F077809EBE5861`. The installed RMX2001 `base.apk` matched byte-for-byte and `MainActivity` resumed. This launch check did not exercise Shizuku app freezing.
+- Android: `:app:testDebugUnitTest` passed **32 tests**; Android Lint passed with seven warnings. The earlier debug build launched on Realme RMX2001 / Android 11 / API 30; the latest policy build was installed and hash-checked while the phone display was asleep.
+- Latest APK: 208,009,827 bytes, SHA-256 `724EC7FE88F250065ADCF8980B53F20696CD45224C7377A971A6D4A819A31F68`. The installed RMX2001 `base.apk` matched byte-for-byte. The latest build was not freshly launched or used to exercise Shizuku app freezing.
 - Device UI: Home, Clean, Schedule, Settings, Advanced Access, and light-theme Home/Settings were captured. The Settings storage and scan labels now use separate rows. Dark mode was restored after the light-theme check. A ZIP of these seven screens is kept locally under `artifacts/real-device-RMX2001-2026-12-28/`; it is ignored by Git.
 - Build note: this Windows Gradle workspace needs Kotlin incremental compilation disabled for local builds because its dependency cache fails while closing. The workaround was temporary and is not in `android/gradle.properties`.
 - Removal review: delete and Trash flows show selected names, paths, sizes, photo thumbnails, video/file icons, and app icons before the final action. Duplicate keeper copies are marked `KEEP`; SAF image URIs request a native thumbnail when their provider supports decoding.
