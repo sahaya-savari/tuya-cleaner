@@ -133,7 +133,9 @@ class _AppControlScreenState extends State<AppControlScreen> {
                 ListTile(
                   leading: const Icon(Icons.settings_outlined),
                   title: const Text('Open Android App Info'),
-                  subtitle: const Text('Review storage, clear cache, or force stop'),
+                  subtitle: const Text(
+                    'Review storage, clear cache, or force stop',
+                  ),
                   onTap: () {
                     Navigator.pop(ctx);
                     widget.bridge.openAppSettings(app.packageName);
@@ -459,10 +461,31 @@ class _AppControlScreenState extends State<AppControlScreen> {
                                   ),
                                 ),
                               ],
+                              if (!app.isEnabled) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: SiftixPalette.of(context)
+                                        .surfaceSoft,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Text(
+                                    'DISABLED',
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                           subtitle: Text(
-                            app.packageName,
+                            '${app.isEnabled ? '' : 'Frozen · '}${app.packageName}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

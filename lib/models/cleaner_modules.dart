@@ -422,6 +422,7 @@ class InstalledAppInfo {
     required this.appLabel,
     required this.versionName,
     required this.isSystem,
+    this.isEnabled = true,
     required this.isArchived,
     required this.appBytes,
     required this.dataBytes,
@@ -434,6 +435,7 @@ class InstalledAppInfo {
   final String appLabel;
   final String versionName;
   final bool isSystem;
+  final bool isEnabled;
   final bool isArchived;
   final int appBytes;
   final int dataBytes;
@@ -449,6 +451,7 @@ class InstalledAppInfo {
       appLabel: (map['appLabel'] as String?) ?? '',
       versionName: (map['versionName'] as String?) ?? '',
       isSystem: (map['isSystem'] as bool?) ?? false,
+      isEnabled: (map['isEnabled'] as bool?) ?? true,
       isArchived: (map['isArchived'] as bool?) ?? false,
       appBytes: (map['appBytes'] as num?)?.toInt() ?? 0,
       dataBytes: (map['dataBytes'] as num?)?.toInt() ?? 0,
@@ -591,7 +594,8 @@ class CustomCleanerRule {
   bool get isValid =>
       name.trim().isNotEmpty &&
       (extensions.any((e) => e.trim().isNotEmpty) ||
-          nameContains.trim().isNotEmpty || namePattern.trim().isNotEmpty);
+          nameContains.trim().isNotEmpty ||
+          namePattern.trim().isNotEmpty);
 
   CustomCleanerRule copyWith({
     bool? enabled,

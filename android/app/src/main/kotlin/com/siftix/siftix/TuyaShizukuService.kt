@@ -240,6 +240,14 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
         return runShellCommand(listOf("pm", "trim-caches", "99999G"), 25L)
     }
 
+    override fun setUserAppEnabled(packageName: String, enabled: Boolean, userId: Int): Boolean {
+        if (!PathSafety.isLikelyPackageName(packageName) ||
+            packageName == "com.siftix.siftix" || userId !in 0..999
+        ) return false
+        val command = if (enabled) "enable" else "disable-user"
+        return runShellCommand(listOf("pm", command, "--user", userId.toString(), packageName), 12L)
+    }
+
     private fun runShellCommand(args: List<String>, timeoutSeconds: Long): Boolean {
         return try {
             val process = ProcessBuilder(args)

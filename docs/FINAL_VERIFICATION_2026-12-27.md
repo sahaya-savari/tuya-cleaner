@@ -137,3 +137,11 @@ No cleanup scan or deletion was run against personal files. This device pass the
 - Home, Clean, Schedule, Settings, and Advanced Access were revisited and captured after installation. Light-theme Home and Settings were also reviewed; Dark mode was restored afterward. A read-only Deduplicator scan completed with nine groups on the owner's media; no delete, trash, or compression action was taken. That populated view was excluded from the shareable screenshot ZIP.
 - Screenshot ZIP: `artifacts/real-device-RMX2001-2026-12-28/Tuya-Real-Device-Screenshots-RMX2001-2026-12-28.zip` (seven main/theme screenshots; local, Git-ignored).
 - Physical validation is still a smoke pass. It does not verify cache clearing, Trash behavior, video codecs, Shizuku, schedules, widgets, accessibility, or Android/OEM coverage beyond this device.
+
+## Continuation: app freeze controls and final install â€” 2026-12-28
+
+- App Control now shows disabled state in its user-app inventory. A separate Advanced Access page provides optional Shizuku freeze/restore for user-installed apps, with confirmation. The native bridge blocks system apps, Tuya, the active launcher, and current keyboard; the Shizuku service invokes `pm` with an argument array for the current Android user. No app was frozen, so Shizuku behavior remains unverified on hardware.
+- Flutter 3.50.4 / Dart 3.14.4: **40 tests passed** and analyzer clean. Android `:app:testDebugUnitTest` passed; a forced `:app:lintDebug` run passed with seven warnings.
+- Final debug APK: 208,009,622 bytes, version `1.0.5+2005`, SHA-256 `152D321DD4CF49F88F3F6EC6CBE9BB14C2C0CDF081D61AE8B5F077809EBE5861`. It installed in place on Realme RMX2001 / Android 11 / API 30, the pulled `base.apk` matched byte-for-byte, and `MainActivity` resumed; sampled logcat had no fatal exception or ANR.
+- SAF provider verification did not complete because automated input did not advance Android's folder picker from the storage root. The exact text-only fixture under Downloads was removed before any Tuya scan or delete request; no personal file was changed.
+- Production signing, Shizuku execution, media codec fixtures, Trash cancellation/partial failure, notifications, widgets, accessibility stress, and broad device coverage remain unverified.

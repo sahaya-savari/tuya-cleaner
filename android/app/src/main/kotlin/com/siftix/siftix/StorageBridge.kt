@@ -226,6 +226,11 @@ class StorageBridge(
                 runAsync(result) { scanAppCaches(exclusions) }
             }
             "scanInstalledApps" -> runAsync(result) { scanInstalledApps() }
+            "setUserAppEnabled" -> {
+                val pkg = call.argument<String>("packageName") ?: ""
+                val enabled = call.argument<Boolean>("enabled") ?: false
+                runAsync(result) { setUserAppEnabled(pkg, enabled) }
+            }
             "getInstalledAppIcon" -> {
                 val pkg = call.argument<String>("packageName") ?: ""
                 runAsync(result) { getInstalledAppIcon(pkg) }
@@ -1694,10 +1699,10 @@ class StorageBridge(
         }
 
         val packages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))
+            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.MATCH_DISABLED_COMPONENTS.toLong()))
         } else {
             @Suppress("DEPRECATION")
-            pm.getInstalledPackages(0)
+            pm.getInstalledPackages(PackageManager.MATCH_DISABLED_COMPONENTS)
         }
 
         val out = mutableListOf<Map<String, Any>>()
@@ -1745,6 +1750,7 @@ class StorageBridge(
                     "appLabel" to label,
                     "versionName" to (info.versionName ?: ""),
                     "isSystem" to isSystem,
+                    "isEnabled" to appInfo.enabled,
                     "isArchived" to isArchived,
                     "appBytes" to appBytes,
                     "dataBytes" to dataBytes,
@@ -1821,6 +1827,62 @@ class StorageBridge(
             )
         }
         return mapOf("ok" to false, "mode" to "settings_opened", "message" to "Opened App Info (grant Shizuku for direct force-stop).")
+    }
+
+    private fun setUserAppEnabled(packageName: String, enabled: Boolean): Map<String, Any> {
+        if (!PathSafety.isLikelyPackageName(packageName) || packageName == context.packageName) {
+            return mapOf("ok" to false, "message" to "This package cannot be changed.")
+        }
+        val info = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getApplicationInfo(
+                    packageName,
+                    PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_DISABLED_COMPONENTS.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getApplicationInfo(packageName, PackageManager.MATCH_DISABLED_COMPONENTS)
+            }
+        } catch (_: Exception) {
+            return mapOf("ok" to false, "message" to "That app is no longer installed.")
+        }
+        if ((info.flags and ApplicationInfo.FLAG_SYSTEM) != 0) {
+            return mapOf("ok" to false, "message" to "System apps cannot be disabled here.")
+        }
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val homePackage = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.resolveActivity(
+                    homeIntent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )?.activityInfo?.packageName
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                    ?.activityInfo?.packageName
+            }
+        } catch (_: Exception) {
+            null
+        }
+        val defaultKeyboardPackage = android.provider.Settings.Secure.getString(
+            context.contentResolver,
+            android.provider.Settings.Secure.DEFAULT_INPUT_METHOD
+        )?.substringBefore('/')
+        if (packageName == homePackage || packageName == defaultKeyboardPackage) {
+            return mapOf("ok" to false, "message" to "Your current launcher and keyboard are protected.")
+        }
+        val service = shizukuOps.ensureService()
+            ?: return mapOf("ok" to false, "message" to "Start and authorize Shizuku in Advanced Access.")
+        val ok = try {
+            service.setUserAppEnabled(packageName, enabled, android.os.Process.myUid() / 100_000)
+        } catch (_: Throwable) {
+            false
+        }
+        return if (ok) {
+            mapOf("ok" to true, "message" to if (enabled) "App enabled." else "App disabled for this Android user.")
+        } else {
+            mapOf("ok" to false, "message" to "Android did not change this app. Check Shizuku access and try again.")
+        }
     }
 
     private fun uninstallApp(packageName: String) {

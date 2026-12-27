@@ -6,7 +6,14 @@
 4. **P1 - Notifications and widgets:** Verify scheduled notification delivery and both Scan/Review widget actions on physical Android devices.
 5. **P2 - Accessibility and responsive UI:** Check TalkBack, narrow 360 dp layouts, and 1.35x-2.0x text scale across main and tool screens.
 6. **P2 - Compatibility coverage:** Expand beyond launch/navigation smoke checks on API 28 emulator, API 35 OnePlus CPH2569, and API 37 emulator to the remaining Android/OEM matrix.
-7. **P2 - Parity completion:** Expand independently authored System Cleaner coverage where safe; verify guided cache-batch progress/skip/retry on supported OEMs; verify package attribution for CorpseFinder and SD-card flows; and verify scoped exclusions on-device across every tool and scheduled scans. Video squeeze quality/resolution controls are implemented but need codec/device verification. App disable/freeze, automatic scheduled cleanup, and broad SD-card operations remain incomplete.
+7. **P2 - Parity completion:** Expand independently authored System Cleaner coverage where safe; verify guided cache-batch progress/skip/retry and the new Shizuku user-app freeze/restore page on supported OEMs; verify package attribution for CorpseFinder and SD-card flows; and verify scoped exclusions on-device across every tool and scheduled scans. Video squeeze quality/resolution controls are implemented but need codec/device verification. Automatic scheduled cleanup remains intentionally absent because Tuya's schedules scan and notify without deleting user files.
 8. **P3 - Tooling migrations:** Address remaining Flutter/Gradle/AGP deprecation and configuration notices.
 
 Automated checks, exact artifact identity, and current device evidence are recorded in [the final verification report](FINAL_VERIFICATION_2026-12-27.md) and [the audit test matrix](audit/TEST_MATRIX.md). See [release readiness](audit/RELEASE_READINESS.md) for release blockers.
+
+## 2026-12-28 continuation
+
+- Added optional Shizuku freeze/restore for user-installed apps under Advanced Access. App Control shows disabled state but does not expose privileged actions. The native bridge validates the installed target, and blocks system apps, Tuya, the current launcher, and keyboard; the Shizuku service uses argument-array `pm` commands for the current Android user. This is source/build verified, not yet verified with Shizuku on a physical device.
+- A real Android 11 SAF picker attempt did not navigate from the storage root during this automated session. A text-only disposable fixture under Downloads was removed by its exact path before any scan/delete request. SAF scanning/deletion is therefore still unverified on that provider; no personal file was touched.
+- Flutter 3.50.4: 40 tests passed and analyzer is clean. Android unit tests passed; Android Lint passed with 7 warnings after a forced rerun. The debug APK built and installed on Realme RMX2001 / API 30; MainActivity resumed without a sampled fatal exception or ANR.
+- Production signing, Shizuku actions, codec journeys, Trash failure cases, notifications, widgets, accessibility stress, and broad device coverage remain release blockers.

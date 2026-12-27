@@ -296,6 +296,23 @@ class NativeStorageBridge {
     }
   }
 
+  Future<Map<String, dynamic>> setUserAppEnabled(
+    String packageName, {
+    required bool enabled,
+  }) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'setUserAppEnabled',
+        {'packageName': packageName, 'enabled': enabled},
+      );
+      return raw == null
+          ? {'ok': false, 'message': 'Empty response'}
+          : Map<String, dynamic>.from(raw);
+    } catch (e) {
+      return {'ok': false, 'message': e.toString()};
+    }
+  }
+
   Future<Map<String, dynamic>> forceStopApp(String packageName) async {
     try {
       final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
@@ -471,7 +488,10 @@ class NativeStorageBridge {
     }
   }
 
-  Future<bool> trashMedia(List<String> uris, {List<String> exclusions = const []}) async {
+  Future<bool> trashMedia(
+    List<String> uris, {
+    List<String> exclusions = const [],
+  }) async {
     try {
       return (await _channel.invokeMethod<bool>('trashMedia', {
             'uris': uris,
@@ -717,7 +737,10 @@ class NativeStorageBridge {
     }
   }
 
-  Future<bool> deleteSafUri(String uri, {List<String> exclusions = const []}) async {
+  Future<bool> deleteSafUri(
+    String uri, {
+    List<String> exclusions = const [],
+  }) async {
     try {
       return (await _channel.invokeMethod<bool>('deleteSafUri', {
             'uri': uri,

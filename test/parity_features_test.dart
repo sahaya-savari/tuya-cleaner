@@ -64,6 +64,26 @@ void main() {
     expect(decoded.namePatternMode, 'glob');
   });
 
+  test(
+    'InstalledAppInfo keeps disabled state and defaults old records to enabled',
+    () {
+      final frozen = InstalledAppInfo.fromMap({
+        'packageName': 'com.example.reader',
+        'appLabel': 'Reader',
+        'isSystem': false,
+        'isArchived': false,
+        'isEnabled': false,
+      });
+      final legacy = InstalledAppInfo.fromMap({
+        'packageName': 'com.example.music',
+        'appLabel': 'Music',
+      });
+
+      expect(frozen.isEnabled, isFalse);
+      expect(legacy.isEnabled, isTrue);
+    },
+  );
+
   test('Swiper sessions restore their candidate order and undo history', () {
     const session = SwiperSessionRecord(
       id: 'sw_saved',

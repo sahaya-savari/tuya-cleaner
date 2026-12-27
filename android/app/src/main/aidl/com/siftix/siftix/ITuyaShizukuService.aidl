@@ -35,5 +35,8 @@ interface ITuyaShizukuService {
      */
     boolean trimAllCaches() = 7;
 
+    /** Enables or disables one user-installed package for the current Android user. */
+    boolean setUserAppEnabled(String packageName, boolean enabled, int userId) = 8;
+
     void destroy() = 16777114;
 }

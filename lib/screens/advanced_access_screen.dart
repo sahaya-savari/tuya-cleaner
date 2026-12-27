@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/cleaner_modules.dart';
 import '../services/native_storage_bridge.dart';
 import '../theme/siftix_theme.dart';
+import 'advanced_app_controls_screen.dart';
 
 class AdvancedAccessScreen extends StatefulWidget {
   const AdvancedAccessScreen({super.key});
@@ -167,6 +168,20 @@ class _AdvancedAccessScreenState extends State<AdvancedAccessScreen> {
                               : 'Refresh',
                         ),
                       ),
+                    ),
+                    _accessTile(
+                      context,
+                      icon: Icons.pause_circle_outline_rounded,
+                      title: 'Freeze or restore user apps',
+                      subtitle: 'Shizuku only. System apps are protected.',
+                      onTap: () async {
+                        await Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => const AdvancedAppControlsScreen(),
+                          ),
+                        );
+                        await _refresh();
+                      },
                     ),
                     _accessTile(
                       context,

@@ -41,3 +41,11 @@ The release key is absent, so the build cannot establish the production certific
 - A fresh Settings capture exposed a storage/status text collision; the card now displays those values on separate rows, covered by a widget assertion.
 - Release packaging was attempted and intentionally failed closed with: `Release packaging requires a configured production keystore`. No `.jks`, `.keystore`, `.p12`, `.pfx`, `android/key.properties`, or signing environment variables were found in the project or the named project workspace. Do not publish a production release until the original signing identity is supplied and upgrade continuity is tested.
 - Device destructive operations, Shizuku, video codec fixtures, notifications, widgets, accessibility stress, and the broad Android/OEM matrix remain unverified.
+
+## 2026-12-28 continuation
+
+- Optional user-app freeze/restore is now implemented through Advanced Access and compiled. The ordinary App Control page only shows enabled/disabled state. System apps, Tuya, the current launcher, and keyboard are blocked. No app was frozen during verification; Shizuku was not exercised.
+- The final updated APK was installed on Realme RMX2001 / API 30 and launched. It is 208,009,622 bytes; SHA-256: `152D321DD4CF49F88F3F6EC6CBE9BB14C2C0CDF081D61AE8B5F077809EBE5861`.
+- Flutter test suite: 40 passed; Flutter analyzer: clean. Android `:app:testDebugUnitTest` passed; `:app:lintDebug` passed with 7 non-blocking warnings.
+- SAF provider verification did not complete: automated input did not advance the Android 11 folder picker. The disposable text fixture was removed by exact path before any Tuya deletion was submitted.
+- Production signing and all previously listed device-specific gates remain open.
