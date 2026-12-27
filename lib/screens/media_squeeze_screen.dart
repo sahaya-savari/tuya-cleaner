@@ -8,6 +8,7 @@ import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 import '../widgets/cleanup_result_sheet.dart';
 import '../widgets/file_preview_sheet.dart';
+import '../widgets/removal_review_dialog.dart';
 
 class MediaSqueezeScreen extends StatefulWidget {
   const MediaSqueezeScreen({
@@ -104,6 +105,31 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
   Future<void> _runBatch() async {
     if (_selected.isEmpty || _running) return;
     final queue = _selected.toList();
+    if (_replaceOriginal && (_videoMode || !_useHeic)) {
+      final selectedFiles = _candidates
+          .where((candidate) => queue.contains(candidate.path))
+          .toList();
+      final confirmed = await showRemovalReviewDialog(
+        context,
+        title: 'Review originals before compression',
+        description: 'Tuya will save and verify each smaller copy first, then ask Android to move its original to Trash. Any cancelled Trash request leaves the original in place.',
+        items: selectedFiles
+            .map(
+              (file) => RemovalReviewItem(
+                path: file.path,
+                name: file.name,
+                sizeBytes: file.sizeBytes,
+                isVideo: _videoMode,
+                detail: 'Original selected for replacement',
+              ),
+            )
+            .toList(),
+        bridge: widget.bridge,
+        confirmLabel: 'Compress reviewed files',
+        destructive: false,
+      );
+      if (!mounted || !confirmed) return;
+    }
     setState(() {
       _running = true;
       _cancelRequested = false;

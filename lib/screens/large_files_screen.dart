@@ -8,6 +8,7 @@ import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 import '../widgets/cleanup_result_sheet.dart';
 import '../widgets/tuya_motion.dart';
+import '../widgets/removal_review_dialog.dart';
 
 enum _LargeFilter { all, videos, photos }
 
@@ -169,38 +170,32 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
     if (_selected.isEmpty) return;
     final count = _selected.length;
     final bytes = _selectedBytes;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: SiftixPalette.of(context).surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Move $count item${count == 1 ? '' : 's'} to Trash?',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-        ),
-        content: Text(
-          'Android will ask to move ${_fmtBytes(bytes)} to Trash so you can restore them if needed.\n\nProtected folders remain untouched.',
-          style: TextStyle(
-            fontSize: 13,
-            color: SiftixPalette.of(context).inkSecondary,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: SiftixPalette.of(context).orange,
+    final selectedItems = _items
+        .where((item) => _selected.contains(item.path))
+        .toList();
+    final confirmed = await showRemovalReviewDialog(
+      context,
+      title: 'Review before moving to Trash',
+      description:
+          'Android will ask to move ${_fmtBytes(bytes)} to Trash. You can restore trashed files while Android keeps them.',
+      items: selectedItems
+          .map(
+            (item) => RemovalReviewItem(
+              path: item.path,
+              name: item.name,
+              sizeBytes: item.sizeBytes,
+              isVideo: item.isVideo,
+              detail: item.isVideo
+                  ? 'Video · selected for Trash'
+                  : 'Photo · selected for Trash',
             ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Move to Trash'),
-          ),
-        ],
-      ),
+          )
+          .toList(),
+      bridge: widget.bridge,
+      confirmLabel: 'Review and continue',
+      destructive: false,
     );
-    if (!mounted || confirmed != true) return;
+    if (!mounted || !confirmed) return;
 
     final safePaths = _selected
         .where(

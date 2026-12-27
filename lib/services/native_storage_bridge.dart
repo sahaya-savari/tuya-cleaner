@@ -21,6 +21,7 @@ class NativeScanResult<T> {
 }
 
 class NativeStorageBridge {
+  final Map<String, Future<Uint8List?>> _contentPreviewCache = {};
   NativeStorageBridge({MethodChannel? channel, EventChannel? dedupEventChannel})
     : _channel = channel ?? const MethodChannel('com.tuya.cleaner/storage'),
       _dedupEventChannel =
@@ -302,6 +303,29 @@ class NativeStorageBridge {
       });
     } catch (_) {}
   }
+
+  Future<Uint8List?> getInstalledAppIcon(String packageName) async {
+    try {
+      return await _channel.invokeMethod<Uint8List>('getInstalledAppIcon', {
+        'packageName': packageName,
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Uint8List?> getContentUriPreview(String uri) async {
+    try {
+      return await _channel.invokeMethod<Uint8List>('getContentUriPreview', {
+        'uri': uri,
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Uint8List?> cachedContentUriPreview(String uri) =>
+      _contentPreviewCache.putIfAbsent(uri, () => getContentUriPreview(uri));
 
   Future<bool> exportApk(String packageName) async {
     try {

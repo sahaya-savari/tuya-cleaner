@@ -7,6 +7,7 @@ import 'package:siftix/theme/siftix_theme.dart';
 import 'package:siftix/widgets/cleanup_result_sheet.dart';
 import 'package:siftix/widgets/floating_nav_bar.dart';
 import 'package:siftix/widgets/file_preview_sheet.dart';
+import 'package:siftix/widgets/removal_review_dialog.dart';
 
 void main() {
   test('light and charcoal palettes expose distinct readable surfaces', () {
@@ -67,6 +68,59 @@ void main() {
     );
     expect(find.text('Compressed copy'), findsOneWidget);
     expect(find.text('Open with Android'), findsOneWidget);
+  });
+
+  testWidgets('removal review lists the exact selected items before confirm', (
+    tester,
+  ) async {
+    var confirmed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SiftixTheme.dark(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () async {
+                confirmed = await showRemovalReviewDialog(
+                  context,
+                  title: 'Review before deletion',
+                  description: 'Check the selected files.',
+                  items: const [
+                    RemovalReviewItem(
+                      path: '/storage/emulated/0/Pictures/sample.png',
+                      name: 'sample.png',
+                      sizeBytes: 2048,
+                    ),
+                    RemovalReviewItem(
+                      path: '/storage/emulated/0/Pictures/keeper.png',
+                      name: 'keeper.png',
+                      sizeBytes: 4096,
+                      keep: true,
+                    ),
+                  ],
+                  bridge: NativeStorageBridge(),
+                  confirmLabel: 'Delete reviewed files',
+                );
+              },
+              child: const Text('Start removal'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Start removal'));
+    await tester.pumpAndSettle();
+    expect(find.text('sample.png'), findsOneWidget);
+    expect(find.text('keeper.png'), findsOneWidget);
+    expect(find.text('KEEP'), findsOneWidget);
+    expect(find.textContaining('/storage/emulated/0/Pictures/sample.png'), findsOneWidget);
+    expect(find.text('Delete reviewed files'), findsOneWidget);
+    expect(confirmed, isFalse);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(confirmed, isFalse);
   });
 
   testWidgets(

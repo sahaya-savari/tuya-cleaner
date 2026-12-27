@@ -1,11 +1,16 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/cleaner_modules.dart';
 import '../models/storage_models.dart';
+import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 import '../widgets/cleanup_result_sheet.dart';
 import '../widgets/modules_panel.dart';
+import '../widgets/file_preview_sheet.dart';
+import '../widgets/removal_review_dialog.dart';
 import '../widgets/tuya_motion.dart';
 
 class CleanerScreen extends StatefulWidget {
@@ -19,6 +24,65 @@ class CleanerScreen extends StatefulWidget {
 
 class _CleanerScreenState extends State<CleanerScreen> {
   bool _showModules = false;
+
+  Widget _reviewPreview(String path) {
+    final lower = path.toLowerCase();
+    final isImage = const [
+      '.jpg',
+      '.jpeg',
+      '.png',
+      '.webp',
+      '.heic',
+      '.heif',
+      '.gif',
+      '.bmp',
+      '.avif',
+    ].any(lower.endsWith);
+    final isVideo = const [
+      '.mp4',
+      '.mkv',
+      '.mov',
+      '.webm',
+      '.avi',
+      '.3gp',
+    ].any(lower.endsWith);
+    if (isImage) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.file(
+          File(path),
+          width: 48,
+          height: 48,
+          fit: BoxFit.cover,
+          cacheWidth: 112,
+          errorBuilder: (_, _, _) => Icon(
+            Icons.broken_image_outlined,
+            color: SiftixPalette.of(context).muted,
+          ),
+        ),
+      );
+    }
+    return Icon(
+      isVideo
+          ? Icons.videocam_rounded
+          : lower.endsWith('.apk')
+          ? Icons.android_rounded
+          : Icons.insert_drive_file_outlined,
+      color: SiftixPalette.of(context).inkSecondary,
+    );
+  }
+
+  bool _isPreviewImage(String path) => const [
+    '.jpg',
+    '.jpeg',
+    '.png',
+    '.webp',
+    '.heic',
+    '.heif',
+    '.gif',
+    '.bmp',
+    '.avif',
+  ].any(path.toLowerCase().endsWith);
 
   @override
   Widget build(BuildContext context) {
@@ -353,6 +417,22 @@ class _CleanerScreenState extends State<CleanerScreen> {
                                         ListTile(
                                           dense: true,
                                           contentPadding: EdgeInsets.zero,
+                                          leading: _reviewPreview(item.path),
+                                          onTap: () {
+                                            if (_isPreviewImage(item.path) ||
+                                                isVideoReviewPath(item.path)) {
+                                              showFilePreviewSheet(
+                                                context,
+                                                path: item.path,
+                                                sizeBytes: item.sizeBytes,
+                                                bridge: NativeStorageBridge(),
+                                                status: 'Selected for removal',
+                                                isVideo: isVideoReviewPath(
+                                                  item.path,
+                                                ),
+                                              );
+                                            }
+                                          },
                                           title: Text(
                                             item.name,
                                             style: const TextStyle(

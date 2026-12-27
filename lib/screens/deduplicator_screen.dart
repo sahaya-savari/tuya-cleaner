@@ -8,6 +8,7 @@ import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 import '../widgets/cleanup_result_sheet.dart';
 import '../widgets/file_preview_sheet.dart';
+import '../widgets/removal_review_dialog.dart';
 
 class DeduplicatorScreen extends StatefulWidget {
   const DeduplicatorScreen({
@@ -210,6 +211,30 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
     setState(() => _actionInProgress = true);
     final targets = _selected.toList();
     if (useTrash) {
+      final reviewItems = targets.map((path) {
+        final meta =
+            _collectExpectedMeta([path])[path] ?? const <String, int>{};
+        final size = meta['sizeBytes'] ?? 0;
+        return RemovalReviewItem(
+          path: path,
+          sizeBytes: size,
+          isVideo: _isVideoPath(path),
+          detail: 'Selected duplicate · ${formatExactBytes(size)}',
+        );
+      }).toList();
+      final confirmed = await showRemovalReviewDialog(
+        context,
+        title: 'Review before moving to Trash',
+        description: 'Android will ask to move these selected duplicates to Trash. Copies marked KEEP stay in place.',
+        items: reviewItems,
+        bridge: widget.bridge,
+        confirmLabel: 'Review and continue',
+        destructive: false,
+      );
+      if (!mounted || !confirmed) {
+        if (mounted) setState(() => _actionInProgress = false);
+        return;
+      }
       final res = await widget.bridge.trashMediaByPathsDetailed(
         targets,
         exclusions: _exclusions,
@@ -389,24 +414,16 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
               .substring(0, 16)
         : 'Date unavailable';
     final size = meta['sizeBytes'] ?? group?.sizeBytes ?? 0;
-    return ListTile(
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-      leading: Icon(
-        selected ? Icons.delete_outline : Icons.check_circle_outline,
-        color: selected
-            ? SiftixPalette.of(context).danger
-            : SiftixPalette.of(context).green,
-        size: 20,
+    return RemovalReviewTile(
+      item: RemovalReviewItem(
+        path: path,
+        name: name,
+        detail: '$extension · $modified',
+        sizeBytes: size,
+        isVideo: _isVideoPath(path),
+        keep: !selected,
       ),
-      title: Text(
-        name,
-        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-      ),
-      subtitle: Text(
-        '$path\n$extension · ${formatExactBytes(size)} · $modified',
-        style: const TextStyle(fontSize: 10.5),
-      ),
+      bridge: widget.bridge,
     );
   }
 

@@ -6,6 +6,7 @@ import '../models/cleaner_modules.dart';
 import '../services/native_storage_bridge.dart';
 import '../theme/siftix_theme.dart';
 import '../widgets/tuya_motion.dart';
+import '../widgets/app_icon_preview.dart';
 
 class AppControlScreen extends StatefulWidget {
   const AppControlScreen({super.key, required this.bridge});
@@ -102,12 +103,24 @@ class _AppControlScreenState extends State<AppControlScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  app.appLabel,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
+                Row(
+                  children: [
+                    AppIconPreview(
+                      bridge: widget.bridge,
+                      packageName: app.packageName,
+                      size: 52,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        app.appLabel,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 Text(
                   '${app.packageName} · v${app.versionName}',
@@ -167,9 +180,11 @@ class _AppControlScreenState extends State<AppControlScreen> {
                       'Uninstall',
                       style: TextStyle(color: SiftixPalette.of(context).orange),
                     ),
-                    onTap: () {
+                    onTap: () async {
                       Navigator.pop(ctx);
-                      widget.bridge.uninstallApp(app.packageName);
+                      if (await _confirmUninstall(app)) {
+                        await widget.bridge.uninstallApp(app.packageName);
+                      }
                     },
                   ),
               ],
@@ -179,6 +194,63 @@ class _AppControlScreenState extends State<AppControlScreen> {
       },
     );
   }
+
+  Future<bool> _confirmUninstall(InstalledAppInfo app) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: SiftixPalette.of(context).surface,
+          title: const Text('Review app before uninstalling'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIconPreview(
+                bridge: widget.bridge,
+                packageName: app.packageName,
+                size: 80,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                app.appLabel,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              SelectableText(
+                '${app.packageName}\nVersion ${app.versionName}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: SiftixPalette.of(context).inkSecondary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Android will ask for final approval. Uninstalling may remove this app’s local data.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: SiftixPalette.of(context).inkSecondary,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Keep app'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: SiftixPalette.of(context).danger,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Continue to Android'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
 
   @override
   Widget build(BuildContext context) {
@@ -360,6 +432,10 @@ class _AppControlScreenState extends State<AppControlScreen> {
                         ),
                         child: ListTile(
                           onTap: () => _showAppActions(app),
+                          leading: AppIconPreview(
+                            bridge: widget.bridge,
+                            packageName: app.packageName,
+                          ),
                           title: Row(
                             children: [
                               Flexible(

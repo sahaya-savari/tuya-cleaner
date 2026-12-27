@@ -11,6 +11,7 @@ import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.util.Log
@@ -30,6 +31,7 @@ import android.provider.Settings
 import androidx.core.content.edit
 import androidx.core.graphics.get
 import androidx.core.graphics.scale
+import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -206,6 +208,14 @@ class StorageBridge(
                 runAsync(result) { scanAppCaches(exclusions) }
             }
             "scanInstalledApps" -> runAsync(result) { scanInstalledApps() }
+            "getInstalledAppIcon" -> {
+                val pkg = call.argument<String>("packageName") ?: ""
+                runAsync(result) { getInstalledAppIcon(pkg) }
+            }
+            "getContentUriPreview" -> {
+                val uri = call.argument<String>("uri") ?: ""
+                runAsync(result) { getContentUriPreview(uri) }
+            }
             "forceStopApp" -> {
                 val pkg = call.argument<String>("packageName") ?: ""
                 runAsync(result) { forceStopApp(pkg) }
@@ -1528,6 +1538,53 @@ class StorageBridge(
     // -------------------------------------------------------------------------
     // 6. AppControl: Inventory, Android 15+ archiving, uninstall, export, force-stop
     // -------------------------------------------------------------------------
+    private fun getInstalledAppIcon(packageName: String): ByteArray? {
+        if (packageName.isBlank()) return null
+        return try {
+            val drawable = context.packageManager.getApplicationIcon(packageName)
+            val bitmap = createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            drawable.setBounds(0, 0, canvas.width, canvas.height)
+            drawable.draw(canvas)
+            ByteArrayOutputStream().use { output ->
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) null
+                else output.toByteArray()
+            }.also { bitmap.recycle() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun getContentUriPreview(uriString: String): ByteArray? {
+        if (uriString.isBlank()) return null
+        return try {
+            val uri = Uri.parse(uriString)
+            val bounds = context.contentResolver.openInputStream(uri)?.use { input ->
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeStream(input, null, bounds)
+                bounds
+            } ?: return null
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / sample > 320 || bounds.outHeight / sample > 320) {
+                sample *= 2
+            }
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val bitmap = BitmapFactory.decodeStream(
+                    input,
+                    null,
+                    BitmapFactory.Options().apply { inSampleSize = sample },
+                ) ?: return null
+                ByteArrayOutputStream().use { output ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)) null
+                    else output.toByteArray()
+                }.also { bitmap.recycle() }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun scanInstalledApps(): List<Map<String, Any>> {
         val startMs = android.os.SystemClock.elapsedRealtime()
         val pm = context.packageManager

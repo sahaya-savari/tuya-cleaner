@@ -27,9 +27,11 @@ Cleanup remains review-first. Android permissions and storage-provider capabilit
 
 The current audit branch is version `1.0.5+2005`. Latest verification reports:
 
-- Flutter: **37 tests passed**; `flutter analyze --no-pub` reports no issues; formatting check passed for 33 Dart files.
-- Android: **27 Kotlin tests passed**, lint reports no issues, and the debug APK builds successfully.
-- Devices: the latest APK was installed and launched on a OnePlus CPH2569 (Android 15 / API 35), a Realme RMX2001 (Android 11 / API 30), and API 28 and API 37 emulators. The OnePlus install matched the workspace APK byte for byte. The API 37 emulator rendered Home after startup. Realme checks covered the media permission gate, read-only duplicate scan, module hub, AppControl route, schedule controls, and light/dark Settings; its original denied media permission was restored. No personal files were deleted or compressed. The OnePlus checks covered the tour, navigation, shortcuts, dark-theme readability, updater empty-release state, custom schedule interval UI, generated duplicate preview, and a generated permanent-delete consent flow.
+- Flutter: **38 tests passed** with `--concurrency=1`; `flutter analyze --no-pub` reports no issues.
+- Android: the latest debug APK builds successfully and compiles the current Kotlin bridge. The prior Android unit suite passed 27 tests; lint has not been rerun after this preview bridge change.
+- Latest APK: 207,929,764 bytes, SHA-256 `5C38065DFB0054783234E7697ADDC00266FDA0D1180E58EE6A9F92EDD5C03654`; the pulled Realme `base.apk` matches byte-for-byte.
+- Devices: this APK was installed in place and launched on Realme RMX2001 / Android 11 / API 30. Android reported Tuya's main activity resumed, with no fatal exception or ANR in sampled logs. This launch check did not submit a deletion or inspect personal files. Earlier OnePlus CPH2569 and API 28/API 37 emulator evidence is recorded in the final report.
+- Removal review: delete and Trash flows show selected names, paths, sizes, photo thumbnails, video/file icons, and app icons before the final action. Duplicate keeper copies are marked `KEEP`; SAF image URIs request a native thumbnail when their provider supports decoding.
 - Security checks: OSV found no advisories in 56 Pub packages and 109 Maven runtime artifacts; the secret scan reported only three metadata/identifier false positives.
 - Still open: production signing and upgrade continuity, Trash cancellation and partial-failure journeys, timed notification delivery, codec and Shizuku hardware checks, accessibility stress checks, and the complete Android/OEM matrix.
 

@@ -64,3 +64,16 @@ Final APK SHA-256: `2B861F6A440DDE69520DDE6B63FA23F439C09EF14C025B845E47674E698B
 
 | Realme RMX2001, Android 11 / API 30 | Pass for install, launch, read-only routes | Permission gate and duplicate scan; Clean hub, AppControl, schedule dialog, light/dark Settings | No delete/trash/compression; personal files untouched |
 | Android emulator, API 37, final APK | Pass | Install, launch, rendered Home | No destructive feature journeys |
+
+## Follow-up: preview before removal (2026-12-27)
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Flutter suite | Pass: 38 tests | Includes removal-review item names, path, keeper marker, confirm and cancel behavior |
+| Flutter analyzer | Pass: no issues | Flutter 3.50.4 / Dart 3.14.4 |
+| Android debug APK | Pass | 207,929,764 bytes; SHA-256 `5C38065DFB0054783234E7697ADDC00266FDA0D1180E58EE6A9F92EDD5C03654`; pulled installed `base.apk` matches byte-for-byte |
+| Realme RMX2001, Android 11 / API 30 | Pass: installed in place and launched | Tuya main activity resumed; sampled log had no fatal exception or ANR. No destructive action or personal-file inspection was done. |
+| Removal review source coverage | Pass | Cleaner, App Cleaner, Deep Cleaner, SAF, Deduplicator, Large Files, Swiper, Media Squeeze replacement, and batch cache review show item identity before action. SAF thumbnails depend on provider decoding support. |
+| Android lint | Not rerun for this checkpoint | Latest native code compiled in the successful APK build. Prior local lint invocation was blocked by Windows `android/local.properties` escaping. |
+
+The latest physical pass verifies install and launch only. It does not establish preview rendering or deletion behavior on-device; generated fixtures are required for that check.

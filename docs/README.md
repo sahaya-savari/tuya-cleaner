@@ -4,7 +4,7 @@
 
 # Tuya Cleaner — Final Documentation Index
 
-Welcome to the consolidated documentation for **Tuya Cleaner** (`com.siftix.siftix`). Version `1.0.5+2005` has automated coverage and physical OnePlus CPH2569 / API 35 and Realme RMX2001 / API 30 checks, plus final APK install and launch checks on API 28 and API 37 emulators. Physical checks include a disposable permanent-delete consent flow on OnePlus and read-only permission, duplicate-scan, module, AppControl, schedule, and theme checks on Realme. Production signing and deeper hardware journeys remain open. See [final verification](FINAL_VERIFICATION_2026-12-27.md).
+Welcome to the consolidated documentation for **Tuya Cleaner** (`com.siftix.siftix`). Version `1.0.5+2005` has 38 passing Flutter tests and physical OnePlus CPH2569 / API 35 and Realme RMX2001 / API 30 checks, plus APK launch checks on API 28 and API 37 emulators. The latest build is installed on Realme and launches with its main activity resumed. Visual pre-removal review now includes file and app identity, paths, sizes, and supported media thumbnails; the latest phone pass did not exercise destructive actions. Production signing and deeper hardware journeys remain open. See [final verification](FINAL_VERIFICATION_2026-12-27.md).
 
 ## Documentation Map
 

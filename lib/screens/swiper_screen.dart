@@ -8,6 +8,7 @@ import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 import '../widgets/cleanup_result_sheet.dart';
+import '../widgets/removal_review_dialog.dart';
 
 class SwiperScreen extends StatefulWidget {
   const SwiperScreen({
@@ -132,6 +133,29 @@ class _SwiperScreenState extends State<SwiperScreen> {
 
   Future<void> _commitTrash() async {
     if (_trashedUris.isEmpty) return;
+    final markedForTrash = _items
+        .where((item) => _trashedUris.contains(item.uri))
+        .toList();
+    final confirmed = await showRemovalReviewDialog(
+      context,
+      title: 'Review Swiper items before Trash',
+      description: 'These are the items marked during this swipe session. Android will ask again before moving them to Trash.',
+      items: markedForTrash
+          .map(
+            (item) => RemovalReviewItem(
+              path: item.path,
+              name: item.name,
+              sizeBytes: item.sizeBytes,
+              isVideo: item.isVideo,
+              detail: 'Marked for Trash during this session',
+            ),
+          )
+          .toList(),
+      bridge: widget.bridge,
+      confirmLabel: 'Review and continue',
+      destructive: false,
+    );
+    if (!mounted || !confirmed) return;
     final ok = await widget.bridge.trashMedia(_trashedUris);
     if (!mounted) return;
     if (ok) {

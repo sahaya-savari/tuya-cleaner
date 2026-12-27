@@ -13,6 +13,8 @@ import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 import 'cleanup_result_sheet.dart';
+import 'removal_review_dialog.dart';
+import 'app_icon_preview.dart';
 
 class ModulesPanel extends StatefulWidget {
   const ModulesPanel({super.key, required this.controller, this.bridge});
@@ -75,6 +77,15 @@ class _ModulesPanelState extends State<ModulesPanel> {
       .map((e) => e.pathPrefix)
       .toSet()
       .toList();
+
+  bool _isVideoPath(String path) => const [
+    '.mp4',
+    '.mkv',
+    '.mov',
+    '.webm',
+    '.avi',
+    '.3gp',
+  ].any(path.toLowerCase().endsWith);
 
   void _showSystemRuleDetails(Map<String, dynamic> finding) {
     final title = (finding['ruleTitle'] as String?) ?? 'Cleaner rule';
@@ -304,17 +315,27 @@ class _ModulesPanelState extends State<ModulesPanel> {
                                     _selectedPaths.contains(app.cleanablePath);
                                 return ListTile(
                                   dense: true,
-                                  leading: selected
-                                      ? Icon(
-                                          Icons.check_circle_rounded,
-                                          color: SiftixPalette.of(context)
-                                              .orange,
-                                        )
-                                      : Icon(
-                                          Icons.apps_rounded,
-                                          color: SiftixPalette.of(context)
-                                              .inkSecondary,
+                                  leading: Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      AppIconPreview(
+                                        bridge: _bridge,
+                                        packageName: app.packageName,
+                                        size: 38,
+                                      ),
+                                      if (selected)
+                                        Positioned(
+                                          right: -3,
+                                          bottom: -3,
+                                          child: Icon(
+                                            Icons.check_circle_rounded,
+                                            size: 16,
+                                            color: SiftixPalette.of(context)
+                                                .orange,
+                                          ),
                                         ),
+                                    ],
+                                  ),
                                   title: Text(
                                     app.appLabel,
                                     maxLines: 1,
@@ -383,14 +404,76 @@ class _ModulesPanelState extends State<ModulesPanel> {
           'Trim internal app caches?',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
-        content: Text(
-          'Asks Android (via Shizuku, no root required) to trim eligible temporary app caches.\n\n'
-          '• Does not normally remove app logins or databases.\n'
-          '• May clear temporary offline content (apps may re-download it).\n'
-          '• Does not guarantee foreground apps are skipped.',
-          style: TextStyle(
-            fontSize: 12.5,
-            color: SiftixPalette.of(context).inkSecondary,
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 360,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Asks Android (via Shizuku, no root required) to trim eligible temporary caches. Android decides which caches can be trimmed; app logins and databases are not targeted, but temporary offline content may be cleared.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: SiftixPalette.of(context).inkSecondary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Detected app caches',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: SiftixPalette.of(context).ink,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Expanded(
+                child: _appCaches.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Run App Cleaner first to see app names and icons.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: SiftixPalette.of(context).muted,
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: _appCaches.take(16).length,
+                        itemBuilder: (context, index) {
+                          final app = _appCaches[index];
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: AppIconPreview(
+                              bridge: _bridge,
+                              packageName: app.packageName,
+                              size: 36,
+                            ),
+                            title: Text(
+                              app.appLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              app.packageName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 10),
+                            ),
+                            trailing: Text(
+                              formatExactBytes(app.cacheBytes),
+                              style: const TextStyle(fontSize: 10.5),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ),
         ),
         actions: [
@@ -710,42 +793,33 @@ class _ModulesPanelState extends State<ModulesPanel> {
     final hasAndroidRestricted = targets.any(
       (p) => p.contains('/Android/data/') || p.contains('/Android/obb/'),
     );
-    final previewLines = targets.map((p) => '• $p').join('\n');
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: SiftixPalette.of(context).surface,
-        title: Text(
-          'Permanently delete ${targets.length} item(s)?',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        content: SingleChildScrollView(
-          child: Text(
-            '${hasAndroidRestricted ? "âš  Includes Android/data or Android/obb paths (Shizuku deletion is PERMANENT and cannot use Android Trash). Installed apps' non-cache data is blocked automatically.\n\n" : ""}'
-            'Protected Paths and symlinks are always skipped. Selected paths:\n'
-            '$previewLines',
-            style: TextStyle(
-              fontSize: 12,
-              color: SiftixPalette.of(context).inkSecondary,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: SiftixPalette.of(context).orange,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete Permanently'),
-          ),
-        ],
-      ),
+    final confirmed = await showRemovalReviewDialog(
+      context,
+      title: 'Permanently delete ${targets.length} item(s)?',
+      description:
+          '${hasAndroidRestricted ? 'Includes Android/data or Android/obb. This is permanent and Android Trash is unavailable. ' : ''}Protected paths and symlinks are always skipped. Check each preview and path before continuing.',
+      items: targets.map((path) {
+        final app = _appCaches
+            .where((candidate) => candidate.directCachePaths.contains(path))
+            .firstOrNull;
+        return RemovalReviewItem(
+          path: path,
+          name: app?.appLabel,
+          appPackageName: app?.packageName,
+          isVideo: _isVideoPath(path),
+          detail: app != null
+              ? '${app.appLabel} cache · selected for deletion'
+              : hasAndroidRestricted &&
+                    (path.contains('/Android/data/') ||
+                        path.contains('/Android/obb/'))
+              ? 'Restricted Android folder'
+              : 'Selected for permanent deletion',
+        );
+      }).toList(),
+      bridge: _bridge,
+      confirmLabel: 'Delete Permanently',
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     final res = await _bridge.deleteFiles(
       paths: targets,
       exclusions: _allExclusions,
@@ -835,6 +909,24 @@ class _ModulesPanelState extends State<ModulesPanel> {
       setState(() => _statusMessage = 'No media files among selected items.');
       return;
     }
+    final confirmed = await showRemovalReviewDialog(
+      context,
+      title: 'Review before moving to Trash',
+      description: 'Check the selected media thumbnails and paths. Android will show its own Trash confirmation next.',
+      items: media
+          .map(
+            (path) => RemovalReviewItem(
+              path: path,
+              isVideo: _isVideoPath(path),
+              detail: 'Selected for Android Trash',
+            ),
+          )
+          .toList(),
+      bridge: _bridge,
+      confirmLabel: 'Review and continue',
+      destructive: false,
+    );
+    if (!mounted || !confirmed) return;
     final ok = await _bridge.trashMediaByPaths(media);
     if (!mounted) return;
     if (ok) {
@@ -960,42 +1052,25 @@ class _ModulesPanelState extends State<ModulesPanel> {
         .where((f) => _selectedSafUris.contains('${f['uri']}'))
         .toList();
     if (targets.isEmpty) return;
-    final preview = targets
-        .map((f) => '• ${f['name']} (${f['docId'] ?? f['uri']})')
-        .join('\n');
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: SiftixPalette.of(context).surface,
-        title: Text(
-          'Delete ${targets.length} SAF file(s)?',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        content: Text(
-          'Selected SAF files will be deleted permanently (cannot use Android Trash):\n\n'
-          '$preview',
-          style: TextStyle(
-            fontSize: 12,
-            color: SiftixPalette.of(context).inkSecondary,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: SiftixPalette.of(context).orange,
+    final confirmed = await showRemovalReviewDialog(
+      context,
+      title: 'Review SAF files before deletion',
+      description: 'These files will be deleted permanently because Android Trash is not available for this folder. Check each file name and provider path.',
+      items: targets
+          .map(
+            (file) => RemovalReviewItem(
+              path: '${file['uri'] ?? file['docId'] ?? file['name']}',
+              name: '${file['name'] ?? 'File'}',
+              sizeBytes: (file['sizeBytes'] as num?)?.toInt() ?? 0,
+              mimeType: file['mimeType'] as String?,
+              detail: '${file['docId'] ?? file['uri'] ?? ''}',
             ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+          )
+          .toList(),
+      bridge: _bridge,
+      confirmLabel: 'Delete Permanently',
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
 
     final deleted = <String>[];
     final failed = <String>[];
@@ -1785,11 +1860,36 @@ class _ModulesPanelState extends State<ModulesPanel> {
               ),
               if (caps?.accessibilityEnabled == true)
                 TextButton(
-                  onPressed: () {
+                  onPressed: () async {
                     final pkgs = _appCaches
                         .take(10)
                         .map((a) => a.packageName)
                         .toList();
+                    if (pkgs.isEmpty) return;
+                    final batch = _appCaches.take(10).toList();
+                    final confirmed = await showRemovalReviewDialog(
+                      context,
+                      title: 'Review app caches before batch clear',
+                      description: 'Android Accessibility will open the cache controls for these apps. Review the names, icons, packages, and reported cache sizes first.',
+                      items: batch
+                          .map(
+                            (app) => RemovalReviewItem(
+                              path:
+                                  app.directCachePaths.firstOrNull ??
+                                  'App settings · ${app.packageName}',
+                              name: app.appLabel,
+                              appPackageName: app.packageName,
+                              sizeBytes: app.cacheBytes,
+                              detail:
+                                  'App cache · Android confirmation follows',
+                            ),
+                          )
+                          .toList(),
+                      bridge: _bridge,
+                      confirmLabel: 'Continue to Android',
+                      destructive: false,
+                    );
+                    if (!mounted || !confirmed) return;
                     _bridge.armBatchClearCache(pkgs);
                   },
                   child: const Text(
@@ -1814,6 +1914,11 @@ class _ModulesPanelState extends State<ModulesPanel> {
               .map(
                 (a) => _SimpleResultRow(
                   title: a.appLabel,
+                  leading: AppIconPreview(
+                    bridge: _bridge,
+                    packageName: a.packageName,
+                    size: 34,
+                  ),
                   subtitle: a.canCleanDirectly
                       ? '${a.packageName} · Shizuku cleanable'
                       : a.packageName,
@@ -2023,6 +2128,7 @@ class _SimpleResultRow extends StatelessWidget {
     required this.subtitle,
     required this.trailing,
     this.selected = false,
+    this.leading,
     this.onTap,
     this.onInfoTap,
   });
@@ -2031,6 +2137,7 @@ class _SimpleResultRow extends StatelessWidget {
   final String subtitle;
   final String trailing;
   final bool selected;
+  final Widget? leading;
   final VoidCallback? onTap;
   final VoidCallback? onInfoTap;
 
@@ -2053,13 +2160,15 @@ class _SimpleResultRow extends StatelessWidget {
         child: ListTile(
           dense: true,
           onTap: onTap,
-          leading: selected
-              ? Icon(
-                  Icons.check_circle_rounded,
-                  color: SiftixPalette.of(context).orange,
-                  size: 19,
-                )
-              : null,
+          leading:
+              leading ??
+              (selected
+                  ? Icon(
+                      Icons.check_circle_rounded,
+                      color: SiftixPalette.of(context).orange,
+                      size: 19,
+                    )
+                  : null),
           title: Text(
             title,
             maxLines: 1,
