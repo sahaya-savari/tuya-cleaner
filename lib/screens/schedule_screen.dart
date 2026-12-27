@@ -61,13 +61,18 @@ class ScheduleScreen extends StatelessWidget {
               icon: Icons.arrow_back_ios_new_rounded,
               onTap: () => controller.setTab(0),
             ),
-            Text(
-              'Schedule',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: SiftixPalette.of(context).ink,
-                letterSpacing: -0.2,
+            Expanded(
+              child: Text(
+                'Schedule',
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: SiftixPalette.of(context).ink,
+                  letterSpacing: -0.2,
+                ),
               ),
             ),
             _HeaderCircleBtn(
@@ -81,51 +86,59 @@ class ScheduleScreen extends StatelessWidget {
         const SizedBox(height: 16),
 
         // Month selector + Device chip
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Text(
-                  monthLabel,
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: SiftixPalette.of(context).ink,
+        LayoutBuilder(
+          builder: (context, constraints) => Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: SiftixSpacing.xs,
+            runSpacing: SiftixSpacing.xs,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    monthLabel,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: SiftixPalette.of(context).ink,
+                    ),
                   ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.unfold_more_rounded,
+                    size: 16,
+                    color: SiftixPalette.of(context).muted,
+                  ),
+                ],
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: constraints.maxWidth * 0.52,
                 ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.unfold_more_rounded,
-                  size: 16,
-                  color: SiftixPalette.of(context).muted,
-                ),
-              ],
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: SiftixPalette.of(context).surface,
-                  borderRadius: BorderRadius.circular(SiftixRadii.pill),
-                ),
-                child: Text(
-                  controller.currentDevice.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: SiftixPalette.of(context).inkSecondary,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: SiftixPalette.of(context).surface,
+                    borderRadius: BorderRadius.circular(SiftixRadii.pill),
+                  ),
+                  child: Text(
+                    controller.currentDevice.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: SiftixPalette.of(context).inkSecondary,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: 16),
 
@@ -641,44 +654,62 @@ class _TimelineTaskCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  const SizedBox(width: 13),
-                  ...task.categories.map(
-                    (cat) => Container(
-                      width: 24,
-                      height: 24,
-                      margin: const EdgeInsets.only(right: 4),
-                      decoration: BoxDecoration(
-                        color: cat
-                            .tintFor(SiftixPalette.of(context))
-                            .withValues(alpha: 0.12),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 1.5),
-                      ),
-                      child: Icon(
-                        cat.icon,
-                        size: 12,
-                        color: cat.tintFor(SiftixPalette.of(context)),
-                      ),
+              Padding(
+                padding: const EdgeInsets.only(left: 13),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: SiftixSpacing.xs,
+                  runSpacing: SiftixSpacing.xs,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: task.categories
+                          .map(
+                            (cat) => Container(
+                              width: 24,
+                              height: 24,
+                              margin: const EdgeInsets.only(right: 4),
+                              decoration: BoxDecoration(
+                                color: cat
+                                    .tintFor(SiftixPalette.of(context))
+                                    .withValues(alpha: 0.12),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: Icon(
+                                cat.icon,
+                                size: 12,
+                                color: cat.tintFor(SiftixPalette.of(context)),
+                              ),
+                            ),
+                          )
+                          .toList(),
                     ),
-                  ),
-                  const Spacer(),
-                  Icon(
-                    Icons.access_time_rounded,
-                    size: 12,
-                    color: SiftixPalette.of(context).mutedLight,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    task.timeRange,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w500,
-                      color: SiftixPalette.of(context).muted,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.access_time_rounded,
+                          size: 12,
+                          color: SiftixPalette.of(context).mutedLight,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          task.timeRange,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w500,
+                            color: SiftixPalette.of(context).muted,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               if (task.expanded)
                 Container(

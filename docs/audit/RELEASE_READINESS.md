@@ -56,3 +56,10 @@ The release key is absent, so the build cannot establish the production certific
 - Flutter suite: 42 passed; analyzer clean. Android unit tests: 32 passed. Forced lint passed with seven warnings.
 - Latest debug APK `1.0.5+2005` installed on RMX2001 / API 30; the pulled APK hash matches the local build (`548660F570BCEEDAA46F68D855AD08D158263BEA737254431DC1EB1D9C7AE122`). The phone remained locked during the latest launch attempt.
 - Release decision remains **NOT READY** because production signing continuity and physical feature journeys are still unverified.
+
+## 2026-12-28 large-text layout continuation
+
+- Flutter suite: **43 tests passed**; analyzer clean. A new widget case checks Home, Clean, Schedule, and Settings at 360×800 and 2× text scale, and responsive layout fixes address the reported overflows.
+- Android unit tests: **32 passed**. Android lint: **0 errors, 7 warnings** after correcting ignored machine-local `android/local.properties` path escaping. Debug APK: 208,009,944 bytes; SHA-256 `737A855E6852058F355724C3273EE618109FA4FE38091D9103A5F5C468A87B4E`.
+- The APK installed in place on Realme RMX2001 / Android 11 / API 30 and the pulled package hash matches. An ADB activity-start request succeeded and the app process appeared, but the display stayed asleep, so this checkpoint has no visible launch or screenshot evidence.
+- Release remains **NOT READY**: the production signing identity is unavailable and the open device/feature verification gates above remain open.

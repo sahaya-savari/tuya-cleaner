@@ -38,87 +38,88 @@ class HomeScreen extends StatelessWidget {
       ),
       children: [
         // Top Header: Tuya brand mark + wordmark + real device model
-        Row(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 38,
-              height: 38,
-              padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? SiftixPalette.of(context).surfaceMuted
-                  : SiftixPalette.of(context).ink,
-                borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: SiftixPalette.of(context).border),
-              ),
-              child: Image.asset(
-                'assets/branding/tuya_logo_light.png',
-                fit: BoxFit.contain,
-                semanticLabel: '$kAppName logo',
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? SiftixPalette.of(context).surfaceMuted
+                        : SiftixPalette.of(context).ink,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: SiftixPalette.of(context).border),
+                  ),
+                  child: Image.asset(
+                    'assets/branding/tuya_logo_light.png',
+                    fit: BoxFit.contain,
+                    semanticLabel: '$kAppName logo',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
                     kAppName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.headlineMedium
                         ?.copyWith(fontSize: 24, height: 1.05),
                   ),
-                  const SizedBox(height: 2),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        device.type.icon,
-                        size: 13,
-                        color: SiftixPalette.of(context).muted,
-                      ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          device.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: controller.shizukuReady
-                              ? SiftixPalette.of(context).greenBright
-                              : SiftixPalette.of(context).mutedLight,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        controller.shizukuReady ? 'Shizuku' : 'Standard',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: SiftixPalette.of(context).muted,
-                        ),
-                      ),
-                    ],
+                ),
+                _CircleIconButton(
+                  icon: Icons.calendar_today_outlined,
+                  tooltip: 'Schedule',
+                  onTap: () => controller.setTab(2),
+                ),
+                const SizedBox(width: 8),
+                _CircleIconButton(
+                  icon: Icons.tune_rounded,
+                  tooltip: 'Settings',
+                  onTap: () => controller.setTab(3),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Icon(
+                  device.type.icon,
+                  size: 13,
+                  color: SiftixPalette.of(context).muted,
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    device.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                ],
-              ),
-            ),
-            _CircleIconButton(
-              icon: Icons.calendar_today_outlined,
-              tooltip: 'Schedule',
-              onTap: () => controller.setTab(2),
-            ),
-            const SizedBox(width: 8),
-            _CircleIconButton(
-              icon: Icons.tune_rounded,
-              tooltip: 'Settings',
-              onTap: () => controller.setTab(3),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: controller.shizukuReady
+                        ? SiftixPalette.of(context).greenBright
+                        : SiftixPalette.of(context).mutedLight,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  controller.shizukuReady ? 'Shizuku' : 'Standard',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: SiftixPalette.of(context).muted,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

@@ -125,7 +125,7 @@ class _NavButton extends StatelessWidget {
         child: Container(
           height: 52,
           margin: const EdgeInsets.symmetric(horizontal: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
           decoration: BoxDecoration(
             color: selected
                 ? SiftixPalette.of(context).canvas
@@ -141,12 +141,12 @@ class _NavButton extends StatelessWidget {
               children: [
                 Icon(
                   icon,
-                  size: 20,
+                  size: 18,
                   color: selected
                       ? SiftixPalette.of(context).ink
                       : SiftixPalette.of(context).mutedLight,
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 1),
                 ExcludeSemantics(
                   child: Text(
                     label,

@@ -98,3 +98,16 @@ The latest physical pass verifies install and launch only. It does not establish
 | Flutter analyzer and tests | Pass | No analyzer issues; 38 tests passed from the moved checkout |
 | Android debug build | Pass | 180,408,315 bytes; SHA-256 `780E51C6234660D66F0079B0455801B6AF5BB13B09A6369A661387094F52ED72` |
 | Physical device comparison | Not run | No device was connected after relocation; previous Realme byte comparison applies to the earlier APK hash above |
+
+## 2026-12-28: narrow layout and large text
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Flutter suite | Pass: 43 tests | New widget test visits all four main tabs at 360×800 and 2× text scale |
+| Flutter analyzer | Pass | Flutter 3.50.4 / Dart 3.14.4; no issues |
+| Kotlin unit tests | Pass: 32 tests | Zero failures/errors in four Gradle XML suites |
+| Android lint | Pass with 7 warnings | Zero errors after correcting ignored local Windows property escaping |
+| Android debug build | Pass | 208,009,944 bytes; SHA-256 `737A855E6852058F355724C3273EE618109FA4FE38091D9103A5F5C468A87B4E` |
+| Realme RMX2001 / Android 11 / API 30 | Install and byte identity pass | Pulled `base.apk` hash matches; ADB start request and app process succeeded, but display stayed asleep, so no visible launch/layout check or screenshot |
+
+The widget test caught and fixed a Home status-row overflow, floating navigation content overflow, and Schedule header overflow at large text. Schedule month/device and task metadata rows now wrap at narrow widths. This does not verify every feature screen at large text or TalkBack on hardware.

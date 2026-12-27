@@ -10,6 +10,34 @@ import 'package:siftix/state/cleaner_controller.dart';
 import 'package:siftix/theme/siftix_theme.dart';
 
 void main() {
+  testWidgets('main tabs remain renderable at narrow width and large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+
+    await tester.pumpWidget(const SiftixApp());
+    await tester.pumpAndSettle();
+    if (find.text('Skip for now').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Skip for now'));
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull, reason: 'large-text Home layout');
+
+    for (final tab in const ['Clean', 'Schedule', 'Settings', 'Home']) {
+      await tester.tap(find.bySemanticsLabel(tab));
+      await tester.pumpAndSettle();
+      final layoutException = tester.takeException();
+      expect(layoutException, isNull, reason: '$tab layout at 2x text');
+    }
+  });
+
   testWidgets(
     'Tuya renders onboarding, home screen, and switches across tabs',
     (tester) async {

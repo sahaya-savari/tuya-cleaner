@@ -51,9 +51,9 @@ The historical screenshot archive and current local-only physical-device capture
 
 The current audit branch is version `1.0.5+2005`. Latest verification reports:
 
-- Flutter: **42 tests passed**; `flutter analyze` reports no issues.
-- Android: `:app:testDebugUnitTest` passed **32 tests**; Android Lint passed with seven warnings. Earlier source builds launched on Realme RMX2001 / Android 11 / API 30; the latest APK was installed and hash-checked while the phone was locked, so visible launch and routes were not verified for this artifact.
-- Latest APK: 208,010,714 bytes, SHA-256 `548660F570BCEEDAA46F68D855AD08D158263BEA737254431DC1EB1D9C7AE122`. The installed RMX2001 `base.apk` matched byte-for-byte. It is debug-signed.
+- Flutter: **43 tests passed**, including a 360×800 layout check with 2× text scaling across the four main tabs; `flutter analyze` reports no issues.
+- Android: `:app:testDebugUnitTest` passed **32 tests**; Android Lint passed with seven warnings. The latest APK was installed in place on Realme RMX2001 / Android 11 / API 30 and hash-checked while the phone display was asleep, so visible launch and routes were not verified for this artifact.
+- Latest APK: 208,009,944 bytes, SHA-256 `737A855E6852058F355724C3273EE618109FA4FE38091D9103A5F5C468A87B4E`. The installed RMX2001 `base.apk` matched byte-for-byte. It is debug-signed.
 - Device UI: An earlier source checkpoint has Home, Clean, Schedule, Settings, Advanced Access, and light-theme Home/Settings captures. Those screenshots are not evidence for the latest SAF change. The settings card uses separate storage and scan-status rows.
 - Build note: this Windows Gradle workspace needs Kotlin incremental compilation disabled for local builds because its dependency cache fails while closing. The workaround was temporary and is not in `android/gradle.properties`.
 - Removal review: delete and Trash flows show selected names, paths, sizes, photo thumbnails, video/file icons, and app icons before the final action. Duplicate keeper copies are marked `KEEP`; SAF image URIs request a native thumbnail when their provider supports decoding.
