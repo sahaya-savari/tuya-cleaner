@@ -77,3 +77,12 @@ Final APK SHA-256: `2B861F6A440DDE69520DDE6B63FA23F439C09EF14C025B845E47674E698B
 | Android lint | Not rerun for this checkpoint | Latest native code compiled in the successful APK build. Prior local lint invocation was blocked by Windows `android/local.properties` escaping. |
 
 The latest physical pass verifies install and launch only. It does not establish preview rendering or deletion behavior on-device; generated fixtures are required for that check.
+
+## Follow-up: moved checkout (2026-12-27)
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Repository path | Pass | `D:\PROJECTS\tuya-cleaner`, commit `e8525e7`, clean working tree and upstream branch intact |
+| Flutter analyzer and tests | Pass | No analyzer issues; 38 tests passed from the moved checkout |
+| Android debug build | Pass | 180,408,315 bytes; SHA-256 `780E51C6234660D66F0079B0455801B6AF5BB13B09A6369A661387094F52ED72` |
+| Physical device comparison | Not run | No device was connected after relocation; previous Realme byte comparison applies to the earlier APK hash above |

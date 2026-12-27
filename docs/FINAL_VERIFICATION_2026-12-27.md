@@ -94,3 +94,10 @@ No cleanup scan or deletion was run against personal files. This device pass the
 - Latest APK: 207,929,764 bytes, SHA-256 `5C38065DFB0054783234E7697ADDC00266FDA0D1180E58EE6A9F92EDD5C03654`; version `1.0.5+2005`, debug signed. The pulled Realme `base.apk` matches byte-for-byte.
 - Android lint was not rerun after this change. On this Windows checkout, the prior lint attempt was blocked by `PropertyEscape` errors from machine-local `android/local.properties`; it is ignored and not part of the source diff. The successful APK build compiled the changed Kotlin bridge.
 - Physical preview interaction, SAF provider-specific thumbnail behavior, Android Trash cancellation/partial failure, and deletion outcomes remain unverified on hardware. Use disposable fixtures for those checks.
+
+## Follow-up: project relocation check
+
+- Repository moved to `D:\PROJECTS\tuya-cleaner`. Git history, branch tracking, and the clean working tree were verified at commit `e8525e7`.
+- From the new location, Flutter analysis passed, all **38 tests passed**, and `flutter build apk --debug --no-pub` completed successfully.
+- Latest post-move APK: 180,408,315 bytes, SHA-256 `780E51C6234660D66F0079B0455801B6AF5BB13B09A6369A661387094F52ED72`, version `1.0.5+2005`, debug signed. No Android device was connected to install or compare this rebuilt artifact.
+- No tracked source or documentation contains the old repository path. Ignored historical CMake/build metadata and device capture files still contain old-path records; they are retained as local audit/build artifacts.
