@@ -585,7 +585,7 @@ class CleanerController extends ChangeNotifier {
             sizeMb: (group.sizeBytes / (1024 * 1024)).round().clamp(0, 999999),
             sizeBytes: group.sizeBytes,
             safeToClean: !group.isSimilar,
-            lastModified: group.isSimilar ? 'Similar — review' : 'Exact copy',
+            lastModified: group.isSimilar ? 'Similar - review' : 'Exact copy',
             selected: false,
           ),
         );
@@ -639,7 +639,7 @@ class CleanerController extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Backup / Restore (JSON export & import — 100% free in Tuya)
+  // Backup / Restore (JSON export & import - 100% free in Tuya)
   // ---------------------------------------------------------------------------
   String exportSettingsJson() {
     return const JsonEncoder.withIndent('  ').convert({
@@ -777,7 +777,7 @@ class CleanerController extends ChangeNotifier {
         _scanProgress = 1.0;
         final mb = currentDevice.reclaimableMb;
         _lastToastMessage = currentDevice.items.isEmpty
-            ? 'Scan complete — nothing safe to clean right now.'
+            ? 'Scan complete - nothing safe to clean right now.'
             : 'Found ${currentDevice.items.length} items (${formatBytes(mb)})';
         notifyListeners();
         return;

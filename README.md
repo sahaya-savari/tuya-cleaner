@@ -12,8 +12,10 @@ Tuya is a free, open-source Android storage cleaner built with Flutter and Kotli
 - Storage overview and reviewable System Cleaner / App Cleaner findings
 - Package-aware orphan and cache views, with guarded native file operations
 - Exact and similar media duplicate review with a keep-at-least-one safeguard
+- Shared image/video previews with paths, metadata, keeper state, and compression size comparison
 - Large-file browsing, media compression, and swipe-based media review
 - Saved cleanup plans and a separately labeled scan-only scheduled job
+- Custom scan intervals, with Android background deferral explained
 - Optional Shizuku integration for operations Android otherwise restricts
 - Light and charcoal appearance, compact spacing, reduced-motion-aware animations, and root-tab swipe navigation
 - Explicit cleanup outcome sheets, an optional app tour, home-screen widget actions, and scan notifications
@@ -24,9 +26,9 @@ Cleanup remains review-first. Android permissions and storage-provider capabilit
 
 The current audit branch is version `1.0.5+2005`. Latest verification reports:
 
-- Flutter: **35 tests passed**; `flutter analyze --no-pub` reports no issues; formatting check passed for 32 Dart files.
+- Flutter: **36 tests passed**; `flutter analyze --no-pub` reports no issues; formatting check passed for 33 Dart files.
 - Android: **27 Kotlin tests passed**, lint reports no issues, and the debug APK builds successfully.
-- Devices: the exact APK was installed and launched on a OnePlus CPH2569 (Android 15 / API 35), plus API 28 and API 37 emulators. The physical install matches the workspace APK byte for byte. The tour, main tabs, swipe navigation, and Clean long-press shortcuts were exercised.
+- Devices: the exact APK was installed and launched on a OnePlus CPH2569 (Android 15 / API 35), plus API 28 and API 37 emulators. The physical install matches the workspace APK byte for byte. The tour, main tabs, swipe navigation, and Clean long-press shortcuts were exercised. Follow-up checks on the connected CPH2569 covered dark-theme readability, the empty-release updater state, custom schedule interval UI, and a generated duplicate preview with the Android app chooser.
 - Security checks: OSV found no advisories in 56 Pub packages and 109 Maven runtime artifacts; the secret scan reported only three metadata/identifier false positives.
 - Still open: production signing and upgrade continuity, destructive cleanup journeys on disposable fixtures, timed notification delivery, codec and Shizuku hardware checks, accessibility stress checks, and the complete Android/OEM matrix.
 

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import '../models/cleaner_modules.dart';
 import '../models/storage_models.dart';
@@ -296,6 +297,8 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
     var enabled = current.enabled;
     var intervalHours = current.intervalHours > 0 ? current.intervalHours : 24;
     var requireCharging = current.requireCharging;
+    var customInterval = !const {24, 72, 168}.contains(intervalHours);
+    final intervalController = TextEditingController(text: '$intervalHours');
 
     final save = await showDialog<bool>(
       context: context,
@@ -345,12 +348,45 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
                   ])
                     ChoiceChip(
                       label: Text(opt.$2),
-                      selected: intervalHours == opt.$1,
-                      onSelected: (_) =>
-                          setDialogState(() => intervalHours = opt.$1),
+                      selected: !customInterval && intervalHours == opt.$1,
+                      onSelected: (_) => setDialogState(() {
+                        customInterval = false;
+                        intervalHours = opt.$1;
+                      }),
                     ),
+                  ChoiceChip(
+                    label: const Text('Custom'),
+                    selected: customInterval,
+                    onSelected: (_) =>
+                        setDialogState(() => customInterval = true),
+                  ),
                 ],
               ),
+              if (customInterval) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: intervalController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                    labelText: 'Hours between scans',
+                    helperText: '1-720 hours; Android may run scans later.',
+                    isDense: true,
+                  ),
+                  onChanged: (value) => setDialogState(() {
+                    final parsed = int.tryParse(value);
+                    if (parsed != null) intervalHours = parsed;
+                  }),
+                ),
+                if (intervalHours < 1 || intervalHours > 720)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Enter a value from 1 to 720 hours.',
+                      style: TextStyle(color: Colors.red, fontSize: 11),
+                    ),
+                  ),
+              ],
               const SizedBox(height: 8),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
@@ -373,13 +409,16 @@ class _LiveSchedulerStatusCardState extends State<_LiveSchedulerStatusCard> {
               style: FilledButton.styleFrom(
                 backgroundColor: SiftixPalette.of(context).ink,
               ),
-              onPressed: () => Navigator.pop(ctx, true),
+              onPressed: intervalHours < 1 || intervalHours > 720
+                  ? null
+                  : () => Navigator.pop(ctx, true),
               child: const Text('Save'),
             ),
           ],
         ),
       ),
     );
+    intervalController.dispose();
     if (save != true || !mounted) return;
 
     widget.controller.toggleAutoClean(enabled);

@@ -530,7 +530,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                         c.shizukuInstalled
                             ? 'Shizuku is installed on this device but currently stopped.\n\n'
                                   '• Standard cleaning (Media, Duplicates, Swiper, Large Files, Media Squeeze) works without Shizuku.\n'
-                                  '• Starting Shizuku via Wireless Debugging unlocks Android/data, Android/obb leftover checks, and optional Trim Caches — with no root required.'
+                                  '• Starting Shizuku via Wireless Debugging unlocks Android/data, Android/obb leftover checks, and optional Trim Caches - with no root required.'
                             : 'Shizuku is completely optional.\n\n'
                                   '• Standard Android APIs handle Photos, Videos, Duplicates, Large Files, Swiper, and AppControl.\n'
                                   '• All-Files Access unlocks deep temp, APK, and empty-folder scans.\n'

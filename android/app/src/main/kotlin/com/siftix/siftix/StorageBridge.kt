@@ -332,6 +332,14 @@ class StorageBridge(
                 val ok = ScheduledSweepJobService.schedule(context, enabled, intervalHours, requireCharging)
                 result.success(ok)
             }
+            "getVideoPreviewThumbnail" -> {
+                val path = call.argument<String>("path") ?: ""
+                runAsync(result) { getVideoPreviewThumbnail(path) }
+            }
+            "openPreviewFile" -> {
+                val path = call.argument<String>("path") ?: ""
+                result.success(openPreviewFile(path))
+            }
             "exportBackupJson" -> {
                 val json = call.argument<String>("json") ?: "{}"
                 val fileName = call.argument<String>("fileName") ?: "tuya_backup.json"
@@ -2752,7 +2760,17 @@ class StorageBridge(
         return try {
             val code = conn.responseCode
             if (code !in 200..299) {
-                mapOf("ok" to false, "currentVersion" to currentVersion, "message" to "HTTP $code")
+                if (code == HttpURLConnection.HTTP_NOT_FOUND) {
+                    mapOf(
+                        "ok" to false,
+                        "noPublishedRelease" to true,
+                        "currentVersion" to currentVersion,
+                        "releaseUrl" to "https://github.com/$safeRepo/releases",
+                        "message" to "No published release yet. Check the Releases page for future builds."
+                    )
+                } else {
+                    mapOf("ok" to false, "currentVersion" to currentVersion, "message" to "HTTP $code")
+                }
             } else {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(body)
@@ -2786,6 +2804,61 @@ class StorageBridge(
             )
         } finally {
             conn.disconnect()
+        }
+    }
+
+    private fun getVideoPreviewThumbnail(rawPath: String): ByteArray? {
+        val file = File(rawPath)
+        if (!file.isFile || PathSafety.isSymlink(file)) return null
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            val bitmap = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: return null
+            val scaled = if (bitmap.width > 1600 || bitmap.height > 1600) {
+                val ratio = minOf(1600.0 / bitmap.width, 1600.0 / bitmap.height)
+                Bitmap.createScaledBitmap(bitmap, (bitmap.width * ratio).toInt(), (bitmap.height * ratio).toInt(), true)
+            } else bitmap
+            ByteArrayOutputStream().use { output ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 84, output)
+                if (scaled !== bitmap) scaled.recycle()
+                bitmap.recycle()
+                output.toByteArray()
+            }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            try { retriever.release() } catch (_: Throwable) { }
+        }
+    }
+
+    private fun openPreviewFile(rawPath: String): Boolean {
+        val file = File(rawPath)
+        if (!file.isFile || PathSafety.isSymlink(file)) return false
+        return try {
+            val collection = MediaStore.Files.getContentUri("external")
+            val uri = context.contentResolver.query(
+                collection,
+                arrayOf(MediaStore.Files.FileColumns._ID),
+                "${MediaStore.Files.FileColumns.DATA} = ?",
+                arrayOf(file.absolutePath),
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID))
+                    Uri.withAppendedPath(collection, id.toString())
+                } else null
+            } ?: return false
+            val mime = android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
+            val view = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(Intent.createChooser(view, "Open file with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 

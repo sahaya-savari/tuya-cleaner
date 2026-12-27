@@ -7,6 +7,7 @@ import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 import '../widgets/cleanup_result_sheet.dart';
+import '../widgets/file_preview_sheet.dart';
 
 class DeduplicatorScreen extends StatefulWidget {
   const DeduplicatorScreen({
@@ -123,7 +124,7 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
         _groups = const [];
         _loading = false;
         _needsMediaPerm = true;
-        _status = 'Access needed — grant media permission to scan duplicates.';
+        _status = 'Access needed - grant media permission to scan duplicates.';
       });
       return;
     }
@@ -160,7 +161,7 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
             ? ' Showing first 40 groups; clean or review these to reveal more.'
             : '';
         _status =
-            'Scan complete — ${res.data.length} $unit ready for review.$capNote';
+            'Scan complete - ${res.data.length} $unit ready for review.$capNote';
       }
     });
   }
@@ -719,22 +720,46 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                                   title: Row(
                                     children: [
                                       Expanded(
-                                        child: Text(
-                                          middleEllipsisFilename(
-                                            p,
-                                            maxChars: 24,
+                                        child: InkWell(
+                                          onTap: () => showFilePreviewSheet(
+                                            context,
+                                            path: p,
+                                            sizeBytes:
+                                                g.fileMeta[p]?['sizeBytes'] ??
+                                                g.sizeBytes,
+                                            modifiedMs: g
+                                                .fileMeta[p]?['lastModifiedMs'],
+                                            status: isKeeper
+                                                ? 'Keep this copy'
+                                                : sel
+                                                ? 'Selected for removal'
+                                                : 'Not selected for removal',
+                                            isVideo: _isVideoPath(p),
+                                            bridge: widget.bridge,
                                           ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: isKeeper
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                            color: isKeeper
-                                                ? SiftixPalette.of(context)
-                                                      .green
-                                                : SiftixPalette.of(context).ink,
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 8,
+                                            ),
+                                            child: Text(
+                                              middleEllipsisFilename(
+                                                p,
+                                                maxChars: 24,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: isKeeper
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                                color: isKeeper
+                                                    ? SiftixPalette.of(context)
+                                                          .green
+                                                    : SiftixPalette.of(context)
+                                                          .ink,
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -850,6 +875,19 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
               ),
       ),
     );
+  }
+
+  bool _isVideoPath(String path) {
+    final ext = path.split('.').last.toLowerCase();
+    return const {
+      'mp4',
+      'mkv',
+      'mov',
+      'webm',
+      'avi',
+      '3gp',
+      'm4v',
+    }.contains(ext);
   }
 
   Widget _buildProgressPanel() {

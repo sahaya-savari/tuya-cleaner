@@ -6,9 +6,9 @@ This matrix describes the current audit branch at source version `1.0.5+2005`. H
 
 | Check | Command / method | Result | Evidence |
 |---|---|---|---|
-| Flutter tests | `flutter test --no-pub` | Pass | 35 tests |
+| Flutter tests | `flutter test --no-pub` | Pass | 36 tests |
 | Flutter analysis | `flutter analyze --no-pub` | Pass | No issues found |
-| Dart formatting | `dart format --output=none --set-exit-if-changed lib test` | Pass | 32 files, no changes |
+| Dart formatting | `dart format --output=none --set-exit-if-changed lib test` | Pass | 33 files, no changes |
 | Kotlin unit tests | `gradlew :app:testDebugUnitTest` | Pass | 27 tests |
 | Android lint | `gradlew :app:lintDebug` | Pass | No issues found |
 | Android debug APK | `gradlew :app:assembleDebug` | Pass | Version 1.0.5 / code 2005, min SDK 28, target 36, compile SDK 37 |

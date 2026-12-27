@@ -6,9 +6,9 @@ This report records the current audit branch at source version `1.0.5+2005`. It 
 
 | Check | Result |
 |---|---|
-| Flutter tests, Flutter 3.50.4 / Dart 3.14.4 | **Pass — 35 tests** |
+| Flutter tests, Flutter 3.50.4 / Dart 3.14.4 | **Pass — 36 tests** |
 | Flutter analyzer (`flutter analyze --no-pub`) | **Pass — no issues found** |
-| Dart formatting (`lib/` and `test/`) | **Pass — 32 files checked, no changes needed** |
+| Dart formatting (`lib/` and `test/`) | **Pass — 33 files checked, no changes needed** |
 | Kotlin Android unit tests (`:app:testDebugUnitTest`) | **Pass — 27 tests** |
 | Android lint (`:app:lintDebug`) | **Pass — no issues found** |
 | Android debug build (`:app:assembleDebug`) | **Pass** |
@@ -49,3 +49,15 @@ No cleanup scan or deletion was run against personal files. This device pass the
 - Physical testing covered launch, navigation, tour, and shortcuts only. Synthetic cleanup, Trash cancellation/partial failure, Shizuku, revoked permissions, reboot, low storage, media codecs, and widget actions remain unverified on hardware.
 - Scheduled notification delivery was not waited for or asserted. Large text scales, TalkBack, and the full supported Android/OEM matrix remain open.
 - Gradle/AGP still emits toolchain deprecation/configuration notices even though Android lint reports no issues.
+
+
+## Follow-up verification: previews, schedule controls, and updater
+
+- Flutter 3.50.4 / Dart 3.14.4: **36 tests passed**, analyzer clean, and 33 Dart files pass the format check.
+- Android Gradle follow-up: `:app:testDebugUnitTest` passed (27 tests), `:app:lintDebug` passed, and `:app:assembleDebug` passed after the preview bridge and UI changes.
+- Final APK: `build/app/outputs/flutter-apk/app-debug.apk`, version `1.0.5+2005`, SHA-256 `0FA387C10888149AC26E17EAFACDFBB17D6F3A57528C2AE8EAEA6642541E916A`.
+- The final APK installed and launched on OnePlus CPH2569 (API 35), API 28 emulator, and API 37 emulator. The installed `base.apk` pulled from CPH2569 has the same SHA-256 as the workspace APK. No fatal, ANR, or Flutter error appeared in the sampled device log after launch.
+- OnePlus CPH2569 / Android 15 / API 35: installed and launched the updated debug APK. Dark-mode Settings and tool text rendered. The update check returned the empty-release state and showed the Releases action. The custom interval selector and 1-720 hour field rendered; the dialog was cancelled without changing the saved schedule.
+- A generated duplicate PNG pair was scanned and reviewed. The shared sheet showed a large image, keep state, full path, modified time, and file size. Open with Android opened the system app chooser. The generated fixtures were then removed directly; no personal files were deleted or compressed.
+- Video poster extraction, actual media transcode, Trash/delete flows, notification timing, widget actions, Shizuku operations, accessibility/TalkBack, large text, and API 28/37 feature journeys remain unverified.
+- The physical phone was connected during this follow-up. Build screenshots and UI hierarchy files remain under ignored `build/` output.

@@ -24,7 +24,7 @@ class RealDeviceRepository implements StorageScannerRepository {
         type: DeviceType.androidPhone,
         totalStorageGb: 1,
         usedStorageGb: 0,
-        lastScanLabel: 'Not scanned yet — tap Scan now',
+        lastScanLabel: 'Not scanned yet - tap Scan now',
         reclaimedTotalMb: 0,
         weeklyBars: const [0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15],
         trendPercent: 0.0,

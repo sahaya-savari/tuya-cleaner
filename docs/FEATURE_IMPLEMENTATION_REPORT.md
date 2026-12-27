@@ -2,6 +2,10 @@
 
 # Feature Implementation Report — Tuya Cleaner
 
+## 2026-12-27 Follow-up
+
+The updated source adds a shared Deduplicator/Media Squeeze preview with image or video poster, full path, size, date, review/compression state, compression size comparison, and Android Open with chooser. Scheduler Auto-Scan accepts custom intervals from 1 to 720 hours and explains Android deferral. The updater reports an empty Releases page with a direct Releases link. See the updated [feature comparison matrix](FEATURE_COMPARISON_MATRIX.md) for reference-grounded status and remaining gaps. Latest test and device evidence is in [final verification](FINAL_VERIFICATION_2026-12-27.md).
+
 Statuses strictly follow: `Implemented and verified` · `Implemented, not fully verified` · `Partially implemented` · `Not implemented` · `Blocked` · `Not applicable`.
 
 | # | Section | Status | Relevant Source Files | How It Works & Permissions | Verification & Remaining Work |

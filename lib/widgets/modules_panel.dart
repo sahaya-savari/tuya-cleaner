@@ -425,7 +425,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
     setState(() {
       _runningOneTap = false;
       _statusMessage = ok
-          ? 'Trimmed caches — freed ${formatExactBytes(freed)} (no root).'
+          ? 'Trimmed caches - freed ${formatExactBytes(freed)} (no root).'
           : '${res['message'] ?? 'Could not trim caches.'}';
     });
   }
@@ -1019,7 +1019,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
   String _shizukuLabel(DeviceCapabilities c) {
     if (!c.shizukuInstalled) return 'Shizuku: Not installed';
     if (!c.shizukuRunning) return 'Shizuku: Installed (stopped)';
-    if (!c.shizukuPermissionGranted) return 'Shizuku: Running — Authorize';
+    if (!c.shizukuPermissionGranted) return 'Shizuku: Running - Authorize';
     if (c.shizukuServiceBound) return 'Shizuku: Connected (no root)';
     return 'Shizuku: Authorized (no root)';
   }

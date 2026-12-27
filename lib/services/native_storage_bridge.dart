@@ -825,4 +825,27 @@ class NativeStorageBridge {
       await _channel.invokeMethod<bool>('openUrl', {'url': url});
     } catch (_) {}
   }
+
+  Future<Uint8List?> getVideoPreviewThumbnail(String path) async {
+    try {
+      final bytes = await _channel.invokeMethod<Uint8List>(
+        'getVideoPreviewThumbnail',
+        {'path': path},
+      );
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> openPreviewFile(String path) async {
+    try {
+      return await _channel.invokeMethod<bool>('openPreviewFile', {
+            'path': path,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
 }

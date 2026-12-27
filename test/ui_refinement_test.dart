@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:siftix/screens/onboarding_screen.dart';
+import 'package:siftix/services/native_storage_bridge.dart';
 import 'package:siftix/state/cleaner_controller.dart';
 import 'package:siftix/theme/siftix_theme.dart';
 import 'package:siftix/widgets/cleanup_result_sheet.dart';
 import 'package:siftix/widgets/floating_nav_bar.dart';
+import 'package:siftix/widgets/file_preview_sheet.dart';
 
 void main() {
   test('light and charcoal palettes expose distinct readable surfaces', () {
@@ -30,6 +32,41 @@ void main() {
     );
     await tester.longPress(find.text('Clean'));
     expect(heldIndex, 1);
+  });
+
+  testWidgets('shared file preview shows path, status, and size details', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SiftixTheme.dark(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () => showFilePreviewSheet(
+                context,
+                path: '/storage/emulated/0/DCIM/Camera/sample.jpg',
+                sizeBytes: 2 * 1024 * 1024,
+                compressedBytes: 1024 * 1024,
+                status: 'Keep this copy',
+                bridge: NativeStorageBridge(),
+              ),
+              child: const Text('Preview'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Preview'));
+    await tester.pumpAndSettle();
+    expect(find.text('sample.jpg'), findsOneWidget);
+    expect(find.text('Keep this copy'), findsOneWidget);
+    expect(
+      find.textContaining('/storage/emulated/0/DCIM/Camera/sample.jpg'),
+      findsOneWidget,
+    );
+    expect(find.text('Compressed copy'), findsOneWidget);
+    expect(find.text('Open with Android'), findsOneWidget);
   });
 
   testWidgets(

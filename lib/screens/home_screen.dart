@@ -296,7 +296,7 @@ class HomeScreen extends StatelessWidget {
                     child: _MiniStat(
                       label: 'To review',
                       value: notScannedYet
-                          ? '—'
+                          ? '-'
                           : '${device.items.where((i) => !i.cleaned).length}',
                     ),
                   ),
@@ -304,7 +304,7 @@ class HomeScreen extends StatelessWidget {
                     child: _MiniStat(
                       label: 'Reclaimable',
                       value: notScannedYet
-                          ? '—'
+                          ? '-'
                           : formatExactBytes(device.reclaimableBytes),
                     ),
                   ),
@@ -462,7 +462,7 @@ class HomeScreen extends StatelessWidget {
                 Expanded(
                   child: Text(
                     notScannedYet
-                        ? 'Not scanned yet — tap Scan Phone.'
+                        ? 'Not scanned yet - tap Scan Phone.'
                         : 'Nothing to clean from last scan.',
                     style: TextStyle(
                       fontWeight: FontWeight.w600,

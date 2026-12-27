@@ -244,7 +244,7 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
         title: 'Large Files result',
       );
     } else {
-      setState(() => _status = 'Cancelled — nothing removed.');
+      setState(() => _status = 'Cancelled - nothing removed.');
     }
   }
 

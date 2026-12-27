@@ -304,6 +304,8 @@ void main() {
       );
       expect((await bridge.getSchedulerStatus()).enabled, false);
       expect(await bridge.armBatchClearCache(const ['com.example.app']), false);
+      expect(await bridge.getVideoPreviewThumbnail('/x.mp4'), isNull);
+      expect(await bridge.openPreviewFile('/x.mp4'), false);
       expect((await bridge.trimAllCaches())['ok'], false);
       expect(await bridge.cancelDuplicateScan(), false);
     },

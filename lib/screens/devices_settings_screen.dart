@@ -701,6 +701,8 @@ class DevicesSettingsScreen extends StatelessWidget {
     final current = (res['currentVersion'] as String?) ?? '1.0.0';
     final latestTag = (res['latestTag'] as String?) ?? '';
     final apkUrl = (res['apkUrl'] as String?) ?? '';
+    final releaseUrl = (res['releaseUrl'] as String?) ?? '';
+    final noPublishedRelease = (res['noPublishedRelease'] as bool?) ?? false;
     final hasUpdate =
         ok && latestTag.isNotEmpty && isNewerVersion(latestTag, current);
 
@@ -714,7 +716,9 @@ class DevicesSettingsScreen extends StatelessWidget {
           ),
           title: Text(
             !ok
-                ? 'Update Check'
+                ? noPublishedRelease
+                      ? 'No published release yet'
+                      : 'Update Check'
                 : hasUpdate
                 ? 'Update Available ($latestTag)'
                 : 'Up to Date',
@@ -722,7 +726,9 @@ class DevicesSettingsScreen extends StatelessWidget {
           ),
           content: Text(
             !ok
-                ? '${res['message'] ?? 'Unable to check releases.'}'
+                ? noPublishedRelease
+                      ? 'Tuya does not have a published GitHub release yet. You can check the Releases page for future builds.'
+                      : '${res['message'] ?? 'Unable to check releases.'}'
                 : hasUpdate
                 ? 'Installed: v$current\nLatest: $latestTag\n\nDownload and tap the APK to update Tuya directly without losing data.'
                 : 'You are already running the latest version (v$current).',
@@ -746,6 +752,14 @@ class DevicesSettingsScreen extends StatelessWidget {
                   bridge.openUrl(apkUrl);
                 },
                 child: const Text('Download APK'),
+              ),
+            if (noPublishedRelease && releaseUrl.isNotEmpty)
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(dialogCtx);
+                  bridge.openUrl(releaseUrl);
+                },
+                child: const Text('Open Releases'),
               ),
           ],
         );

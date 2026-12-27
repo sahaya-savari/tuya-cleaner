@@ -7,6 +7,7 @@ import '../services/native_storage_bridge.dart';
 import '../state/cleaner_controller.dart';
 import '../theme/siftix_theme.dart';
 import '../widgets/cleanup_result_sheet.dart';
+import '../widgets/file_preview_sheet.dart';
 
 class MediaSqueezeScreen extends StatefulWidget {
   const MediaSqueezeScreen({
@@ -38,6 +39,7 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
   String? _status;
   int _doneCount = 0;
   int _savedTotal = 0;
+  final Map<String, int> _compressedSizes = {};
 
   @override
   void initState() {
@@ -140,6 +142,7 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
       if (res.success) {
         successes++;
         saved += res.savedBytes;
+        _compressedSizes[path] = res.compressedBytes;
         if (!res.exifPreserved) exifWarnings++;
         if (res.needsTrashOriginal &&
             res.originalPath != null &&
@@ -533,52 +536,47 @@ class _MediaSqueezeScreenState extends State<MediaSqueezeScreen> {
                                 const SizedBox(width: 10),
                               ],
                               Expanded(
-                                child: Text(
-                                  middleEllipsisFilename(c.name, maxChars: 17),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
+                                child: InkWell(
+                                  onTap: () => showFilePreviewSheet(
+                                    context,
+                                    path: c.path,
+                                    sizeBytes: c.sizeBytes,
+                                    modifiedMs: c.modifiedMs,
+                                    status: isSel
+                                        ? 'Selected for compression'
+                                        : 'Not selected',
+                                    compressedBytes: _compressedSizes[c.path],
+                                    isVideo: _videoMode,
+                                    bridge: widget.bridge,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
+                                    ),
+                                    child: Text(
+                                      middleEllipsisFilename(
+                                        c.name,
+                                        maxChars: 17,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
                             ],
                           ),
-                          subtitle: InkWell(
-                            onTap: () => showDialog<void>(
-                              context: context,
-                              builder: (ctx) => AlertDialog(
-                                backgroundColor: SiftixPalette.of(context)
-                                    .surface,
-                                title: Text(
-                                  c.name,
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                content: SelectableText(
-                                  'Path:\n${c.path}\n\nSize: ${formatExactBytes(c.sizeBytes)}\n'
-                                  'Mode: ${_replaceOriginal ? "Move original to Trash after saving" : "Keep original (safe copy)"}',
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(ctx),
-                                    child: const Text('Close'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            child: Text(
-                              relativeStoragePath(c.path, folderOnly: true),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: SiftixPalette.of(context).muted,
-                              ),
+                          subtitle: Text(
+                            relativeStoragePath(c.path, folderOnly: true),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: SiftixPalette.of(context).muted,
                             ),
                           ),
                           secondary: Text(

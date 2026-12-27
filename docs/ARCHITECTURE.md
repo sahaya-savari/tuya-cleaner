@@ -39,3 +39,4 @@ Native Android Kotlin (android/app/src/main/kotlin/com/siftix/siftix/)
 - `Deduplicator` streams live progress over `EventChannel` with cancellation checked across file discovery and SHA-256 hashing.
 - `Media Squeeze` video transcoding enforces a 180s timeout with `transformer.cancel()`.
 - `MainActivity.onNewIntent()` dispatches dynamic shortcuts (`appcontrol`, `swiper`, `onetap`) on warm start as well as cold start.
+- Deduplicator and Media Squeeze share `lib/widgets/file_preview_sheet.dart`; the MethodChannel supplies video poster frames and launches MediaStore-backed Open with Android intents.
