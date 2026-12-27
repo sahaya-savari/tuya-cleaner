@@ -153,7 +153,8 @@ class _NavButton extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: 9,
+                      letterSpacing: -0.15,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                       color: selected
                           ? SiftixPalette.of(context).ink

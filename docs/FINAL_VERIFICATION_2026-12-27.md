@@ -69,3 +69,12 @@ No cleanup scan or deletion was run against personal files. This device pass the
 - Android Gradle: `:app:testDebugUnitTest` passed (27 tests), `:app:lintDebug` passed, and `:app:assembleDebug` passed.
 - Version `1.0.5+2005` installed and launched on OnePlus CPH2569 (API 35), API 28 emulator, and API 37 emulator. The pulled physical `base.apk` matches the workspace APK SHA-256 above; no fatal, ANR, or Flutter error appeared in the sampled post-launch log.
 - Physical per-tool exclusion journeys remain pending.
+
+## Follow-up: OnePlus UX and permanent-delete edge case
+
+- Flutter formatting checked 33 files with no changes. Flutter analysis passed with no issues, and all 37 Flutter tests passed.
+- Android `:app:testDebugUnitTest`, `:app:lintDebug`, and `:app:assembleDebug` passed after adding scoped-storage permanent deletion through Android's MediaStore consent flow. The native unit suite passed 27 tests.
+- The latest debug APK is 207,905,041 bytes, version `1.0.5+2005`, SHA-256 `2B861F6A440DDE69520DDE6B63FA23F439C09EF14C025B845E47674E698B2E7F`. The installed OnePlus CPH2569 `base.apk` was pulled and had the same SHA-256.
+- On the OnePlus at 1.15 text scale in dark mode, the Clean filter fade matched the dark canvas, the Access & diagnostics panel opened collapsed, and the Schedule navigation label fit. Android 12+ splash now shows the broom on a light rounded tile with a warm outline.
+- Deduplicator review named only the generated `fixture_b.png` for permanent deletion and named `fixture_a.png` as the remaining copy. Android displayed its system photo-delete consent prompt. After approval, Tuya reported 1 deleted, 0 trashed, 0 skipped, 0 failed, and 3.2 MB freed; the keeper remained. The generated fixture folder and audit captures were removed afterward. No personal media was deleted or compressed.
+- This pass does not establish complete feature parity or 10/10 release readiness. Trash cancellation and partial failures, compression on diverse real codecs, notification timing, widget actions, permission revocation, Shizuku, TalkBack, large text, and the broader OEM matrix remain unverified. The API 37 emulator check for this final APK was interrupted before completion; do not carry forward older API 37 evidence as final-build verification.

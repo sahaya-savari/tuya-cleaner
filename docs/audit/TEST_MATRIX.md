@@ -49,3 +49,15 @@ Recent physical-device logcat contained no matching fatal exception, ANR, or Flu
 - Signing: Android debug certificate; not suitable as a production release
 
 See [final verification](../FINAL_VERIFICATION_2026-12-27.md), [compatibility matrix](ANDROID_COMPATIBILITY_MATRIX.md), and [release readiness](RELEASE_READINESS.md) for scope and remaining gates.
+
+## Latest physical regression follow-up
+
+| Case | Expected result | Result |
+|---|---|---|
+| Android 15 scoped-storage permanent delete | System consent appears; selected fixture is removed; keeper remains; result counts and bytes are accurate | Pass on OnePlus CPH2569 using generated 3.2 MB PNG: deleted 1, failed 0, bytes 3.2 MB; keeper remained |
+| Dark splash on Android 15 | Logo remains visible against dark background | Pass; light rounded tile and warm outline rendered |
+| Dark Clean filter edge | Fade uses dark theme canvas | Pass on OnePlus CPH2569 |
+| Compact module diagnostics | Diagnostics starts collapsed and leaves tool list visible | Pass on OnePlus CPH2569 |
+| Navigation labels at 1.15 text scale | All four main labels fit | Pass on OnePlus CPH2569 |
+
+Final APK SHA-256: `2B861F6A440DDE69520DDE6B63FA23F439C09EF14C025B845E47674E698B2E7F`; installed OnePlus base APK matched. Final-build API 37 emulator verification was interrupted and remains pending.

@@ -128,9 +128,15 @@ class StorageBridge(
         val skippedPaths: List<String>
     )
 
+    private data class PendingPermanentMediaDelete(
+        val callback: MethodChannel.Result,
+        val fileSizes: Map<String, Long>
+    )
+
     private var pendingSafPick: MethodChannel.Result? = null
     private var pendingTrash: MethodChannel.Result? = null
     private var pendingTrashDetailed: PendingTrashDetailed? = null
+    private var pendingPermanentMediaDelete: PendingPermanentMediaDelete? = null
     private var pendingExportContent: String? = null
     private var pendingExportResult: MethodChannel.Result? = null
     private var pendingImportResult: MethodChannel.Result? = null
@@ -313,7 +319,18 @@ class StorageBridge(
                     val mtime = (metaMap["lastModifiedMs"] as? Number)?.toLong() ?: 0L
                     pathKey to (size to mtime)
                 }?.toMap()
-                runAsync(result) { deleteFiles(paths, exclusions, useShizuku, expectedMeta) }
+                val externalMediaPaths = paths.filter { path ->
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                        PathSafety.isMediaFile(path) &&
+                        File(path).absolutePath.startsWith(
+                            Environment.getExternalStorageDirectory().absolutePath.trimEnd('/') + "/"
+                        )
+                }
+                if (externalMediaPaths.size == paths.size && externalMediaPaths.isNotEmpty()) {
+                    deleteMediaFilesWithSystemConsent(externalMediaPaths, exclusions, expectedMeta, result)
+                } else {
+                    runAsync(result) { deleteFiles(paths, exclusions, useShizuku, expectedMeta) }
+                }
             }
             "trashMedia" -> {
                 val uris = call.argument<List<String>>("uris") ?: emptyList()
@@ -447,6 +464,36 @@ class StorageBridge(
                             "trashedCount" to 0,
                             "trashedPaths" to emptyList<String>(),
                             "skippedPaths" to (pending.matchedPaths + pending.skippedPaths)
+                        )
+                    )
+                }
+                return true
+            }
+            REQ_DELETE_MEDIA_PERMANENT -> {
+                val pending = pendingPermanentMediaDelete ?: return false
+                pendingPermanentMediaDelete = null
+                if (resultCode == Activity.RESULT_OK) {
+                    val deleted = pending.fileSizes.keys.filterNot { File(it).exists() }
+                    val failed = pending.fileSizes.keys.filter { File(it).exists() }
+                    pending.callback.success(
+                        mapOf(
+                            "deletedCount" to deleted.size,
+                            "freedBytes" to deleted.sumOf { pending.fileSizes[it] ?: 0L },
+                            "deletedPaths" to deleted,
+                            "failedPaths" to failed,
+                            "skippedProtected" to emptyList<String>(),
+                            "skippedChanged" to emptyList<String>()
+                        )
+                    )
+                } else {
+                    pending.callback.success(
+                        mapOf(
+                            "deletedCount" to 0,
+                            "freedBytes" to 0L,
+                            "deletedPaths" to emptyList<String>(),
+                            "failedPaths" to emptyList<String>(),
+                            "skippedProtected" to emptyList<String>(),
+                            "skippedChanged" to pending.fileSizes.keys.toList()
                         )
                     )
                 }
@@ -2541,6 +2588,147 @@ class StorageBridge(
     // -------------------------------------------------------------------------
     // 10. Safe Deletion (Standard + Shizuku Android/data/obb/media)
     // -------------------------------------------------------------------------
+    @android.annotation.TargetApi(Build.VERSION_CODES.R)
+    private fun deleteMediaFilesWithSystemConsent(
+        paths: List<String>,
+        exclusions: List<String>,
+        expectedMeta: Map<String, Pair<Long, Long>>?,
+        result: MethodChannel.Result
+    ) {
+        if (executor.isShutdown) {
+            result.success(
+                mapOf(
+                    "deletedCount" to 0,
+                    "freedBytes" to 0L,
+                    "deletedPaths" to emptyList<String>(),
+                    "failedPaths" to paths,
+                    "skippedProtected" to emptyList<String>(),
+                    "skippedChanged" to emptyList<String>()
+                )
+            )
+            return
+        }
+        val effectiveExclusions = PathSafety.mergeDefaultExclusions(exclusions)
+        val allowedRoots = listOf(Environment.getExternalStorageDirectory().absolutePath)
+        executor.execute {
+            val fileSizes = linkedMapOf<String, Long>()
+            val uris = mutableListOf<Uri>()
+            val failed = mutableListOf<String>()
+            val protected = mutableListOf<String>()
+            val changed = mutableListOf<String>()
+            for (raw in paths) {
+                val file = File(raw)
+                if (raw.contains("..") || PathSafety.isExcluded(raw, effectiveExclusions) ||
+                    PathSafety.isSymlink(file) || !PathSafety.isSafeDeletionTarget(file, allowedRoots, effectiveExclusions)
+                ) {
+                    Log.w("TuyaDelete", "Media delete rejected by path safety")
+                    protected.add(raw)
+                    continue
+                }
+                if (!file.isFile) {
+                    Log.w("TuyaDelete", "Media delete target is not a file")
+                    failed.add(raw)
+                    continue
+                }
+                val expected = expectedMeta?.get(raw)
+                if (expected != null && (file.length() != expected.first ||
+                        (expected.second > 0L && kotlin.math.abs(file.lastModified() - expected.second) > 2000L))
+                ) {
+                    changed.add(raw)
+                    continue
+                }
+                val collectionUri = when (file.extension.lowercase()) {
+                    "jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp", "avif" ->
+                        MediaStore.Images.Media.getContentUri("external")
+                    "mp4", "mkv", "mov", "webm", "avi", "3gp" ->
+                        MediaStore.Video.Media.getContentUri("external")
+                    "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac" ->
+                        MediaStore.Audio.Media.getContentUri("external")
+                    else -> null
+                }
+                val uri = try {
+                    if (collectionUri == null) {
+                        null
+                    } else {
+                        context.contentResolver.query(
+                            collectionUri,
+                            arrayOf(MediaStore.MediaColumns._ID),
+                            "${MediaStore.MediaColumns.DATA} = ?",
+                            arrayOf(file.absolutePath),
+                            null
+                        )?.use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                Uri.withAppendedPath(
+                                    collectionUri,
+                                    cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)).toString()
+                                )
+                            } else null
+                        }
+                    }
+                } catch (_: SecurityException) {
+                    null
+                }
+                if (uri == null) {
+                    Log.w("TuyaDelete", "MediaStore row was not found for a delete target")
+                    failed.add(raw)
+                } else {
+                    uris.add(uri)
+                    fileSizes[raw] = file.length()
+                }
+            }
+
+            mainHandler.post {
+                val act = activity
+                if (failed.isNotEmpty() || protected.isNotEmpty() || changed.isNotEmpty() ||
+                    uris.size != paths.size || act == null || act.isFinishing || act.isDestroyed
+                ) {
+                    Log.w(
+                        "TuyaDelete",
+                        "Delete consent preflight stopped: failed=${failed.size}, protected=${protected.size}, " +
+                            "changed=${changed.size}, matched=${uris.size}, requested=${paths.size}, activityReady=${act != null && !act.isFinishing && !act.isDestroyed}"
+                    )
+                    result.success(
+                        mapOf(
+                            "deletedCount" to 0,
+                            "freedBytes" to 0L,
+                            "deletedPaths" to emptyList<String>(),
+                            "failedPaths" to (failed + if (act == null || act.isFinishing || act.isDestroyed) paths else emptyList()),
+                            "skippedProtected" to protected,
+                            "skippedChanged" to changed
+                        )
+                    )
+                    return@post
+                }
+                try {
+                    pendingPermanentMediaDelete = PendingPermanentMediaDelete(result, fileSizes)
+                    val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, uris)
+                    @Suppress("DEPRECATION")
+                    act.startIntentSenderForResult(
+                        pendingIntent.intentSender,
+                        REQ_DELETE_MEDIA_PERMANENT,
+                        null,
+                        0,
+                        0,
+                        0
+                    )
+                } catch (error: Throwable) {
+                    pendingPermanentMediaDelete = null
+                    Log.e("TuyaDelete", "Unable to create Android delete consent request", error)
+                    result.success(
+                        mapOf(
+                            "deletedCount" to 0,
+                            "freedBytes" to 0L,
+                            "deletedPaths" to emptyList<String>(),
+                            "failedPaths" to paths,
+                            "skippedProtected" to emptyList<String>(),
+                            "skippedChanged" to emptyList<String>()
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     private fun deleteFiles(
         paths: List<String>,
         exclusions: List<String>,
@@ -2870,5 +3058,6 @@ class StorageBridge(
         private const val REQ_EXPORT_APK = 5105
         private const val REQ_RUNTIME_PERMS = 5106
         private const val REQ_TRASH_MEDIA_DETAILED = 5107
+        private const val REQ_DELETE_MEDIA_PERMANENT = 5108
     }
 }

@@ -4,7 +4,7 @@
 
 # Tuya Cleaner — Final Documentation Index
 
-Welcome to the consolidated documentation for **Tuya Cleaner** (`com.siftix.siftix`). Version `1.0.5+2005` has automated coverage, install/launch smoke checks on API 28 and API 37 emulators, and a basic UI pass on OnePlus CPH2569 / API 35. Production signing and deeper hardware journeys remain open. See [final verification](FINAL_VERIFICATION_2026-12-27.md).
+Welcome to the consolidated documentation for **Tuya Cleaner** (`com.siftix.siftix`). Version `1.0.5+2005` has automated coverage and physical OnePlus CPH2569 / API 35 checks, including a disposable permanent-delete consent flow. Earlier builds passed API 28 and API 37 launch checks; the latest APK was reinstalled on API 28, while its API 37 check is still pending. Production signing and deeper hardware journeys remain open. See [final verification](FINAL_VERIFICATION_2026-12-27.md).
 
 ## Documentation Map
 

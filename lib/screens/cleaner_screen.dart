@@ -132,6 +132,7 @@ class _CleanerScreenState extends State<CleanerScreen> {
               SizedBox(
                 height: 36,
                 child: TuyaFadeScrollEdge(
+                  fadeColor: SiftixPalette.of(context).canvas,
                   child: ListView(
                     padding: const EdgeInsets.only(right: 20),
                     scrollDirection: Axis.horizontal,

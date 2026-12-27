@@ -1,7 +1,7 @@
 # Remaining Work
 
 1. **P0 - Production release signing:** Build with the original production key, verify its certificate fingerprint, and test upgrade continuity. Release packaging fails closed without credentials.
-2. **P1 - Physical feature verification:** When the phone is connected, exercise the shared image/video preview, Open with Android, compression size reporting, scan previews, Trash cancellation and partial failure, cleanup result counts, permission revocation, Shizuku, reboot, low-space, and large-media flows using disposable fixtures.
+2. **P1 - Physical feature verification:** Permanent duplicate deletion was verified on OnePlus CPH2569 with Android's system consent prompt and a generated fixture. Still exercise Trash cancellation and partial failure, image/video previews, compression size reporting and codec failures, permission revocation, Shizuku, reboot, low-space, and large-media flows using disposable fixtures. The final APK's API 37 emulator check is pending.
 3. **P1 - Media fixtures:** Verify EXIF/orientation, HEIC, corrupt inputs, encoder failures, cancellation, and storage-full behavior on real Android codecs.
 4. **P1 - Notifications and widgets:** Verify scheduled notification delivery and both Scan/Review widget actions on physical Android devices.
 5. **P2 - Accessibility and responsive UI:** Check TalkBack, narrow 360 dp layouts, and 1.35x-2.0x text scale across main and tool screens.

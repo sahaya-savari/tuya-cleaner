@@ -47,7 +47,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
   final Set<String> _selectedSafUris = {};
   final GlobalKey _resultsKey = GlobalKey();
   Timer? _snackTimer;
-  bool _capsExpanded = true;
+  bool _capsExpanded = false;
 
   bool _includeThumbnails = false;
   bool _includeTrashed = false;
