@@ -1,36 +1,51 @@
 # Test Matrix
 
-> The table below is the original audit baseline. The [final verification report](../FINAL_VERIFICATION_2026-12-27.md) supersedes its earlier Flutter count, analyzer count, artifact hash, and device-attached status for the current branch.
+This matrix describes the current audit branch at source version `1.0.5+2005`. Historical audit baselines are retained in the issue tracker and production security report.
 
-## Local baseline and post-change results
+## Automated checks
 
-| Check | Command / method | Result | Evidence / notes |
+| Check | Command / method | Result | Evidence |
 |---|---|---|---|
-| Repository identity | `git rev-parse`, `git status`, `git cat-file -t b189b0e` | Pass | Repo checkout is `tuya-cleaner`; baseline exists; starting tree was clean; current branch is local audit branch. |
-| Flutter / Dart | Flutter 3.50.4, Dart 3.14.4 | Pass | SDK at `C:\Users\SANTO\develop\flutter_3.50.4`; PATH Flutter 3.47.7 is too old for the project’s `^3.14.0` constraint. |
-| Flutter tests | `flutter test` | Pass, 29 tests | Full post-change suite passed. No personal media used. |
-| Flutter analyze | `flutter analyze --no-fatal-infos` | Pass with 24 infos | No errors or warnings; 24 `material.dart` deprecation infos remain. |
-| Dart formatting | `dart format --output=none --set-exit-if-changed .` | Fail on baseline | Reports 24 pre-existing files; no full-tree rewrite made. Changed Dart files were formatted individually. |
-| Kotlin unit tests | `gradlew :app:testDebugUnitTest --tests com.siftix.siftix.PathSafetyTest '-Pkotlin.incremental=false'` | Pass | Includes path safety, disappearing-target, and squeeze-memory policy cases. |
-| Android debug build | `gradlew :app:assembleDebug '-Pkotlin.incremental=false'` | Pass | Flutter CLI build hit the workspace’s Kotlin incremental-cache close error; the direct Gradle build with incremental compilation disabled completed successfully. |
-| Release no-key failure | `gradlew :app:packageRelease '-Pkotlin.incremental=false'` with no signing credentials | Pass | Failed at `:app:packageReleaseResources` with the explicit missing-production-keystore error; no release APK was created. |
-| Android lint | Not run | Not run | No configured lint evidence collected. |
-| Dependency vulnerability scan | Not run | Not run | No current scan evidence collected. |
-| Secret scan | Not run | Not run | No current scan evidence collected. |
-| XML parsing | Python XML parser across Android XML files | Pass, 15 files | All 15 Android XML files parsed successfully. Exported components, permissions, service/provider declarations also received source review. |
-| Physical device | No current-source install/test | Not run | Historical screenshot archive is for commit `b189b0e`, Android 15/API 35. No personal files were touched. |
+| Flutter tests | `flutter test --no-pub` | Pass | 35 tests |
+| Flutter analysis | `flutter analyze --no-pub` | Pass | No issues found |
+| Dart formatting | `dart format --output=none --set-exit-if-changed lib test` | Pass | 32 files, no changes |
+| Kotlin unit tests | `gradlew :app:testDebugUnitTest` | Pass | 27 tests |
+| Android lint | `gradlew :app:lintDebug` | Pass | No issues found |
+| Android debug APK | `gradlew :app:assembleDebug` | Pass | Version 1.0.5 / code 2005, min SDK 28, target 36, compile SDK 37 |
+| Release no-key guard | `gradlew :app:packageRelease` without production credentials | Pass | Fails closed before producing a release APK |
+| OSV dependencies | Pub and Maven runtime graphs | Pass | 56 Pub packages and 109 Maven artifacts; zero findings |
+| Secret scan | `detect-secrets` 1.5.0 | Pass with reviewed false positives | Three metadata/identifier false positives; no actual secret |
+| Whitespace | `git diff --check` | Pass | No whitespace errors |
 
-## Regression cases added
+## Device smoke checks
+
+| Device | Install / launch | UI behavior | Destructive behavior |
+|---|---|---|---|
+| Android emulator, API 28 | Pass | Main activity launched | Not run |
+| OnePlus CPH2569, Android 15 / API 35 | Pass; installed base APK hash equals workspace APK hash | Four-step tour, Home/Clean/Schedule/Settings, Home-to-Clean swipe, Clean long-press shortcuts | Not run; no personal files changed |
+| Android emulator, API 37 | Pass | Main activity launched | Not run |
+
+Recent physical-device logcat contained no matching fatal exception, ANR, or Flutter error. Notification permission was granted, but notification delivery was not timed or asserted. Screenshots and UI hierarchy captures are local under ignored `build/` output.
+
+## Regression cases
 
 | Case | Expected result | Result |
 |---|---|---|
-| A target disappears after deletion preflight | Missing path is reported and `allSucceeded` is false | Gradle suite passed |
-| 12 MP original-resolution image estimate | Approx. 48,000,000 bytes | Gradle suite passed |
-| 48 MP original-resolution image with limited heap | Rejected before bitmap decode | Gradle suite passed |
-| Very large image with explicit 1920 px target | Estimate is bounded well below full-resolution case | Gradle suite passed |
-| Review queue confirmation cancelled | No item is marked cleaned | Existing Flutter widget test passed |
+| A target disappears after deletion preflight | Missing path is reported and `allSucceeded` is false | Kotlin suite passed |
+| 12 MP original-resolution image estimate | Estimate is bounded and reported | Kotlin suite passed |
+| 48 MP original-resolution image with limited heap | Rejected before bitmap decode | Kotlin suite passed |
+| Very large image with explicit 1920 px target | Estimate stays well below full-resolution case | Kotlin suite passed |
+| Review queue confirmation cancelled | No item is marked cleaned | Flutter suite passed |
 | Release package without production signing | Must fail before creating a release APK | Pass |
 
 ## Artifact identity
 
-The local debug artifact is `build/app/outputs/flutter-apk/app-debug.apk` (221,148,022 bytes, SHA-256 `770C3B4515ACB06BE42BCA747D96631EB36B1A95E38F646BA440A142125425C9`). `aapt` reports application ID `com.siftix.siftix`, version `1.0.0` / code `1`, min SDK 28, compile SDK 36, and target SDK 36. `apksigner` reports the Android debug certificate (`db6c8a91b7691c7e64e5cb20c46cc79976d852125739e8766c335c50862cadd0`). This is a verification-only debug APK, not a release artifact. No ADB device was attached. Production certificate fingerprint and release APK hash remain unavailable until the owner supplies the original release credentials.
+- Local APK: `build/app/outputs/flutter-apk/app-debug.apk`
+- Size: 180,352,169 bytes
+- SHA-256: `270272315EC6F64FB4820A6C16997830C1451D0476AAD429E2181739D10E79C2`
+- Package: `com.siftix.siftix`
+- Version: `1.0.5`, code `2005`
+- Physical OnePlus CPH2569 installed APK: byte-identical to the local APK
+- Signing: Android debug certificate; not suitable as a production release
+
+See [final verification](../FINAL_VERIFICATION_2026-12-27.md), [compatibility matrix](ANDROID_COMPATIBILITY_MATRIX.md), and [release readiness](RELEASE_READINESS.md) for scope and remaining gates.

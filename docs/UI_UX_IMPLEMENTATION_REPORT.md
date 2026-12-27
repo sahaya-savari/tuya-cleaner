@@ -15,14 +15,15 @@
 ## Verification
 
 - Flutter tests: **35 passed** using the repository-pinned Flutter 3.50.4 SDK.
-- Flutter analyzer: **0 errors**; 32 informational notices remain, mainly the Flutter Material import deprecation and existing async/style notices. Analyzer was run with informational notices non-fatal.
-- Android debug APK: `:app:assembleDebug` completed successfully.
-- API 37 emulator: the app launched, main navigation and persisted dark appearance were exercised, and logs were checked for app crashes. This was an emulator check, not a physical-device check.
-- `git diff --check`: passed. Git printed line-ending conversion notices for pre-existing edited files.
+- Flutter analyzer: **no issues found** with `flutter analyze --no-pub`.
+- Android: 27 Kotlin unit tests passed; `:app:lintDebug` reports no issues; `:app:assembleDebug` completed successfully.
+- OnePlus CPH2569 / Android 15 / API 35: the exact version 1.0.5 APK was installed and launched. The four-step tour completed; Home, Clean, Schedule, and Settings rendered; Home-to-Clean swipe and Clean long-press shortcut sheet worked. Recent logs had no fatal exception, ANR, or Flutter error match.
+- API 28 and API 37 emulators: version 1.0.5 installed and launched.
+- The phone's pulled installed APK matched the workspace APK byte for byte. See [final verification](FINAL_VERIFICATION_2026-12-27.md) for its hash and device details.
 
 ## Limits
 
 - The tour is a short guided dialog with replay in Settings; it is not an anchored spotlight tour.
-- Notification delivery and widget interaction were verified in source/UI automation state, not through a timed physical-device notification run.
-- A physical-device pass across Android 9 through current Android versions is still needed for OEM-specific storage permissions, notification delivery, widget launch behavior and visual sizing.
+- Notification permission was granted on the CPH2569, but timed notification delivery and widget actions were not tested.
+- The physical pass covered basic navigation only. Cleanup, Trash, OEM storage permissions, codecs, reboot behavior, Shizuku, large text scales, and accessibility still need dedicated device journeys.
 - Release signing is not configured in this workspace. The generated APK is a debug build and is not a release artifact.

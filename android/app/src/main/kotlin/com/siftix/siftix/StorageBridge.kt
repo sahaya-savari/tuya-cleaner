@@ -27,6 +27,10 @@ import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.core.content.edit
+import androidx.core.graphics.get
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -347,7 +351,7 @@ class StorageBridge(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     val intent = Intent(
                         Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                        Uri.parse("package:${context.packageName}")
+                        "package:${context.packageName}".toUri()
                     )
                     startSettingsIntent(intent)
                 }
@@ -359,7 +363,7 @@ class StorageBridge(
                     startSettingsIntent(
                         Intent(
                             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.parse("package:$pkg")
+                            "package:$pkg".toUri()
                         )
                     )
                     result.success(true)
@@ -374,7 +378,7 @@ class StorageBridge(
             "openUrl" -> {
                 val url = call.argument<String>("url") ?: ""
                 if (PathSafety.isSafeExternalUrl(url)) {
-                    startSettingsIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url.trim())))
+                    startSettingsIntent(Intent(Intent.ACTION_VIEW, url.trim().toUri()))
                     result.success(true)
                 } else {
                     result.success(false)
@@ -616,11 +620,7 @@ class StorageBridge(
             if (rootPath.isEmpty() || rootPath == primary.absolutePath) continue
             val rootFile = File(rootPath)
             if (rootFile.exists()) {
-                val isRemovable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    storageManager.getStorageVolume(rootFile)?.isRemovable ?: true
-                } else {
-                    true
-                }
+                val isRemovable = storageManager.getStorageVolume(rootFile)?.isRemovable ?: true
                 addVolumeStat(output, rootFile.name.ifBlank { "SD Card" }, rootPath, isRemovable)
             }
         }
@@ -917,8 +917,7 @@ class StorageBridge(
             emptyList()
         }
         return pkgs.associate { info ->
-            val ver = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
-            else @Suppress("DEPRECATION") info.versionCode.toLong()
+            val ver = info.longVersionCode
             info.packageName to ver
         }
     }
@@ -932,8 +931,7 @@ class StorageBridge(
                 context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
             }
             if (info != null) {
-                val archiveVer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
-                else @Suppress("DEPRECATION") info.versionCode.toLong()
+                val archiveVer = info.longVersionCode
                 val installedVer = installedVersions[info.packageName]
                 when {
                     installedVer != null && archiveVer < installedVer -> "older than installed"
@@ -989,7 +987,7 @@ class StorageBridge(
     // -------------------------------------------------------------------------
     private fun scanAppCaches(exclusions: List<String>): Map<String, Any> {
         val entries = mutableMapOf<String, MutableMap<String, Any>>()
-        val hasUsage = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && PrivilegedOps.hasUsageStatsPermission(context)
+        val hasUsage = PrivilegedOps.hasUsageStatsPermission(context)
         val pm = context.packageManager
 
         if (hasUsage) {
@@ -1405,13 +1403,13 @@ class StorageBridge(
                 file.absolutePath,
                 BitmapFactory.Options().apply { inSampleSize = sample }
             ) ?: return null
-            val scaled = Bitmap.createScaledBitmap(decoded, 9, 8, true)
+            val scaled = decoded.scale(9, 8)
             if (scaled != decoded) decoded.recycle()
             var hash = 0L
             for (y in 0 until 8) {
                 for (x in 0 until 8) {
-                    val left = luminance(scaled.getPixel(x, y))
-                    val right = luminance(scaled.getPixel(x + 1, y))
+                    val left = luminance(scaled[x, y])
+                    val right = luminance(scaled[x + 1, y])
                     hash = (hash shl 1) or (if (left < right) 1L else 0L)
                 }
             }
@@ -1478,7 +1476,7 @@ class StorageBridge(
     private fun scanInstalledApps(): List<Map<String, Any>> {
         val startMs = android.os.SystemClock.elapsedRealtime()
         val pm = context.packageManager
-        val hasUsage = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && PrivilegedOps.hasUsageStatsPermission(context)
+        val hasUsage = PrivilegedOps.hasUsageStatsPermission(context)
         val statsManager = if (hasUsage) context.getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager else null
         val usageMap = mutableMapOf<String, Long>()
         if (hasUsage) {
@@ -1619,7 +1617,7 @@ class StorageBridge(
         // Graceful fallback: open system App Info screen so user can tap Force Stop safely.
         mainHandler.post {
             startSettingsIntent(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())
             )
         }
         return mapOf("ok" to false, "mode" to "settings_opened", "message" to "Opened App Info (grant Shizuku for direct force-stop).")
@@ -1627,7 +1625,7 @@ class StorageBridge(
 
     private fun uninstallApp(packageName: String) {
         if (!PathSafety.isLikelyPackageName(packageName)) return
-        val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName"))
+        val intent = Intent(Intent.ACTION_DELETE, "package:$packageName".toUri())
         startSettingsIntent(intent)
     }
 
@@ -1747,7 +1745,7 @@ class StorageBridge(
         }
 
         val originalBytes = source.length()
-        val useHeicSafe = useHeic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        val useHeicSafe = useHeic
         if (replaceOriginal && useHeicSafe) {
             return mapOf(
                 "success" to false,
@@ -1813,7 +1811,7 @@ class StorageBridge(
             val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
             val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
             try {
-                val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+                val scaled = decoded.scale(targetW, targetH)
                 if (scaled !== decoded) decoded.recycle()
                 scaled
             } catch (_: OutOfMemoryError) {
@@ -1926,10 +1924,10 @@ class StorageBridge(
 
         // Record output hash so future runs skip re-compressing it.
         sha256Full(finalTarget)?.let { outHash ->
-            squeezeHistoryPrefs.edit().putString(outHash, "compressed").apply()
+            squeezeHistoryPrefs.edit {putString(outHash, "compressed")}
         }
         sourceHash?.let {
-            squeezeHistoryPrefs.edit().putString(it, "processed").apply()
+            squeezeHistoryPrefs.edit {putString(it, "processed")}
         }
 
         return mapOf(
@@ -2080,8 +2078,8 @@ class StorageBridge(
                 return@execute
             }
 
-            sha256Full(finalTarget)?.let { squeezeHistoryPrefs.edit().putString(it, "video_compressed").apply() }
-            sourceHash?.let { squeezeHistoryPrefs.edit().putString(it, "video_processed").apply() }
+            sha256Full(finalTarget)?.let { squeezeHistoryPrefs.edit {putString(it, "video_compressed")} }
+            sourceHash?.let { squeezeHistoryPrefs.edit {putString(it, "video_processed")} }
 
             mainHandler.post {
                 result.success(
@@ -2276,11 +2274,12 @@ class StorageBridge(
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(file.absolutePath)
-            val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                retriever.getScaledFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 480)
-            } else {
-                retriever.getFrameAtTime(0L)
-            } ?: return null
+            val frame = retriever.getScaledFrameAtTime(
+                0L,
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                480,
+                480
+            ) ?: return null
             val baos = ByteArrayOutputStream()
             frame.compress(Bitmap.CompressFormat.JPEG, 75, baos)
             frame.recycle()
@@ -2299,7 +2298,7 @@ class StorageBridge(
     private fun deleteSafUri(uriStr: String): Boolean {
         if (uriStr.isBlank()) return false
         return try {
-            DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(uriStr))
+            DocumentsContract.deleteDocument(context.contentResolver, uriStr.toUri())
         } catch (_: Throwable) {
             false
         }
@@ -2449,7 +2448,7 @@ class StorageBridge(
     }
 
     private fun trashMedia(uriStrings: List<String>, result: MethodChannel.Result) {
-        val uris = uriStrings.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+        val uris = uriStrings.mapNotNull { runCatching { it.toUri() }.getOrNull() }
         if (uris.isEmpty()) {
             result.success(false)
             return
@@ -2484,7 +2483,7 @@ class StorageBridge(
 
     private fun scanSafFolder(treeUriStr: String, exclusions: List<String>): List<Map<String, Any>> {
         if (treeUriStr.isBlank()) return emptyList()
-        val treeUri = Uri.parse(treeUriStr)
+        val treeUri = treeUriStr.toUri()
         val out = mutableListOf<Map<String, Any>>()
         val stack = ArrayDeque<String>()
         stack.add(DocumentsContract.getTreeDocumentId(treeUri))

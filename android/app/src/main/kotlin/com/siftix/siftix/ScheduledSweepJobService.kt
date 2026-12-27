@@ -13,6 +13,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.edit
 import org.json.JSONArray
 import java.util.concurrent.Executors
 
@@ -39,11 +40,11 @@ class ScheduledSweepJobService : JobService() {
                 )
                 val totalBytes = matches.sumOf { (it["sizeBytes"] as? Long) ?: 0L }
 
-                prefs.edit()
-                    .putLong(KEY_LAST_RUN_MS, System.currentTimeMillis())
-                    .putInt(KEY_LAST_COUNT, matches.size)
-                    .putLong(KEY_LAST_BYTES, totalBytes)
-                    .apply()
+                prefs.edit {
+                    putLong(KEY_LAST_RUN_MS, System.currentTimeMillis())
+                    putInt(KEY_LAST_COUNT, matches.size)
+                    putLong(KEY_LAST_BYTES, totalBytes)
+                }
 
                 TuyaHomeWidgetProvider.updateAll(applicationContext)
 
@@ -109,15 +110,13 @@ class ScheduledSweepJobService : JobService() {
             }
         }
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            nm.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "Scheduled Storage Scans",
-                    NotificationManager.IMPORTANCE_LOW
-                )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                "Scheduled Storage Scans",
+                NotificationManager.IMPORTANCE_LOW
             )
-        }
+        )
         val launch = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("shortcut_action", "review")
@@ -133,12 +132,7 @@ class ScheduledSweepJobService : JobService() {
         } else {
             "${bytes / 1024L} KB"
         }
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            android.app.Notification.Builder(this, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            android.app.Notification.Builder(this)
-        }
+        val builder = android.app.Notification.Builder(this, CHANNEL_ID)
         nm.notify(
             NOTIFICATION_ID,
             builder
@@ -182,10 +176,10 @@ class ScheduledSweepJobService : JobService() {
                 obj.put("extensions", JSONArray(exts))
                 rulesArray.put(obj)
             }
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                .putString(KEY_EXCLUSIONS, JSONArray(exclusions).toString())
-                .putString(KEY_CUSTOM_RULES, rulesArray.toString())
-                .apply()
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+                putString(KEY_EXCLUSIONS, JSONArray(exclusions).toString())
+                putString(KEY_CUSTOM_RULES, rulesArray.toString())
+            }
         }
 
         fun getStatus(context: Context): Map<String, Any> {
@@ -210,11 +204,11 @@ class ScheduledSweepJobService : JobService() {
             requireCharging: Boolean
         ): Boolean {
             val safeHours = intervalHours.coerceAtLeast(1)
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                .putBoolean(KEY_ENABLED, enabled)
-                .putInt(KEY_INTERVAL_HOURS, safeHours)
-                .putBoolean(KEY_CHARGING, requireCharging)
-                .apply()
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+                putBoolean(KEY_ENABLED, enabled)
+                putInt(KEY_INTERVAL_HOURS, safeHours)
+                putBoolean(KEY_CHARGING, requireCharging)
+            }
 
             val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
             if (!enabled) {

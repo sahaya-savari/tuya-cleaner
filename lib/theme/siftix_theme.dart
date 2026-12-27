@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Single constant so the display name can be changed globally in one edit.
 const String kAppName = 'Tuya';

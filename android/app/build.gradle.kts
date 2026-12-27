@@ -40,7 +40,8 @@ if (!hasReleaseSigning) {
 
 android {
     namespace = "com.siftix.siftix"
-    compileSdk = flutter.compileSdkVersion
+    // AndroidX Core 1.20.0 requires API 37 to compile; runtime support remains API 28+.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -122,7 +123,12 @@ dependencies {
     implementation("androidx.media3:media3-transformer:$media3Version")
     implementation("androidx.media3:media3-effect:$media3Version")
     implementation("androidx.media3:media3-common:$media3Version")
+    implementation("androidx.core:core:1.20.0")
+    // Resolve Media3's transitive Guava to the release fixed for GHSA-xxph-c9ww-hj94.
+    implementation("com.google.guava:guava:33.8.0-android")
+    // 1.2.0 requires API 29; keep 1.1.0 to preserve the app's API 28 support floor.
+    //noinspection GradleDependency
     implementation("androidx.heifwriter:heifwriter:1.1.0")
-    implementation("androidx.exifinterface:exifinterface:1.4.1")
+    implementation("androidx.exifinterface:exifinterface:1.4.2")
     testImplementation("junit:junit:4.13.2")
 }

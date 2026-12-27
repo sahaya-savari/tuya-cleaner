@@ -127,13 +127,7 @@ object PathSafety {
 
     fun isSymlink(file: File): Boolean {
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Files.isSymbolicLink(file.toPath())
-            } else {
-                val canon = file.canonicalFile
-                val abs = file.absoluteFile
-                canon != abs
-            }
+            Files.isSymbolicLink(file.toPath())
         } catch (_: Exception) {
             true
         }

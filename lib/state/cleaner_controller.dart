@@ -200,8 +200,9 @@ class CleanerController extends ChangeNotifier {
 
   Future<void> setThemeModePreference(String value) async {
     if (!const {'system', 'light', 'dark'}.contains(value) ||
-        value == _themeModePreference)
+        value == _themeModePreference) {
       return;
+    }
     _themeModePreference = value;
     notifyListeners();
     try {
@@ -895,8 +896,9 @@ class CleanerController extends ChangeNotifier {
         );
         final parts = <String>[];
         if (trashedCount > 0) parts.add('$trashedCount trashed');
-        if (delRes.deletedCount > 0)
+        if (delRes.deletedCount > 0) {
           parts.add('${delRes.deletedCount} deleted');
+        }
         if (delRes.failedPaths.isNotEmpty) {
           parts.add('${delRes.failedPaths.length} failed');
         }

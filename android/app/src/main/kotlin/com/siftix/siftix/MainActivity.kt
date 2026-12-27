@@ -4,7 +4,6 @@ import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
-import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -20,6 +19,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         pendingShortcutAction = intent?.getStringExtra("shortcut_action")
+        reportShortcutUsed(pendingShortcutAction)
         storageBridge = StorageBridge(applicationContext, this)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -59,6 +59,7 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.getStringExtra("shortcut_action")?.let { action ->
+            reportShortcutUsed(action)
             val ch = shortcutChannel
             if (ch != null) {
                 ch.invokeMethod("onShortcutAction", action)
@@ -68,8 +69,17 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun reportShortcutUsed(action: String?) {
+        val shortcutId = when (action) {
+            "onetap" -> "onetap"
+            "swiper" -> "swiper"
+            "appcontrol" -> "appcontrol"
+            else -> null
+        } ?: return
+        getSystemService(ShortcutManager::class.java)?.reportShortcutUsed(shortcutId)
+    }
+
     private fun registerDynamicShortcuts() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return
         try {
             val sm = getSystemService(ShortcutManager::class.java) ?: return
             val icon = Icon.createWithResource(this, applicationInfo.icon)

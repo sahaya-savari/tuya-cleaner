@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/native_storage_bridge.dart';
 import '../theme/siftix_theme.dart';

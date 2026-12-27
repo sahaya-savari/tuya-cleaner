@@ -35,15 +35,13 @@ class UninstallWatcherReceiver : BroadcastReceiver() {
         val leftoverBytes = if (hasVisibleLeftover) PathSafety.safeDirSize(mediaLeftover) else 0L
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            nm.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "Uninstall Leftover Alerts",
-                    NotificationManager.IMPORTANCE_LOW
-                )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                "Uninstall Leftover Alerts",
+                NotificationManager.IMPORTANCE_LOW
             )
-        }
+        )
 
         val launch = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -63,12 +61,7 @@ class UninstallWatcherReceiver : BroadcastReceiver() {
             "Tap to scan Android/data & media for leftover files."
         }
 
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            android.app.Notification.Builder(context, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            android.app.Notification.Builder(context)
-        }
+        val builder = android.app.Notification.Builder(context, CHANNEL_ID)
         val notification = builder
             .setSmallIcon(R.drawable.ic_stat_tuya)
             .setContentTitle("Uninstalled: $pkg")

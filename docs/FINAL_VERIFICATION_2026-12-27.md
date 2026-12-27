@@ -1,36 +1,51 @@
 # Final Verification — 2026-12-27
 
-This report supersedes older test counts and device statements in historical reports for the current audit branch.
+This report records the current audit branch at source version `1.0.5+2005`. It supersedes older test counts and device statements in historical reports.
 
-## Checks run
+## Automated checks
 
 | Check | Result |
 |---|---|
-| Flutter test suite, Flutter 3.50.4 / Dart 3.14.4 | **Pass — 35 tests** |
-| Flutter analyzer with informational notices non-fatal | **Pass — zero errors; 32 infos** |
-| Dart format check for `lib/` and `test/` | **Pass — 32 files checked, zero changed** |
-| Android debug APK build | **Pass** |
-| Kotlin Android unit tests, Gradle `--rerun-tasks` | **Pass — `:app:testDebugUnitTest` completed successfully; all 61 Gradle tasks executed** |
-| Android lint | **Blocked — Gradle could not resolve AndroidX test and Robolectric artifacts because `dl.google.com` DNS was unavailable** |
+| Flutter tests, Flutter 3.50.4 / Dart 3.14.4 | **Pass — 35 tests** |
+| Flutter analyzer (`flutter analyze --no-pub`) | **Pass — no issues found** |
+| Dart formatting (`lib/` and `test/`) | **Pass — 32 files checked, no changes needed** |
+| Kotlin Android unit tests (`:app:testDebugUnitTest`) | **Pass — 27 tests** |
+| Android lint (`:app:lintDebug`) | **Pass — no issues found** |
+| Android debug build (`:app:assembleDebug`) | **Pass** |
 | `git diff --check` | **Pass** |
 
-The release signing guard was checked without credentials. `:app:packageRelease` failed with the expected production-keystore error before producing a release artifact.
+The release signing guard was checked without production credentials. Release packaging fails closed before creating an artifact. A production-signed APK is not available from this workspace.
 
-## Emulator check
+## Device checks
 
-The built debug APK was installed on the API 37 emulator and launched. The first startup capture showed an Android system “Digital Wellbeing isn’t responding” dialog. After choosing Wait, Tuya rendered its Home screen and remained the resumed app. The checked log window contained no Tuya fatal exception or Flutter error. This emulator check does not establish physical-device, OEM, permission, codec, scheduled-notification, or reboot behavior.
+| Device | Build | Result |
+|---|---|---|
+| OnePlus CPH2569, Android 15 / API 35, 1080×2412, 360 dp, font scale 1.15 | `1.0.5+2005`, code 2005 | **Pass:** installed package and workspace APK have identical SHA-256; app launched and remained foregrounded |
+| Android emulator, API 28 | `1.0.5+2005`, code 2005 | **Pass:** installed and launched |
+| Android emulator, API 37 | `1.0.5+2005`, code 2005 | **Pass:** installed and launched |
 
-## Artifact
+On the CPH2569, the four-step tour advanced through all pages and completed. Home, Clean, Schedule, and Settings rendered; a left swipe moved Home to Clean; holding the Clean tab opened its shortcut sheet. Settings showed Android 15 and device storage. The schedule screen described the background job as scan-and-notify only. Android reports `POST_NOTIFICATIONS` granted, but timed notification delivery was not tested. Recent logcat contained no matching fatal exception, ANR, or Flutter error.
 
-- File: `build/app/outputs/apk/debug/app-debug.apk`
-- Size: 221,148,022 bytes
-- SHA-256: `FE471A8ECFA1DA52763FE5131279CB4EF396ED8D594406CBD2AC420E19B726B8`
-- Type: debug-signed verification APK; not suitable as a production release
+No cleanup scan or deletion was run against personal files. This device pass therefore does not verify scan results, Trash behavior, cleanup result counts, or destructive flows. Screenshots and UI hierarchy captures are local under ignored `build/` output and are not committed.
 
-## Still open
+## Artifact identity
 
-- Physical-device coverage across supported Android versions and OEMs.
-- Original production signing key fingerprint and upgrade continuity.
-- Synthetic image/video codec fixtures, notification timing, widget actions, reboot, Shizuku and low-space journeys on hardware.
-- Dependency and secret scanning.
-- Android lint after Google Maven DNS/network access is restored.
+- File: `build/app/outputs/flutter-apk/app-debug.apk`
+- Size: 180,352,169 bytes
+- SHA-256: `270272315EC6F64FB4820A6C16997830C1451D0476AAD429E2181739D10E79C2`
+- Package: `com.siftix.siftix`
+- Version: `1.0.5`, code `2005`; min SDK 28, target SDK 36, compile SDK 37
+- Signing: debug certificate; this is not a production release artifact
+- Physical install comparison: pulled `base.apk` on CPH2569 had the same size and SHA-256 as the workspace APK
+
+## Dependency and secret checks
+
+- OSV scan: **56 hosted Pub packages and 109 Maven runtime artifacts; zero findings** after raising Guava to `33.8.0-android` to address the earlier advisory.
+- `detect-secrets` 1.5.0: **three false positives only** (Flutter revision metadata and Xcode scheme identifiers); no actual secret was identified.
+
+## Remaining release gates
+
+- Production signing key fingerprint and upgrade continuity are not verified; release remains **NOT READY**.
+- Physical testing covered launch, navigation, tour, and shortcuts only. Synthetic cleanup, Trash cancellation/partial failure, Shizuku, revoked permissions, reboot, low storage, media codecs, and widget actions remain unverified on hardware.
+- Scheduled notification delivery was not waited for or asserted. Large text scales, TalkBack, and the full supported Android/OEM matrix remain open.
+- Gradle/AGP still emits toolchain deprecation/configuration notices even though Android lint reports no issues.

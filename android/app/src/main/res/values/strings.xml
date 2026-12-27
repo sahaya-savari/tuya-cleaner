@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tuya_widget_title">Tuya Cleaner</string>
+    <string name="tuya_widget_calculating">Calculating free space…</string>
+    <string name="tuya_widget_scan">Scan</string>
+    <string name="tuya_widget_review">Review</string>
+</resources>

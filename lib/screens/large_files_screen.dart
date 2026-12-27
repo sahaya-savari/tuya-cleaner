@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/cleaner_modules.dart';
 import '../services/native_storage_bridge.dart';
@@ -195,7 +195,7 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (!mounted || confirmed != true) return;
 
     final safePaths = _selected
         .where((p) => !widget.controller.isPathProtected(p))
@@ -231,6 +231,7 @@ class _LargeFilesScreenState extends State<LargeFilesScreen>
             'Moved ${safePaths.length} item(s) to Trash (${_fmtBytes(bytes)}).';
       });
       await _load();
+      if (!mounted) return;
       await showCleanupResultSheet(
         context,
         CleanupOutcome(

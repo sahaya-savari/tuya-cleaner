@@ -151,3 +151,9 @@ Audit baseline is the clean local checkout at `d595d5d2a27d589a4db1498ef9f24ac82
 - **Test:** Pending.
 - **Result:** Not run.
 - **Remaining risk:** Keep replacement disabled for HEIC; do not claim universal metadata preservation.
+
+## Follow-up verification — 2026-12-27
+
+This section supersedes the original TUYA-QA-001 result above for launch and basic navigation evidence. Version `1.0.5+2005` was installed and launched on a OnePlus CPH2569 / Android 15 / API 35; the pulled installed APK matched the local artifact by SHA-256. The four-step tour, Home/Clean/Schedule/Settings, Home-to-Clean swipe, and Clean long-press shortcuts passed. API 28 and API 37 emulator install/launch checks also passed. No cleanup or deletion was performed against personal files.
+
+The following TUYA-QA-001 scope remains open: disposable-file cleanup and Trash behavior, permission edge cases, Shizuku, reboot, codecs, widgets, notification delivery, TalkBack, large text scales, and the full Android/OEM matrix. Android lint now passes, and OSV found zero findings across 56 Pub packages and 109 Maven artifacts; the secret scan had three reviewed metadata/identifier false positives and no actual secret. See [final verification](../FINAL_VERIFICATION_2026-12-27.md) for command-level evidence.

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'screens/app_control_screen.dart';
@@ -253,7 +253,8 @@ class _SiftixShellState extends State<_SiftixShell> {
               ),
             );
             await controller.markFeatureTourSeen();
-            if (start == true && mounted) await showFeatureTour(context);
+            if (!context.mounted) return;
+            if (start == true) await showFeatureTour(context);
           });
         }
         if (_lastTab != controller.activeTab) {

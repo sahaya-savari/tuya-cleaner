@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/cleaner_modules.dart';
 import '../models/storage_models.dart';
@@ -236,8 +236,9 @@ class DevicesSettingsScreen extends StatelessWidget {
                         DropdownMenuItem(value: 'dark', child: Text('Dark')),
                       ],
                       onChanged: (value) {
-                        if (value != null)
+                        if (value != null) {
                           controller.setThemeModePreference(value);
+                        }
                       },
                     ),
                   ),

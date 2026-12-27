@@ -1,6 +1,6 @@
 # Production Security and Reliability Audit
 
-> Follow-up verification from 2026-12-27 is recorded in [FINAL_VERIFICATION_2026-12-27.md](../FINAL_VERIFICATION_2026-12-27.md). It adds an API 37 emulator launch and refreshed automated checks; it does not close physical-device or release-signing gates.
+> The 2026-12-26 findings below are the original audit record. Follow-up verification for source version `1.0.5+2005` is in [FINAL_VERIFICATION_2026-12-27.md](../FINAL_VERIFICATION_2026-12-27.md): API 28/37 emulator launches, a byte-matched OnePlus CPH2569 / API 35 install, clean lint, and dependency/secret scans. Production signing and deeper hardware journeys remain open.
 
 **Status:** CONDITIONAL — release blockers remain  
 **Audit date:** 2026-12-26  
@@ -8,7 +8,9 @@
 **Requested baseline:** `b189b0e` (present in local history)  
 **Inspected starting HEAD:** `d595d5d2a27d589a4db1498ef9f24ac82585d5e8`  
 **Working branch:** `codex/production-audit-fixes-2026-12-26`  
-**App identity:** `com.siftix.siftix`, package `siftix`, source version `1.0.0+1`
+**App identity at original audit:** `com.siftix.siftix`, package `siftix`, source version `1.0.0+1`
+
+**Follow-up source version:** `1.0.5+2005`
 
 ## Scope and evidence
 
@@ -39,7 +41,7 @@ Reviewed Flutter screens, models, controller, native bridge, Kotlin storage and 
 - Shizuku remains optional. The scheduled `JobService` scans and notifies; it does not delete.
 - Update fetch is HTTPS to GitHub Releases and uses semantic version comparison in Dart.
 
-## Release blockers
+## Release blockers at the original audit cutoff
 
 1. No production signing material was available for certificate fingerprint verification, signed release build, or upgrade-install test.
 2. No current-source Android device run was performed. The provided device screenshots predate the checked-out source.
@@ -48,3 +50,11 @@ Reviewed Flutter screens, models, controller, native bridge, Kotlin storage and 
 5. Dependency vulnerability and secret scans, lint, and CI workflow execution were not run in this local audit.
 
 See [ISSUE_TRACKER.md](ISSUE_TRACKER.md), [TEST_MATRIX.md](TEST_MATRIX.md), and [RELEASE_READINESS.md](RELEASE_READINESS.md) for exact next checks.
+
+## 2026-12-27 follow-up status
+
+- Android lint now passes with no issues; Flutter analyzer reports no issues; 35 Flutter and 27 Kotlin tests pass.
+- OSV scans found zero findings across 56 Pub packages and 109 Maven runtime artifacts. Guava was updated to `33.8.0-android` after an advisory was identified in the earlier dependency graph.
+- `detect-secrets` identified three false positives in Flutter revision metadata and Xcode scheme identifiers; no actual secret was found.
+- Current version `1.0.5+2005` launched on API 28 and API 37 emulators and on OnePlus CPH2569 / Android 15 / API 35. The phone check covered the tour and navigation only, and its installed APK matched the local debug APK byte for byte.
+- Production signing, upgrade continuity, destructive cleanup, codec fixtures, Shizuku, reboot, timed notifications, and widget device journeys remain open.

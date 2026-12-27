@@ -9,6 +9,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.net.toUri
 import java.util.ArrayDeque
 
 /**
@@ -175,7 +176,7 @@ class CacheClearAccessibilityService : AccessibilityService() {
         private fun openAppInfo(context: Context, packageName: String) {
             val intent = Intent(
                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.parse("package:$packageName")
+                "package:$packageName".toUri()
             ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }

@@ -1,15 +1,19 @@
 # Android Compatibility Matrix
 
-No device claim below is inferred from compile success. The supplied Android 15 / API 35 OnePlus CPH2569 screenshots are historical. The current branch also launched on an API 37 emulator; see [final verification](../FINAL_VERIFICATION_2026-12-27.md). This does not replace physical-device testing.
+Only rows marked as tested have live install/launch evidence for the current source version `1.0.5+2005`. Launch and navigation smoke checks do not establish cleanup or full OS compatibility.
 
-| Android version | API | Current-source physical test | Needed checks |
+| Android version | API | Current-source evidence | Remaining checks |
 |---|---:|---|---|
+| Android 9 emulator | 28 | Installed and launched version 1.0.5 | Storage permissions, SAF, MediaStore, cleanup and lifecycle journeys |
 | Android 11 | 30 | Not run | Scoped storage, media permissions, SAF, app-specific cache behavior |
-| Android 12 / 12L | 31 / 32 | Not run | Shizuku authorization, media store, notification channel behavior |
+| Android 12 / 12L | 31 / 32 | Not run | Shizuku authorization, MediaStore, notification channel behavior |
 | Android 13 | 33 | Not run | Granular media permissions, notification permission, Trash request |
 | Android 14 | 34 | Not run | Selected-photo access and partial media grants |
-| Android 15 | 35 | Historical screenshots only, commit `b189b0e` | Re-run all current destructive paths and recapture private states locally |
+| Android 15 OnePlus CPH2569 | 35 | Installed APK byte-matched; launched; tour, tabs, swipe navigation, and Clean long-press shortcuts checked | Cleanup with disposable fixtures, OEM permission edges, codecs, reboot, notification delivery, widgets, Shizuku |
 | Android 16 | 36 | Not run | Permission, background execution, storage, and UI compatibility |
+| Android emulator | 37 | Installed and launched version 1.0.5 | Full behavior and device-specific compatibility |
+
+The CPH2569 reports 1080×2412 physical resolution, 360 dp logical width, and font scale 1.15. The Settings screen exposed Android 15 and the expected device identity. `POST_NOTIFICATIONS` is granted; no timed notification was awaited. The exact physical install matched `build/app/outputs/flutter-apk/app-debug.apk` by SHA-256.
 
 ## Required device configurations
 

@@ -22,13 +22,13 @@ Cleanup remains review-first. Android permissions and storage-provider capabilit
 
 ## Current verification
 
-The latest local verification on the audit branch reports:
+The current audit branch is version `1.0.5+2005`. Latest verification reports:
 
-- Flutter: **35 tests passed**; analyzer has no errors and 32 informational notices, mostly Material import deprecations.
-- Dart formatting: `lib/` and `test/` checked with no files needing formatting.
-- Android: debug APK build and Kotlin unit-test task succeeded.
-- Emulator: API 37 installed and launched the app; the home screen rendered and no Tuya crash was found in the checked logs.
-- Physical-device, release-signing continuity, full Android-version matrix, timed notification delivery, and codec fixture checks remain open.
+- Flutter: **35 tests passed**; `flutter analyze --no-pub` reports no issues; formatting check passed for 32 Dart files.
+- Android: **27 Kotlin tests passed**, lint reports no issues, and the debug APK builds successfully.
+- Devices: the exact APK was installed and launched on a OnePlus CPH2569 (Android 15 / API 35), plus API 28 and API 37 emulators. The physical install matches the workspace APK byte for byte. The tour, main tabs, swipe navigation, and Clean long-press shortcuts were exercised.
+- Security checks: OSV found no advisories in 56 Pub packages and 109 Maven runtime artifacts; the secret scan reported only three metadata/identifier false positives.
+- Still open: production signing and upgrade continuity, destructive cleanup journeys on disposable fixtures, timed notification delivery, codec and Shizuku hardware checks, accessibility stress checks, and the complete Android/OEM matrix.
 
 See [the final verification report](docs/FINAL_VERIFICATION_2026-12-27.md), [UI/UX implementation report](docs/UI_UX_IMPLEMENTATION_REPORT.md), [test matrix](docs/audit/TEST_MATRIX.md), [security audit](docs/audit/PRODUCTION_SECURITY_AUDIT.md), and [release readiness](docs/audit/RELEASE_READINESS.md) for detail. Historical reports are labeled where their evidence describes an older source checkpoint.
 
