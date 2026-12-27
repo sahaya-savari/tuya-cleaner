@@ -1080,6 +1080,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
 
     final deleted = <String>[];
     final failed = <String>[];
+    var deletedBytes = 0;
     for (final f in targets) {
       final uri = '${f['uri']}';
       final name = '${f['name']}';
@@ -1095,12 +1096,13 @@ class _ModulesPanelState extends State<ModulesPanel> {
         failed.add('$name (protected)');
         continue;
       }
-      final ok = await _bridge.deleteSafUri(
+      final deleteResult = await _bridge.deleteSafUri(
         uri,
         exclusions: _exclusionsFor('storageAnalyzer'),
       );
-      if (ok) {
+      if (deleteResult.ok) {
         deleted.add(uri);
+        deletedBytes += deleteResult.deletedBytes;
       } else {
         failed.add(name);
       }
@@ -1120,7 +1122,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
         trashed: 0,
         skipped: 0,
         failed: failed.length,
-        bytesFreed: 0,
+        bytesFreed: deletedBytes,
       ),
       title: 'SAF cleanup result',
     );

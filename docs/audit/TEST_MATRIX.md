@@ -62,6 +62,18 @@ See [final verification](../FINAL_VERIFICATION_2026-12-27.md), [compatibility ma
 
 Final APK SHA-256: `2B861F6A440DDE69520DDE6B63FA23F439C09EF14C025B845E47674E698B2E7F`; installed OnePlus base APK matched.
 
+## 2026-12-28 SAF deletion result follow-up
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Flutter tests | Pass: 42 tests | Includes native SAF delete response parsing, provider byte count propagation, and unsupported-plugin fallback |
+| Flutter analysis | Pass | No issues found |
+| Android unit tests | Pass: 32 tests | `:app:testDebugUnitTest`; XML reports show 0 failures and 0 errors. Non-incremental/in-process compiler flags were needed for the local Windows Kotlin cache issue. |
+| Android lint | Pass with 7 warnings | Forced `:app:lintDebug`; the local property path was temporarily escaped and restored after the run. |
+| Android debug APK | Pass | 208,010,714 bytes; SHA-256 `548660F570BCEEDAA46F68D855AD08D158263BEA737254431DC1EB1D9C7AE122`; version 1.0.5 / code 2005 |
+| Realme RMX2001, Android 11 / API 30 | Install pass | Installed in place without clearing app data; pulled `base.apk` SHA-256 exactly matches the local artifact. The screen was locked, so visible launch and route checks were not performed. |
+| SAF deletion bytes | Source and Flutter contract verified | Android queries provider size before successful document deletion; physical provider result, cancellation, and stale/unknown size behavior remain unverified. Reported bytes are provider metadata, not measured filesystem blocks. |
+
 | Realme RMX2001, Android 11 / API 30 | Pass for install, launch, read-only routes | Permission gate and duplicate scan; Clean hub, AppControl, schedule dialog, light/dark Settings | No delete/trash/compression; personal files untouched |
 | Android emulator, API 37, final APK | Pass | Install, launch, rendered Home | No destructive feature journeys |
 

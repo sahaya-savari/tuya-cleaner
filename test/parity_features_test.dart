@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:siftix/models/cleaner_modules.dart';
 import 'package:siftix/services/native_storage_bridge.dart';
@@ -349,7 +350,10 @@ void main() {
       expect(await bridge.requestRuntimePermissions(), isEmpty);
       expect((await bridge.listLargeVideos()).supported, false);
       expect(await bridge.getVideoThumbnail('/x.mp4'), isNull);
-      expect(await bridge.deleteSafUri('content://doc/1'), false);
+      expect(await bridge.deleteSafUri('content://doc/1'), (
+        ok: false,
+        deletedBytes: 0,
+      ));
       expect(await bridge.trashMediaByPaths(const ['/a.jpg']), false);
       expect(
         await bridge.syncSchedulerConfig(
@@ -366,6 +370,25 @@ void main() {
       expect(await bridge.cancelDuplicateScan(), false);
     },
   );
+
+  test('SAF delete result preserves provider-reported bytes', () async {
+    const channel = MethodChannel('tuya.test/saf-delete');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          expect(call.method, 'deleteSafUri');
+          return {'ok': true, 'deletedBytes': 4096};
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+
+    final result = await NativeStorageBridge(channel: channel).deleteSafUri(
+      'content://provider/document/primary%3ADownload%2Ffixture.txt',
+    );
+    expect(result.ok, isTrue);
+    expect(result.deletedBytes, 4096);
+  });
 
   test(
     'DuplicateProgress, fileMeta and DeleteResult.skippedChanged parse cleanly',

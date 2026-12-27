@@ -2606,10 +2606,13 @@ class StorageBridge(
         }
     }
 
-    private fun deleteSafUri(uriStr: String, exclusions: List<String>): Boolean {
-        if (uriStr.isBlank()) return false
+    private fun deleteSafUri(uriStr: String, exclusions: List<String>): Map<String, Any> {
+        if (uriStr.isBlank()) return mapOf("ok" to false, "deletedBytes" to 0L)
         return try {
             val uri = uriStr.toUri()
+            if (uri.scheme != "content" || !DocumentsContract.isDocumentUri(context, uri)) {
+                return mapOf("ok" to false, "deletedBytes" to 0L)
+            }
             val docId = DocumentsContract.getDocumentId(uri)
             val relativePath = docId.substringAfter(':', docId)
                 .replace('\\', '/')
@@ -2618,9 +2621,26 @@ class StorageBridge(
             if (relativePath.isBlank() ||
                 PathSafety.isExcluded(relativePath, effectiveExclusions) ||
                 PathSafety.isExcluded(docId, effectiveExclusions)
-            ) false else DocumentsContract.deleteDocument(context.contentResolver, uri)
+            ) {
+                mapOf("ok" to false, "deletedBytes" to 0L)
+            } else {
+                val sizeBytes = context.contentResolver.query(
+                    uri,
+                    arrayOf(DocumentsContract.Document.COLUMN_SIZE),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                        if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex).coerceAtLeast(0L) else 0L
+                    } else 0L
+                } ?: 0L
+                val deleted = DocumentsContract.deleteDocument(context.contentResolver, uri)
+                mapOf("ok" to deleted, "deletedBytes" to if (deleted) sizeBytes else 0L)
+            }
         } catch (_: Throwable) {
-            false
+            mapOf("ok" to false, "deletedBytes" to 0L)
         }
     }
 

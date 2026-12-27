@@ -737,18 +737,21 @@ class NativeStorageBridge {
     }
   }
 
-  Future<bool> deleteSafUri(
+  Future<({bool ok, int deletedBytes})> deleteSafUri(
     String uri, {
     List<String> exclusions = const [],
   }) async {
     try {
-      return (await _channel.invokeMethod<bool>('deleteSafUri', {
-            'uri': uri,
-            'exclusions': exclusions,
-          })) ??
-          false;
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'deleteSafUri',
+        {'uri': uri, 'exclusions': exclusions},
+      );
+      return (
+        ok: raw?['ok'] == true,
+        deletedBytes: (raw?['deletedBytes'] as num?)?.toInt() ?? 0,
+      );
     } catch (_) {
-      return false;
+      return (ok: false, deletedBytes: 0);
     }
   }
 
