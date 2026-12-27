@@ -60,4 +60,7 @@ See [final verification](../FINAL_VERIFICATION_2026-12-27.md), [compatibility ma
 | Compact module diagnostics | Diagnostics starts collapsed and leaves tool list visible | Pass on OnePlus CPH2569 |
 | Navigation labels at 1.15 text scale | All four main labels fit | Pass on OnePlus CPH2569 |
 
-Final APK SHA-256: `2B861F6A440DDE69520DDE6B63FA23F439C09EF14C025B845E47674E698B2E7F`; installed OnePlus base APK matched. Final-build API 37 emulator verification was interrupted and remains pending.
+Final APK SHA-256: `2B861F6A440DDE69520DDE6B63FA23F439C09EF14C025B845E47674E698B2E7F`; installed OnePlus base APK matched.
+
+| Realme RMX2001, Android 11 / API 30 | Pass for install, launch, read-only routes | Permission gate and duplicate scan; Clean hub, AppControl, schedule dialog, light/dark Settings | No delete/trash/compression; personal files untouched |
+| Android emulator, API 37, final APK | Pass | Install, launch, rendered Home | No destructive feature journeys |
