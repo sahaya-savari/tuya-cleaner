@@ -84,13 +84,15 @@ class PathSafetyTest {
         val storage = tempFolder.newFolder("storage")
         tempFolder.newFolder("storage/ABCD-1234")
         tempFolder.newFolder("storage/ef01-2345")
+        tempFolder.newFolder("storage/DEAD-BEEF")
         tempFolder.newFolder("storage/emulated")
         tempFolder.newFolder("storage/self")
         tempFolder.newFolder("storage/not-a-volume")
 
         val roots = PathSafety.androidRootsForMountedStorageVolumes(
             storage,
-            File(storage, "ABCD-1234").absolutePath
+            File(storage, "ABCD-1234").absolutePath,
+            setOf(File(storage, "ABCD-1234").absolutePath, File(storage, "ef01-2345").absolutePath)
         )
 
         assertEquals(

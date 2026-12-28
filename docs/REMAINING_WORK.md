@@ -44,6 +44,6 @@ Automated checks, exact artifact identity, and current device evidence are recor
 
 ## 2026-12-28 Corpse Finder removable-volume coverage
 
-- Corpse Finder's standard scan now includes mounted removable roots when the app has direct path access. The Shizuku user service adds only non-symlink UUID-style directories directly under `/storage`, then scopes its Android/data, obb, and media scan/delete roots beneath those volumes. This also extends the service's per-app cache inventory to those roots.
+- Corpse Finder's standard scan now includes mounted removable roots when the app has direct path access. The Shizuku user service adds only non-symlink UUID-style directories directly under `/storage` that also appear in `/proc/self/mountinfo`, then scopes its Android/data, obb, and media scan/delete roots beneath those volumes. This also extends the service's per-app cache inventory to those roots.
 - Unit coverage verifies UUID root filtering and excludes `emulated`, `self`, malformed names, and the primary root. Android tests pass 44; lint passes with 0 errors and 8 warnings. Debug APK is installed and byte-matched on API 37 emulator.
 - No Shizuku service was started and no orphan fixture was created on removable storage. The privileged path and physical card behavior remain unverified.

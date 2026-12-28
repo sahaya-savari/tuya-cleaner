@@ -224,7 +224,7 @@ MediaStore Trash and permanent-delete consent path checks now include roots of m
 |---|---|---|
 | Android unit tests | Pass: 44 tests | Includes UUID-style storage root filtering; rejects `emulated`, `self`, malformed names, and primary root |
 | Android lint | Pass: 0 errors, 8 warnings | Forced full lint run |
-| Android debug build | Pass | 208,103,105 bytes; SHA-256 `BE5C54A206C045AD1D4D129E4C174FFC90BC0893AE8718563D8968DFF44A3A3F`; version 1.0.5+2005 |
+| Android debug build | Pass | 208,103,105 bytes; SHA-256 `65A9588AB697A8CB368C64EB20AE93ABC664668EE8123A4D2A013778396F2691`; version 1.0.5+2005 |
 | API 37 emulator | Install and identity pass | Pulled installed base APK hash matches the build. Shizuku and an SD orphan fixture were not exercised. |
 
-The standard Corpse Finder scan adds direct-access removable roots. Shizuku's existing Android/data, obb, and media service allowlist now includes UUID-style mounted volumes; package/cache scanning and deletion remain inside those roots. Physical card and privileged-operation verification remain pending.
+The standard Corpse Finder scan adds direct-access removable roots. Shizuku's existing Android/data, obb, and media service allowlist now includes UUID-style volumes confirmed in `/proc/self/mountinfo`; package/cache scanning and deletion remain inside those roots. Physical card and privileged-operation verification remain pending.

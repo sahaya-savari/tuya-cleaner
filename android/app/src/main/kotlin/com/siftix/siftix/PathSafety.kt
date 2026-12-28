@@ -126,9 +126,14 @@ object PathSafety {
     }
 
     /** Build Android/data, obb, and media roots only for mounted UUID-style volumes under /storage. */
-    fun androidRootsForMountedStorageVolumes(storageDirectory: File, primaryRoot: String): List<String> {
+    fun androidRootsForMountedStorageVolumes(
+        storageDirectory: File,
+        primaryRoot: String,
+        mountedVolumeRoots: Set<String>
+    ): List<String> {
         if (!storageDirectory.isDirectory || isSymlink(storageDirectory)) return emptyList()
         val primary = normalizePath(primaryRoot)
+        val mounted = mountedVolumeRoots.map(::normalizePath).toSet()
         val children = try {
             storageDirectory.listFiles()
         } catch (_: SecurityException) {
@@ -137,7 +142,7 @@ object PathSafety {
         return children.asSequence()
             .filter { it.isDirectory && !isSymlink(it) && STORAGE_VOLUME_ID.matches(it.name) }
             .map { normalizePath(it.absolutePath) }
-            .filter { it.isNotEmpty() && it != primary }
+            .filter { it.isNotEmpty() && it != primary && it in mounted }
             .flatMap { root ->
                 sequenceOf("$root/Android/data", "$root/Android/obb", "$root/Android/media")
             }

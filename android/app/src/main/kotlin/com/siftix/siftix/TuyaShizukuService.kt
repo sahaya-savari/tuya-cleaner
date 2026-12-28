@@ -26,9 +26,35 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
                 "/storage/emulated/0/Android/media"
             ) + PathSafety.androidRootsForMountedStorageVolumes(
                 File("/storage"),
-                base
+                base,
+                mountedStorageVolumeRoots()
             )
         ).distinct()
+    }
+
+    private fun mountedStorageVolumeRoots(): Set<String> {
+        val mountInfo = File("/proc/self/mountinfo")
+        val lines = try {
+            mountInfo.readLines()
+        } catch (_: Throwable) {
+            return emptySet()
+        }
+        return lines.mapNotNull { line ->
+            val fields = line.split(' ')
+            val rawMountPath = fields.getOrNull(4) ?: return@mapNotNull null
+            val mountPath = rawMountPath
+                .replace("\\040", " ")
+                .replace("\\011", "\t")
+                .replace("\\012", "\n")
+                .replace("\\134", "\\")
+            val normalized = PathSafety.normalizePath(mountPath)
+            val volumeName = File(normalized).name
+            if (normalized.startsWith("/storage/") && volumeName.matches(Regex("[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}"))) {
+                normalized
+            } else {
+                null
+            }
+        }.toSet()
     }
 
     override fun destroy() {

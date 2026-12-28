@@ -127,6 +127,6 @@ The release key is absent, so the build cannot establish the production certific
 
 ## 2026-12-28 Corpse Finder removable roots
 
-- Standard Corpse Finder now includes directly accessible mounted removable volumes. The Shizuku service discovers UUID-style `/storage` volume directories and confines package leftovers/cache scans and deletes to each volume's Android/data, obb, and media roots.
-- Android unit suite: **44 passed**; lint: **0 errors, 8 warnings**. APK `1.0.5+2005`, 208,103,105 bytes, SHA-256 `BE5C54A206C045AD1D4D129E4C174FFC90BC0893AE8718563D8968DFF44A3A3F`, installed and byte-matched on API 37 emulator.
+- Standard Corpse Finder now includes directly accessible mounted removable volumes. The Shizuku service discovers UUID-style `/storage` volume directories confirmed in `/proc/self/mountinfo` and confines package leftovers/cache scans and deletes to each volume's Android/data, obb, and media roots.
+- Android unit suite: **44 passed**; lint: **0 errors, 8 warnings**. APK `1.0.5+2005`, 208,103,105 bytes, SHA-256 `65A9588AB697A8CB368C64EB20AE93ABC664668EE8123A4D2A013778396F2691`, installed and byte-matched on API 37 emulator.
 - Shizuku was not started, and no removable orphan fixture or physical SD card was available. Release remains **NOT READY**.
