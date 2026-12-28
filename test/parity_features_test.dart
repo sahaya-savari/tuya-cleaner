@@ -343,6 +343,21 @@ void main() {
     expect(st.lastCount, 5);
   });
 
+  test('StorageVolumeInfo exposes removable-volume direct access state', () {
+    final volume = StorageVolumeInfo.fromMap({
+      'name': 'ABCD-1234',
+      'path': '/storage/ABCD-1234',
+      'totalBytes': 1000,
+      'usedBytes': 600,
+      'freeBytes': 400,
+      'isRemovable': true,
+      'directAccessAvailable': false,
+    });
+    expect(volume.isRemovable, isTrue);
+    expect(volume.directAccessAvailable, isFalse);
+    expect(volume.usedRatio, closeTo(0.6, 0.001));
+  });
+
   test(
     'New NativeStorageBridge methods degrade cleanly without plugin',
     () async {

@@ -125,6 +125,22 @@ object PathSafety {
         }.replace('\\', '/').trimEnd('/').ifEmpty { "/" }
     }
 
+    /** Resolve the shared-storage root from Context.getExternalFilesDirs() paths. */
+    fun sharedRootFromAppSpecificExternalPath(rawPath: String): String? {
+        val normalized = rawPath.trim().replace('\\', '/').trimEnd('/')
+        if (normalized.isEmpty()) return null
+        if (normalized.split('/').any { it == ".." }) return null
+        val lower = normalized.lowercase()
+        val marker = "/android/data/"
+        val markerIndex = lower.indexOf(marker)
+        if (markerIndex <= 0) return null
+        val tail = normalized.substring(markerIndex + marker.length).split('/')
+        if (tail.size < 2 || tail[0].isBlank() || !tail[1].equals("files", ignoreCase = true)) {
+            return null
+        }
+        return normalized.substring(0, markerIndex).trimEnd('/').ifEmpty { null }
+    }
+
     fun isSymlink(file: File): Boolean {
         return try {
             Files.isSymbolicLink(file.toPath())

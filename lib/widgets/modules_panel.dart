@@ -1737,9 +1737,13 @@ class _ModulesPanelState extends State<ModulesPanel> {
             (v) => _SimpleResultRow(
               title: '${v.name}${v.isRemovable ? ' (SD)' : ''}',
               subtitle:
-                  '${formatExactBytes(v.usedBytes)} / ${formatExactBytes(v.totalBytes)}',
-              trailing: '${formatExactBytes(v.freeBytes)} free',
-              onTap: () => _openStoragePath(v.path, reset: true),
+                  '${formatExactBytes(v.usedBytes)} / ${formatExactBytes(v.totalBytes)}${v.directAccessAvailable ? '' : ' · choose folder access to browse'}',
+              trailing: v.directAccessAvailable
+                  ? '${formatExactBytes(v.freeBytes)} free'
+                  : 'Choose folder',
+              onTap: () => v.directAccessAvailable
+                  ? _openStoragePath(v.path, reset: true)
+                  : _pickAndScanSafFolder(),
             ),
           ),
         ],

@@ -137,6 +137,7 @@ class StorageVolumeInfo {
     required this.usedBytes,
     required this.freeBytes,
     required this.isRemovable,
+    this.directAccessAvailable = true,
   });
 
   final String name;
@@ -145,6 +146,7 @@ class StorageVolumeInfo {
   final int usedBytes;
   final int freeBytes;
   final bool isRemovable;
+  final bool directAccessAvailable;
 
   double get usedRatio =>
       totalBytes > 0 ? (usedBytes / totalBytes).clamp(0.0, 1.0) : 0.0;
@@ -157,6 +159,7 @@ class StorageVolumeInfo {
       usedBytes: (map['usedBytes'] as num?)?.toInt() ?? 0,
       freeBytes: (map['freeBytes'] as num?)?.toInt() ?? 0,
       isRemovable: (map['isRemovable'] as bool?) ?? false,
+      directAccessAvailable: (map['directAccessAvailable'] as bool?) ?? true,
     );
   }
 }

@@ -1,4 +1,4 @@
-# Release Readiness
+﻿# Release Readiness
 
 Current automated checks and device evidence are recorded in [FINAL_VERIFICATION_2026-12-27.md](../FINAL_VERIFICATION_2026-12-27.md).
 
@@ -59,14 +59,14 @@ The release key is absent, so the build cannot establish the production certific
 
 ## 2026-12-28 large-text layout continuation
 
-- Flutter suite: **43 tests passed**; analyzer clean. A new widget case checks Home, Clean, Schedule, and Settings at 360×800 and 2× text scale, and responsive layout fixes address the reported overflows.
+- Flutter suite: **43 tests passed**; analyzer clean. A new widget case checks Home, Clean, Schedule, and Settings at 360Ã—800 and 2Ã— text scale, and responsive layout fixes address the reported overflows.
 - Android unit tests: **32 passed**. Android lint: **0 errors, 7 warnings** after correcting ignored machine-local `android/local.properties` path escaping. Debug APK: 208,009,944 bytes; SHA-256 `737A855E6852058F355724C3273EE618109FA4FE38091D9103A5F5C468A87B4E`.
 - The APK installed in place on Realme RMX2001 / Android 11 / API 30 and the pulled package hash matches. An ADB activity-start request succeeded and the app process appeared, but the display stayed asleep, so this checkpoint has no visible launch or screenshot evidence.
 - Release remains **NOT READY**: the production signing identity is unavailable and the open device/feature verification gates above remain open.
 
 ## 2026-12-28 complete result review
 
-- Flutter suite: **44 passed**; analyzer clean. The new lazy review sheet test checks item selection and access to the last row in an 80-item list at 2× text scale.
+- Flutter suite: **44 passed**; analyzer clean. The new lazy review sheet test checks item selection and access to the last row in an 80-item list at 2Ã— text scale.
 - Android unit tests: **32 passed**, zero failures/errors. Android lint: **0 errors, 7 warnings**. Debug APK: 208,012,759 bytes; SHA-256 `6DD017B8C9CA617227BE3FAE327FD106E02808A53EEF2F4D24A1D9C40537FD5A`.
 - APK installed in place on Realme RMX2001 / Android 11 / API 30 and pulled package hash matches. The screen remained asleep, so UI interaction and screenshot evidence are absent.
 - Release remains **NOT READY** due to unavailable production signing identity and outstanding capability/device verification.
@@ -108,3 +108,11 @@ The release key is absent, so the build cannot establish the production certific
 - API 37 emulator observed progress through 269 packages and a final count of 268 measurable-cache packages; no cache was cleared and Usage Access was restored to default.
 - APK `1.0.5+2005`, 180,491,063 bytes, SHA-256 `DCB09D11CAB98FE693D4980208C22B793E9A6E39E046BA804B014C60BE9AF7D9`, installed on RMX2001 / API 30. Pulled `base.apk` hash matched. The device remained locked during the visible-launch attempt, so this pass adds install identity evidence only.
 - Release remains **NOT READY**: production signing is unavailable, and the guided cache flow plus the other listed OEM/device journeys remain unverified.
+
+
+## 2026-12-28 removable storage continuation
+
+- Removable mounted volumes now report path-specific access, participate in System Cleaner when authorized by Android, and are added to the native delete allowlist only under the same access check. The volume UI provides SAF folder selection when direct access is unavailable.
+- API 37 emulator public volume synthetic scan/confirmation/delete/absence journey passed; no physical SD card was mounted. Realme RMX2001 / API 30 has the exact rebuilt APK installed (SHA-256 `3FCC727DD6AC9CB72BADE96CF65D1C5F995E0BA83378009BF393913AAD75A827`), but the phone remained locked during this pass.
+- Flutter tests: 44 passed; analyzer clean. Android unit tests: 42 passed; lint: 0 errors and 8 warnings. Debug APK: 208,103,105 bytes.
+- Release remains **NOT READY**. Production signing is unavailable; physical SD/SAF provider coverage and the other device/feature gates above remain open.

@@ -744,27 +744,80 @@ class StorageBridge(
         val output = mutableListOf<Map<String, Any>>()
         val storageManager = context.getSystemService(Context.STORAGE_SERVICE) as StorageManager
         val primary = Environment.getExternalStorageDirectory()
-        addVolumeStat(output, "Internal Storage", primary.absolutePath, false)
+        addVolumeStat(
+            output,
+            "Internal Storage",
+            primary.absolutePath,
+            false,
+            hasSharedStoragePathAccess(primary)
+        )
 
         val externalDirs = context.getExternalFilesDirs(null)
         for (dir in externalDirs) {
             if (dir == null) continue
-            val rootPath = dir.absolutePath.substringBefore("/Android/")
-            if (rootPath.isEmpty() || rootPath == primary.absolutePath) continue
+            val rootPath = PathSafety.sharedRootFromAppSpecificExternalPath(dir.absolutePath) ?: continue
+            if (PathSafety.normalizePath(rootPath) == PathSafety.normalizePath(primary.absolutePath)) continue
             val rootFile = File(rootPath)
-            if (rootFile.exists()) {
-                val isRemovable = storageManager.getStorageVolume(rootFile)?.isRemovable ?: true
-                addVolumeStat(output, rootFile.name.ifBlank { "SD Card" }, rootPath, isRemovable)
+            if (rootFile.isDirectory) {
+                val volume = try {
+                    storageManager.getStorageVolume(rootFile)
+                } catch (_: RuntimeException) {
+                    null
+                }
+                if (volume?.isRemovable == true && volume.state == Environment.MEDIA_MOUNTED) {
+                    addVolumeStat(
+                        output,
+                        rootFile.name.ifBlank { "SD Card" },
+                        rootPath,
+                        true,
+                        hasSharedStoragePathAccess(rootFile)
+                    )
+                }
             }
         }
         return output
+    }
+
+    private fun hasSharedStoragePathAccess(root: File): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager(root)
+        } else {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun mountedRemovableRootsWithAccess(): List<File> {
+        val primary = PathSafety.normalizePath(Environment.getExternalStorageDirectory().absolutePath)
+        val storageManager = context.getSystemService(Context.STORAGE_SERVICE) as StorageManager
+        return context.getExternalFilesDirs(null)
+            .orEmpty()
+            .mapNotNull { appFilesDir ->
+                appFilesDir ?: return@mapNotNull null
+                val rootPath = PathSafety.sharedRootFromAppSpecificExternalPath(appFilesDir.absolutePath)
+                    ?: return@mapNotNull null
+                if (PathSafety.normalizePath(rootPath) == primary) return@mapNotNull null
+                val root = File(rootPath)
+                if (!root.isDirectory || !hasSharedStoragePathAccess(root)) return@mapNotNull null
+                val volume = try {
+                    storageManager.getStorageVolume(root)
+                } catch (_: RuntimeException) {
+                    null
+                } ?: return@mapNotNull null
+                if (!volume.isRemovable || volume.state != Environment.MEDIA_MOUNTED) return@mapNotNull null
+                root
+            }
+            .distinctBy { PathSafety.normalizePath(it.absolutePath) }
     }
 
     private fun addVolumeStat(
         target: MutableList<Map<String, Any>>,
         name: String,
         path: String,
-        isRemovable: Boolean
+        isRemovable: Boolean,
+        directAccessAvailable: Boolean
     ) {
         try {
             val stat = StatFs(path)
@@ -778,7 +831,8 @@ class StorageBridge(
                     "totalBytes" to total,
                     "usedBytes" to used,
                     "freeBytes" to free,
-                    "isRemovable" to isRemovable
+                    "isRemovable" to isRemovable,
+                    "directAccessAvailable" to directAccessAvailable
                 )
             )
         } catch (_: Exception) {
@@ -902,6 +956,7 @@ class StorageBridge(
         shouldCancel: () -> Boolean = { false }
     ): List<Map<String, Any>> {
         val root = Environment.getExternalStorageDirectory()
+        val scanRoots = listOf(root) + mountedRemovableRootsWithAccess()
         val results = mutableListOf<Map<String, Any>>()
         val now = System.currentTimeMillis()
         val sevenDaysMs = 7L * 24 * 60 * 60 * 1000
@@ -918,100 +973,109 @@ class StorageBridge(
 
         val stack = ArrayDeque<Pair<File, Int>>()
         val visitedDirs = mutableListOf<File>()
-        stack.add(root to 0)
         var visited = 0
 
-        while (stack.isNotEmpty() && visited < 15_000 && !shouldCancel()) {
-            val (dir, depth) = stack.removeLast()
-            if (depth > 7 || PathSafety.isSymlink(dir) || PathSafety.isExcluded(dir.absolutePath, exclusions)) {
-                continue
-            }
-            if (depth > 0) visitedDirs.add(dir)
+        for ((rootIndex, scanRoot) in scanRoots.withIndex()) {
+            if (visited >= 15_000 || shouldCancel()) break
+            stack.clear()
+            stack.add(scanRoot to 0)
+            val rootsRemaining = scanRoots.size - rootIndex
+            val rootBudget = ((15_000 - visited) / rootsRemaining).coerceAtLeast(1)
+            var rootVisited = 0
 
-            val children = try {
-                dir.listFiles()
-            } catch (_: SecurityException) {
-                null
-            } ?: continue
-
-            for (file in children) {
-                if (shouldCancel()) break
-                visited++
-                if (PathSafety.isSymlink(file) || PathSafety.isExcluded(file.absolutePath, exclusions)) {
+            while (stack.isNotEmpty() && rootVisited < rootBudget && visited < 15_000 && !shouldCancel()) {
+                val (dir, depth) = stack.removeLast()
+                if (depth > 7 || PathSafety.isSymlink(dir) || PathSafety.isExcluded(dir.absolutePath, exclusions)) {
                     continue
                 }
-                val lowerName = file.name.lowercase()
-                if (file.isDirectory) {
-                    val folderSize = PathSafety.safeDirSize(file)
-                    val matchedCustomFolder = parsedCustomRules.firstOrNull {
-                        it.matches(file, folderSize, now - file.lastModified())
-                    }
-                    if (matchedCustomFolder != null) {
-                        results.add(
-                            junkEntry(
-                                "${file.name} folder",
-                                file.absolutePath,
-                                folderSize,
-                                "custom:${matchedCustomFolder.name}",
-                                false
-                            )
-                        )
+                if (depth > 0) visitedDirs.add(dir)
+
+                val children = try {
+                    dir.listFiles()
+                } catch (_: SecurityException) {
+                    null
+                } ?: continue
+
+                for (file in children) {
+                    if (shouldCancel() || rootVisited >= rootBudget) break
+                    visited++
+                    rootVisited++
+                    if (PathSafety.isSymlink(file) || PathSafety.isExcluded(file.absolutePath, exclusions)) {
                         continue
                     }
-                    when {
-                        includeThumbnails && lowerName == ".thumbnails" -> {
-                            results.add(junkEntry("${file.name} folder", file.absolutePath, PathSafety.safeDirSize(file), "thumbnails", true))
+                    val lowerName = file.name.lowercase()
+                    if (file.isDirectory) {
+                        val folderSize = PathSafety.safeDirSize(file)
+                        val matchedCustomFolder = parsedCustomRules.firstOrNull {
+                            it.matches(file, folderSize, now - file.lastModified())
                         }
-                        lowerName == "lost.dir" -> {
-                            val sz = PathSafety.safeDirSize(file)
-                            if (sz > 0L) results.add(junkEntry("LOST.DIR recovery fragments", file.absolutePath, sz, "lost_dir", false))
+                        if (matchedCustomFolder != null) {
+                            results.add(
+                                junkEntry(
+                                    "${file.name} folder",
+                                    file.absolutePath,
+                                    folderSize,
+                                    "custom:${matchedCustomFolder.name}",
+                                    false
+                                )
+                            )
+                            continue
                         }
-                        lowerName in adFolders -> {
-                            results.add(junkEntry("Ad cache (${file.name})", file.absolutePath, PathSafety.safeDirSize(file), "ad_cache", false))
-                        }
-                        lowerName.startsWith(".trash-") || lowerName == ".trash" ||
-                            lowerName == ".trashes" || lowerName == ".spotlight-v100" ||
-                            lowerName == ".temporaryitems" || lowerName == ".fseventsd" -> {
-                            val size = PathSafety.safeDirSize(file)
-                            if (SystemCleanerRuleCatalog.shouldReportOsClutter(size)) {
-                                results.add(junkEntry("OS clutter (${file.name})", file.absolutePath, size, "os_clutter", true))
+                        when {
+                            includeThumbnails && lowerName == ".thumbnails" -> {
+                                results.add(junkEntry("${file.name} folder", file.absolutePath, PathSafety.safeDirSize(file), "thumbnails", true))
                             }
+                            lowerName == "lost.dir" -> {
+                                val sz = PathSafety.safeDirSize(file)
+                                if (sz > 0L) results.add(junkEntry("LOST.DIR recovery fragments", file.absolutePath, sz, "lost_dir", false))
+                            }
+                            lowerName in adFolders -> {
+                                results.add(junkEntry("Ad cache (${file.name})", file.absolutePath, PathSafety.safeDirSize(file), "ad_cache", false))
+                            }
+                            lowerName.startsWith(".trash-") || lowerName == ".trash" ||
+                                lowerName == ".trashes" || lowerName == ".spotlight-v100" ||
+                                lowerName == ".temporaryitems" || lowerName == ".fseventsd" -> {
+                                val size = PathSafety.safeDirSize(file)
+                                if (SystemCleanerRuleCatalog.shouldReportOsClutter(size)) {
+                                    results.add(junkEntry("OS clutter (${file.name})", file.absolutePath, size, "os_clutter", true))
+                                }
+                            }
+                            lowerName != "android" -> stack.add(file to (depth + 1))
                         }
-                        lowerName != "android" -> stack.add(file to (depth + 1))
-                    }
-                } else {
-                    val ext = file.extension.lowercase()
-                    val size = file.length().coerceAtLeast(0L)
-                    val ageMs = now - file.lastModified()
-                    val pathLower = file.absolutePath.lowercase()
-                    val inBrowserDb = pathLower.contains("leveldb") || pathLower.contains("app_chrome") || pathLower.contains("app_webview")
+                    } else {
+                        val ext = file.extension.lowercase()
+                        val size = file.length().coerceAtLeast(0L)
+                        val ageMs = now - file.lastModified()
+                        val pathLower = file.absolutePath.lowercase()
+                        val inBrowserDb = pathLower.contains("leveldb") || pathLower.contains("app_chrome") || pathLower.contains("app_webview")
 
-                    val matchedCustom = parsedCustomRules.firstOrNull { it.matches(file, size, ageMs) }
-                    when {
-                        matchedCustom != null -> {
-                            results.add(junkEntry(file.name, file.absolutePath, size, "custom:${matchedCustom.name}", false))
-                        }
-                        lowerName in osClutterFiles || lowerName.startsWith("._") -> {
-                            results.add(junkEntry(file.name, file.absolutePath, size, "os_clutter", true))
-                        }
-                        includeTrashed && lowerName.startsWith(".trashed-") -> {
-                            results.add(junkEntry(file.name, file.absolutePath, size, "trashed", false))
-                        }
-                        SystemCleanerRuleCatalog.isStalePartialDownload(file.name, ageMs) -> {
-                            results.add(junkEntry(file.name, file.absolutePath, size, "partial_downloads", false))
-                        }
-                        (ext in tempExtensions || lowerName.startsWith("sdm_write_test-")) &&
-                            SystemCleanerRuleCatalog.isStaleTemporaryFile(ageMs) -> {
-                            results.add(junkEntry(file.name, file.absolutePath, size, "temp_files", false))
-                        }
-                        (ext in logExtensions || lowerName.endsWith(".txt.old")) &&
-                            !inBrowserDb && SystemCleanerRuleCatalog.isStaleLogFile(ageMs) -> {
-                            results.add(junkEntry(file.name, file.absolutePath, size, "log_files", false))
-                        }
-                        includeApks && (ext == "apk" || ext == "apks") && !PathSafety.isUnderBackupDir(file) -> {
-                            val verdict = inspectApkRedundancy(file, installedVersions, ageMs > sevenDaysMs)
-                            if (verdict != null) {
-                                results.add(junkEntry("${file.name} ($verdict)", file.absolutePath, size, "superfluous_apk", false))
+                        val matchedCustom = parsedCustomRules.firstOrNull { it.matches(file, size, ageMs) }
+                        when {
+                            matchedCustom != null -> {
+                                results.add(junkEntry(file.name, file.absolutePath, size, "custom:${matchedCustom.name}", false))
+                            }
+                            lowerName in osClutterFiles || lowerName.startsWith("._") -> {
+                                results.add(junkEntry(file.name, file.absolutePath, size, "os_clutter", true))
+                            }
+                            includeTrashed && lowerName.startsWith(".trashed-") -> {
+                                results.add(junkEntry(file.name, file.absolutePath, size, "trashed", false))
+                            }
+                            SystemCleanerRuleCatalog.isStalePartialDownload(file.name, ageMs) -> {
+                                results.add(junkEntry(file.name, file.absolutePath, size, "partial_downloads", false))
+                            }
+                            (ext in tempExtensions || lowerName.startsWith("sdm_write_test-")) &&
+                                SystemCleanerRuleCatalog.isStaleTemporaryFile(ageMs) -> {
+                                results.add(junkEntry(file.name, file.absolutePath, size, "temp_files", false))
+                            }
+                            (ext in logExtensions || lowerName.endsWith(".txt.old")) &&
+                                !inBrowserDb && SystemCleanerRuleCatalog.isStaleLogFile(ageMs) -> {
+                                results.add(junkEntry(file.name, file.absolutePath, size, "log_files", false))
+                            }
+                            includeApks && (ext == "apk" || ext == "apks") && !PathSafety.isUnderBackupDir(file) -> {
+                                val verdict = inspectApkRedundancy(file, installedVersions, ageMs > sevenDaysMs)
+                                if (verdict != null) {
+                                    results.add(junkEntry("${file.name} ($verdict)", file.absolutePath, size, "superfluous_apk", false))
+                                }
                             }
                         }
                     }
@@ -1317,7 +1381,7 @@ class StorageBridge(
         var restricted = false
         var shizukuUsed = false
 
-        // First try Shizuku (unlocks Android/data & Android/obb on Android 13–16 without root!).
+        // First try Shizuku (unlocks Android/data & Android/obb on Android 13â€“16 without root!).
         val service = shizukuOps.ensureService()
         if (service != null) {
             shizukuUsed = true
@@ -3100,10 +3164,8 @@ class StorageBridge(
         expectedMeta: Map<String, Pair<Long, Long>>? = null
     ): Map<String, Any> {
         val effectiveExclusions = PathSafety.mergeDefaultExclusions(exclusions)
-        val allowedRoots = listOf(
-            Environment.getExternalStorageDirectory().absolutePath,
-            context.cacheDir.absolutePath
-        )
+        val allowedRoots = listOf(Environment.getExternalStorageDirectory().absolutePath) +
+            mountedRemovableRootsWithAccess().map { it.absolutePath } + context.cacheDir.absolutePath
         val deletedPaths = mutableListOf<String>()
         val failedPaths = mutableListOf<String>()
         val skippedProtected = mutableListOf<String>()

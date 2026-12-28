@@ -80,6 +80,25 @@ class PathSafetyTest {
     }
 
     @Test
+    fun sharedRootFromAppSpecificExternalPath_extractsOnlyAndroidDataFilesRoots() {
+        assertEquals(
+            "/storage/ABCD-1234",
+            PathSafety.sharedRootFromAppSpecificExternalPath(
+                "/storage/ABCD-1234/Android/data/com.example.tuya/files"
+            )
+        )
+        assertEquals(
+            "/storage/ABCD-1234",
+            PathSafety.sharedRootFromAppSpecificExternalPath(
+                "/storage/ABCD-1234/Android/data/com.example.tuya/files/nested"
+            )
+        )
+        assertEquals(null, PathSafety.sharedRootFromAppSpecificExternalPath("/storage/ABCD-1234/Android/obb/com.example.tuya"))
+        assertEquals(null, PathSafety.sharedRootFromAppSpecificExternalPath("/storage/ABCD-1234/Android/data"))
+        assertEquals(null, PathSafety.sharedRootFromAppSpecificExternalPath("/Android/data/com.example.tuya/files"))
+    }
+
+    @Test
     fun isSafeDeletionTarget_blocksTraversalOutsideRootAndExcluded() {
         val root = tempFolder.newFolder("storage")
         val safeFile = File(root, "temp/cache.tmp").apply {

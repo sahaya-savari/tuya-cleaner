@@ -1,4 +1,4 @@
-# Test Matrix
+﻿# Test Matrix
 
 This matrix describes the current audit branch at source version `1.0.5+2005`. Historical audit baselines are retained in the issue tracker and production security report.
 
@@ -103,7 +103,7 @@ The latest physical pass verifies install and launch only. It does not establish
 
 | Check | Result | Evidence / limits |
 |---|---|---|
-| Flutter suite | Pass: 43 tests | New widget test visits all four main tabs at 360×800 and 2× text scale |
+| Flutter suite | Pass: 43 tests | New widget test visits all four main tabs at 360Ã—800 and 2Ã— text scale |
 | Flutter analyzer | Pass | Flutter 3.50.4 / Dart 3.14.4; no issues |
 | Kotlin unit tests | Pass: 32 tests | Zero failures/errors in four Gradle XML suites |
 | Android lint | Pass with 7 warnings | Zero errors after correcting ignored local Windows property escaping |
@@ -116,7 +116,7 @@ The widget test caught and fixed a Home status-row overflow, floating navigation
 
 | Check | Result | Evidence / limits |
 |---|---|---|
-| Flutter suite | Pass: 44 tests | Full-result widget test opens an 80-row list, changes selection, and scrolls to row 79 at 2× text |
+| Flutter suite | Pass: 44 tests | Full-result widget test opens an 80-row list, changes selection, and scrolls to row 79 at 2Ã— text |
 | Flutter analyzer | Pass | Flutter 3.50.4 / Dart 3.14.4; no issues |
 | Kotlin unit tests | Pass: 32 tests | Zero failures/errors across four Gradle XML suites |
 | Android lint | Pass with 7 warnings | Zero errors |
@@ -188,3 +188,17 @@ This synthetic test verifies only the emulator path. No physical-device destruct
 | Realme artifact install | Pass on RMX2001 / API 30 | Version 1.0.5 (2005); installed `base.apk` SHA-256 matched the built APK. Device remained locked, so no visible launch or guided cache clearing was verified in this pass. |
 
 This is a read-only emulator check. Android Settings and guided Accessibility clearing still require device/OEM verification.
+
+## 2026-12-28 removable-volume System Cleaner
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Flutter tests | Pass: 44 tests | Includes the removable-volume model capability flag; Flutter 3.50.4 |
+| Flutter analyzer | Pass | No issues found |
+| Android unit tests | Pass: 42 tests | Includes external-volume root resolver and malformed-path cases |
+| Android lint | Pass: 0 errors, 8 warnings | Full `:app:lintDebug --rerun-tasks` |
+| Android debug APK | Pass | 208,103,105 bytes; SHA-256 `3FCC727DD6AC9CB72BADE96CF65D1C5F995E0BA83378009BF393913AAD75A827`; package `com.siftix.siftix`, version 1.0.5+2005 |
+| API 37 emulator public volume | Pass, synthetic fixture | System Cleaner found a generated 21 B hidden directory under `/storage/0000-0000`; confirmation showed name and full path; app deleted it; ADB confirmed absence. All-files app-op restored to `default`. This was an emulator public volume, not physical SD media. |
+| Realme RMX2001 / API 30 | Install identity pass | Installed package version 1.0.5+2005; pulled `base.apk` SHA-256 matched the build. Device remained locked, so no visible UI or physical removable-volume test was performed. |
+
+Mounted removable volumes are listed with per-volume direct-access status. Volumes with Android path access join System Cleaner and guarded deletion; otherwise the UI offers the SAF folder picker. The 15,000-entry scan budget is shared across roots. Physical SD cards, OEM/provider variations, and broader API coverage remain pending.
