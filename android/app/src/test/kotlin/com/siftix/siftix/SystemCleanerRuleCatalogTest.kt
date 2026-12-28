@@ -7,6 +7,13 @@ import org.junit.Test
 
 class SystemCleanerRuleCatalogTest {
     @Test
+    fun emptyOsClutterIsNotReportedAsReclaimable() {
+        assertFalse(SystemCleanerRuleCatalog.shouldReportOsClutter(0L))
+        assertFalse(SystemCleanerRuleCatalog.shouldReportOsClutter(-1L))
+        assertTrue(SystemCleanerRuleCatalog.shouldReportOsClutter(1L))
+    }
+
+    @Test
     fun catalogExplainsBuiltInAndCustomRules() {
         val builtIn = SystemCleanerRuleCatalog.info("partial_downloads")
         assertEquals("Old incomplete download", builtIn.title)

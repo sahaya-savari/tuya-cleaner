@@ -50,12 +50,12 @@ The historical screenshot archive and current local-only physical-device capture
 
 ## Current verification
 
-The current audit branch is version `1.0.5+2005`. Latest verification reports:
+The current audit branch is version `1.0.5+2005`. Latest verification (2026-12-28) reports:
 
 - Flutter: **44 tests passed**, including a 360Ã—800 layout check with 2Ã— text scaling across the four main tabs and an 80-result review-list test; `flutter analyze` reports no issues.
-- Android: `:app:testDebugUnitTest` passed **32 tests**; Android Lint passed with seven warnings. The latest APK was installed in place on Realme RMX2001 / Android 11 / API 30 and hash-checked while the phone display was asleep, so visible launch and routes were not verified for this artifact.
-- Latest APK: 208,014,080 bytes, SHA-256 `A1EB842C8B60C98925E631A5DAA6F3DC98AA5BB55B206D6500787857D6CC9F1D`. The installed RMX2001 `base.apk` matched byte-for-byte. It is debug-signed.
-- Device UI: An earlier source checkpoint has Home, Clean, Schedule, Settings, Advanced Access, and light-theme Home/Settings captures. Those screenshots are not evidence for the latest SAF change. The settings card uses separate storage and scan-status rows.
+- Android: `:app:testDebugUnitTest` passed **41 tests**; Android Lint passed with **0 errors and 7 warnings**. The fresh debug APK was installed on Realme RMX2001 / Android 11 / API 30; Home, Clean, and Settings opened, and a read-only scan completed. The installed APK matched the built artifact byte-for-byte.
+- Latest APK: 208,015,466 bytes, SHA-256 `7962479144DA2C20B250294AE63991ADA08E4AE334CD3FB0956CD5125648DA02`. It is debug-signed.
+- An API 37 emulator scan exposed and verified a fix for an empty `.trash-storage` directory being listed as safe cleanup with 0 B. Empty OS-clutter directories are now omitted from review.
 - Build note: this Windows Gradle workspace needs Kotlin incremental compilation disabled for local builds because its dependency cache fails while closing. The workaround was temporary and is not in `android/gradle.properties`.
 - Removal review: delete and Trash flows show selected names, paths, sizes, photo thumbnails, video/file icons, and app icons before the final action. Duplicate keeper copies are marked `KEEP`; SAF image URIs request a native thumbnail when their provider supports decoding.
 - Security checks: OSV found no advisories in 56 Pub packages and 109 Maven runtime artifacts; the secret scan reported only three metadata/identifier false positives.

@@ -194,3 +194,12 @@ No cleanup scan or deletion was run against personal files. This device pass the
 - Android unit tests: **40 passed**, zero failures/errors. Android lint: **0 errors, 7 warnings**. Debug build passed. Flutter was unchanged in this slice; the latest Flutter verification remains **44 passing tests** and a clean analyzer.
 - Debug APK remains version `1.0.5+2005`, 208,015,466 bytes, SHA-256 `C969983AC6AE46710FAAEE0B10741F7455402B5712060E798BB69C8C147E87EC`. Installed in place on Realme RMX2001 / Android 11 / API 30; pulled `base.apk` hash matches exactly.
 - The phone display was asleep. This verifies compilation, state-machine tests, installation, and package identity only. Accessibility actions inside Android Settings, notification actions after an actual process kill, and OEM-specific cache screens remain unverified on-device.
+
+## 2026-12-28 zero-byte OS clutter cleanup review
+
+- Fixed a false-positive System Cleaner result: a matching hidden OS-clutter directory is surfaced only when its safely measured contents exceed 0 bytes. Added a native unit test for zero, negative, and positive sizes.
+- Verification: Flutter suite **44 passed** and analyzer clean; Android unit suite **41 passed**, zero failures/errors; Android lint **0 errors, 7 warnings**. The Android debug APK assembled successfully.
+- Fresh APK: `build/app/outputs/flutter-apk/app-debug.apk`, version `1.0.5+2005`, 208,015,466 bytes, SHA-256 `7962479144DA2C20B250294AE63991ADA08E4AE334CD3FB0956CD5125648DA02`.
+- Installed on Realme RMX2001 / Android 11 / API 30. Pulled installed `base.apk` matched the build hash. Home, Clean, and Settings opened; a read-only device scan completed with no review items and no fatal crash or app ANR observed. No deletion or Trash action was run.
+- On API 37 emulator, the prior empty `.trash-storage` 0 B result disappeared after scanning and the app showed “Nothing to clean from last scan.”
+- This is a focused regression and smoke verification, not full feature parity or release readiness. Production signing, destructive-failure journeys, SAF/SD providers, codecs, Shizuku, scheduled notifications, widgets, accessibility, and broad OEM coverage remain open.

@@ -83,3 +83,10 @@ The release key is absent, so the build cannot establish the production certific
 - Queue state and progress now checkpoint to local preferences and restore after helper process restart; failed Retry launches keep notification actions available. State-machine coverage includes exactly-once completion, sequential skips, pending-stop, retry selection, and restoration.
 - Android unit suite: **40 passed**. Lint: **0 errors, 7 warnings**. The refreshed debug APK installed on RMX2001 / API 30 and its pulled package hash matches the built artifact. Display remained asleep; Accessibility and notification interactions were not device-verified.
 - Production remains **NOT READY**: signing continuity and the remaining physical feature journeys are still outstanding.
+
+## 2026-12-28 zero-byte System Cleaner regression
+
+- Empty OS-clutter folders no longer appear as cleanup candidates when measured contents are 0 B. Android unit tests and a live API 37 emulator scan verify the behavior.
+- Flutter: **44 passing tests**, analyzer clean. Android: **41 passing unit tests**; lint **0 errors, 7 warnings**; debug APK assembled and installed on RMX2001 / Android 11 / API 30 with matching pulled-package hash.
+- Physical Home, Clean, Settings, and read-only scan smoke checks passed. No destructive cleanup was run.
+- Release remains **NOT READY**: production signing credentials are unavailable and device, provider, codec, Shizuku, notification, widget, and accessibility journeys remain open.

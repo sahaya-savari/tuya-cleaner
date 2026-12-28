@@ -154,3 +154,15 @@ The 400-image and 40-group limits were removed. MediaStore visibility and readab
 | Realme RMX2001 / Android 11 / API 30 | Install and byte identity pass | Display asleep; Accessibility and notification controls were not exercised |
 
 Flutter was unchanged; its latest run remains 44 tests passed with no analyzer issues. Android Settings automation and process-kill recovery still need attended device verification.
+
+## 2026-12-28 zero-byte System Cleaner regression
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Flutter tests and analysis | Pass: 44 tests; no analyzer issues | Flutter 3.50.4 / Dart 3.14.4 |
+| Android unit tests | Pass: 41 tests | Zero failures/errors; OS-clutter size reporting covers negative, zero, and positive sizes |
+| Android lint and debug build | Pass: 0 errors, 7 warnings; APK assembled | APK SHA-256 `7962479144DA2C20B250294AE63991ADA08E4AE334CD3FB0956CD5125648DA02` |
+| Realme RMX2001 / Android 11 / API 30 | Install, byte identity, navigation, and read-only scan pass | Home/Clean/Settings opened; no destructive action; no fatal crash or app ANR observed |
+| API 37 emulator | Empty OS-clutter regression pass | `.trash-storage` with 0 B no longer appears as a cleanup result |
+
+This checkpoint is a focused smoke test. It does not close the remaining feature, provider, codec, Shizuku, notification, widget, accessibility, or device-matrix gaps.

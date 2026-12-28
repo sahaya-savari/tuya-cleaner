@@ -4,6 +4,8 @@ package com.siftix.siftix
 internal object SystemCleanerRuleCatalog {
     const val VERSION = 1
 
+    internal fun shouldReportOsClutter(sizeBytes: Long): Boolean = sizeBytes > 0L
+
     private const val STALE_PARTIAL_DOWNLOAD_AGE_MS = 7L * 24L * 60L * 60L * 1000L
     private const val STALE_TEMP_FILE_AGE_MS = 7L * 24L * 60L * 60L * 1000L
     private const val STALE_LOG_AGE_MS = 14L * 24L * 60L * 60L * 1000L

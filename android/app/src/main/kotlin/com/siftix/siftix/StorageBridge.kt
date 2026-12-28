@@ -943,7 +943,10 @@ class StorageBridge(
                         lowerName.startsWith(".trash-") || lowerName == ".trash" ||
                             lowerName == ".trashes" || lowerName == ".spotlight-v100" ||
                             lowerName == ".temporaryitems" || lowerName == ".fseventsd" -> {
-                            results.add(junkEntry("OS clutter (${file.name})", file.absolutePath, PathSafety.safeDirSize(file), "os_clutter", true))
+                            val size = PathSafety.safeDirSize(file)
+                            if (SystemCleanerRuleCatalog.shouldReportOsClutter(size)) {
+                                results.add(junkEntry("OS clutter (${file.name})", file.absolutePath, size, "os_clutter", true))
+                            }
                         }
                         lowerName != "android" -> stack.add(file to (depth + 1))
                     }
