@@ -96,3 +96,8 @@ The release key is absent, so the build cannot establish the production certific
 - A generated 21 B System Cleaner canary on API 37 was reviewed and removed through the app. The confirmation displayed the full path and size; the result sheet reported one deletion and 21 B freed. ADB confirmed the canary folder was removed.
 - The emulator-only all-files app-op was restored to default. No personal file or physical-device file was deleted.
 - This closes one synthetic cleanup journey only. Physical destructive flows and the broader release gates remain open.
+
+## 2026-12-28 App Cleaner inventory smoke check
+
+- Usage Access returned cache estimates for 268 installed packages on API 37 emulator. No cache operation was executed, and the temporary app-op was restored to default.
+- Physical/OEM Settings and Accessibility batch clearing remain unverified; this evidence does not close the App Cleaner parity or release gate.

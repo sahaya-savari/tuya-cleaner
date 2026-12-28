@@ -57,6 +57,7 @@ The current audit branch is version `1.0.5+2005`. Latest verification (2026-12-2
 - Latest APK: 208,015,466 bytes, SHA-256 `7962479144DA2C20B250294AE63991ADA08E4AE334CD3FB0956CD5125648DA02`. It is debug-signed.
 - An API 37 emulator scan exposed and verified a fix for an empty `.trash-storage` directory being listed as safe cleanup with 0 B. Empty OS-clutter directories are now omitted from review.
 - A generated 21 B emulator canary was found, shown in the removal confirmation, deleted through the app, and reported as **1 deleted / 21 B freed**. The emulator’s temporary all-files app-op was restored after the check.
+- The API 37 emulator’s read-only App Cleaner scan listed measurable caches for 268 installed packages with Usage Access enabled. No cache was cleared; the temporary Usage Access app-op was restored to default afterward.
 - Build note: this Windows Gradle workspace needs Kotlin incremental compilation disabled for local builds because its dependency cache fails while closing. The workaround was temporary and is not in `android/gradle.properties`.
 - Removal review: delete and Trash flows show selected names, paths, sizes, photo thumbnails, video/file icons, and app icons before the final action. Duplicate keeper copies are marked `KEEP`; SAF image URIs request a native thumbnail when their provider supports decoding.
 - Security checks: OSV found no advisories in 56 Pub packages and 109 Maven runtime artifacts; the secret scan reported only three metadata/identifier false positives.

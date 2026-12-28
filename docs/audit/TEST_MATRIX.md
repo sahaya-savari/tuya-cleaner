@@ -176,3 +176,13 @@ This checkpoint is a focused smoke test. It does not close the remaining feature
 | Fixture cleanup | Pass | ADB confirmed the generated fixture folder was absent; temporary all-files app-op restored to default |
 
 This synthetic test verifies only the emulator path. No physical-device destructive operation was run.
+
+## 2026-12-28 App Cleaner inventory
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Usage Access cache inventory | Pass on API 37 emulator | 268 installed packages had measurable cache estimates |
+| Destructive action | Not run | No cache clear or guided batch was started |
+| Test permission cleanup | Pass | Emulator `GET_USAGE_STATS` app-op restored to `default` |
+
+This is a read-only emulator check. Android Settings and guided Accessibility clearing still require device/OEM verification.

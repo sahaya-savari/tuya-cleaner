@@ -209,3 +209,9 @@ No cleanup scan or deletion was run against personal files. This device pass the
 - On API 37 emulator, created a uniquely named 21 B dummy file inside a generated `.trash-tuya-fixture-20261228` folder. Tuya detected it as one safe OS-clutter result, and the confirmation named the folder, full path, rule, and size before cleanup.
 - Confirmed the operation in Tuya. The result sheet reported **Deleted 1**, **Moved to Trash 0**, **Skipped 0**, **Failed 0**, **21 B freed**. ADB confirmed the fixture directory was gone.
 - Restored the emulator's temporary `MANAGE_EXTERNAL_STORAGE` app-op to `default`; no personal files were involved. This verifies the synthetic emulator path only, not physical-device destructive cleanup.
+
+## 2026-12-28 App Cleaner inventory smoke check
+
+- On API 37 emulator, temporarily enabled Usage Access and opened App Cleaner. `StorageStatsManager` returned measurable cache estimates for **268 installed packages**; the screen surfaced the count and cache inventory without starting a clear operation.
+- No app cache was cleared. The emulator `GET_USAGE_STATS` app-op was restored to `default` and the screen returned to the permission-gate state.
+- This verifies read-only cache inventory on one emulator only. Guided Accessibility clearing and OEM Settings journeys remain unverified.
