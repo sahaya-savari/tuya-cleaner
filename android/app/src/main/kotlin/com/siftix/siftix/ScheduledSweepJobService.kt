@@ -176,23 +176,29 @@ class ScheduledSweepJobService : JobService() {
             exclusions: List<String>,
             customRules: List<Map<String, Any>>
         ) {
-            val rulesArray = JSONArray()
-            for (r in customRules) {
-                val obj = org.json.JSONObject()
-                obj.put("name", r["name"] ?: "Custom rule")
-                obj.put("nameContains", r["nameContains"] ?: "")
-                obj.put("minSizeBytes", (r["minSizeBytes"] as? Number)?.toLong() ?: 0L)
-                obj.put("minAgeDays", (r["minAgeDays"] as? Number)?.toInt() ?: 0)
-                obj.put("enabled", (r["enabled"] as? Boolean) ?: true)
-                val exts = (r["extensions"] as? List<*>)?.map { it.toString() } ?: emptyList()
-                obj.put("extensions", JSONArray(exts))
-                rulesArray.put(obj)
+            val rulesArray = JSONArray().apply {
+                encodeCustomRules(customRules).forEach { put(org.json.JSONObject(it)) }
             }
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 putString(KEY_EXCLUSIONS, JSONArray(exclusions).toString())
                 putString(KEY_CUSTOM_RULES, rulesArray.toString())
             }
         }
+
+        internal fun encodeCustomRules(customRules: List<Map<String, Any>>): List<Map<String, Any>> =
+            customRules.map { rule ->
+                mapOf(
+                    "name" to (rule["name"] ?: "Custom rule"),
+                    "nameContains" to (rule["nameContains"] ?: ""),
+                    "namePattern" to (rule["namePattern"] ?: ""),
+                    "namePatternMode" to (rule["namePatternMode"] ?: "contains"),
+                    "targetType" to (rule["targetType"] ?: "files"),
+                    "minSizeBytes" to ((rule["minSizeBytes"] as? Number)?.toLong() ?: 0L),
+                    "minAgeDays" to ((rule["minAgeDays"] as? Number)?.toInt() ?: 0),
+                    "enabled" to ((rule["enabled"] as? Boolean) ?: true),
+                    "extensions" to ((rule["extensions"] as? List<*>)?.map { it.toString() } ?: emptyList<String>())
+                )
+            }
 
         fun getStatus(context: Context): Map<String, Any> {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

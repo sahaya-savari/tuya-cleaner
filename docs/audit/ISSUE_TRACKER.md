@@ -201,3 +201,14 @@ These changes do not close TUYA-QA-001 or release gates. Device verification of 
 - **Regression test:** `MessengerMediaCacheScannerTest.scanIncludesAccessibleRemovableCandidatesAndAppliesExclusions` covers primary/removable candidates, size reporting, volume labeling, and exclusions.
 - **Result:** Android unit suite passed 45 tests; forced lint passed with zero errors and eight warnings; debug APK installed and byte-matched on API 37 emulator.
 - **Remaining risk:** The emulator public volume is read-only to both ADB shell and app UID, preventing creation of a live removable candidate fixture. No physical SD test was available.
+
+
+### TUYA-SCH-002 - Scheduled scans dropped advanced custom-rule matchers
+
+- **Severity / confidence:** P1 / High
+- **Affected code:** ndroid/app/src/main/kotlin/com/siftix/siftix/ScheduledSweepJobService.kt, syncConfig custom-rule serialization
+- **Impact:** Scheduled scans could apply only basic rule fields and ignore filename pattern, pattern mode, or file/folder target, producing findings different from the configured interactive rule.
+- **Fix:** Scheduled serialization now retains filename pattern, contains/glob mode, target type, minimum size/age, extension list, and enabled state.
+- **Regression test:** scheduledCustomRuleSerializationPreservesAdvancedMatcherFields.
+- **Result:** Android unit tests pass (46); lint has 0 errors and 8 warnings; debug APK installed and hash-matched on API 37 emulator. See [test matrix](TEST_MATRIX.md).
+- **Remaining risk:** Physical scheduled execution for advanced custom rules still needs verification on an Android device; scheduled jobs remain scan-only and never delete.

@@ -46,4 +46,31 @@ class SystemCleanerRuleCatalogTest {
         assertFalse(SystemCleanerRuleCatalog.isStaleLogFile(fourteenDays - 1))
         assertTrue(SystemCleanerRuleCatalog.isStaleLogFile(fourteenDays))
     }
+
+    @Test
+    fun scheduledCustomRuleSerializationPreservesAdvancedMatcherFields() {
+        val encoded = ScheduledSweepJobService.encodeCustomRules(
+            listOf(
+                mapOf(
+                    "name" to "Old preview folders",
+                    "namePattern" to "preview-*",
+                    "namePatternMode" to "glob",
+                    "targetType" to "folders",
+                    "minSizeBytes" to 4096L,
+                    "minAgeDays" to 30,
+                    "extensions" to listOf("tmp", "cache"),
+                    "enabled" to true
+                )
+            )
+        )
+
+        val rule = encoded.single()
+        assertEquals("preview-*", rule["namePattern"])
+        assertEquals("glob", rule["namePatternMode"])
+        assertEquals("folders", rule["targetType"])
+        assertEquals(4096L, rule["minSizeBytes"])
+        assertEquals(30, rule["minAgeDays"])
+        assertEquals(listOf("tmp", "cache"), rule["extensions"])
+        assertEquals(true, rule["enabled"])
+    }
 }

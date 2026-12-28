@@ -1,4 +1,4 @@
-﻿# Tuya Cleaner
+# Tuya Cleaner
 
 Tuya is a free, open-source Android storage cleaner built with Flutter and Kotlin. It brings together storage analysis, explainable cleanup rules, duplicate review, media tools and app management in a compact interface. It has no ads or paywall. Root is not required; Shizuku support is optional.
 
@@ -52,9 +52,9 @@ The historical screenshot archive and current local-only physical-device capture
 
 The current audit branch is version `1.0.5+2005`. Latest verification (2026-12-28) reports:
 
-- Flutter: **44 tests passed**, including a 360Ã—800 layout check with 2Ã— text scaling across the four main tabs and an 80-result review-list test; `flutter analyze` reports no issues.
-- Android: `:app:testDebugUnitTest` passed **45 tests**; Android Lint passed with **0 errors and 8 warnings**. The current debug APK was installed and byte-matched on the API 37 emulator. The Realme RMX2001 / Android 11 / API 30 has the prior same-version build; its display stayed locked during this pass. Earlier Home, Clean, and Settings smoke checks remain recorded in the test matrix.
-- Latest APK: 208,103,105 bytes, SHA-256 `A7A3E6C70D77D4A39D4E5FC368A01E4C1ECF594CAC00D50429864A086A6DA2EC`. It is debug-signed.
+- Flutter: **44 tests passed**, including a 360×800 layout check with 2× text scaling across the four main tabs and an 80-result review-list test; `flutter analyze` reports no issues.
+- Android: `:app:testDebugUnitTest` passed **46 tests**; Android Lint passed with **0 errors and 8 warnings**. The current debug APK was installed, launched, and byte-matched on the API 37 emulator. The Realme RMX2001 / Android 11 / API 30 has the prior same-version build; its display stayed locked during this pass. Earlier Home, Clean, and Settings smoke checks remain recorded in the test matrix.
+- Latest APK: 208,103,105 bytes, SHA-256 `7C5D03C879830D380E4190C6DF8D1699BFEA56C18D2C33A7C25C020CC5C118DD`. It is debug-signed.
 - An API 37 emulator scan exposed and verified a fix for an empty `.trash-storage` directory being listed as safe cleanup with 0 B. Empty OS-clutter directories are now omitted from review.
 - A generated 21 B emulator canary was found, shown in the removal confirmation, deleted through the app, and reported as **1 deleted / 21 B freed**. The emulator’s temporary all-files app-op was restored after the check.
 - Corpse Finder, Shizuku cache, and Messenger Junk scans now include accessible removable storage under their existing confidence, exclusion, and guarded-operation checks. Root discovery requires a matching `/proc/self/mountinfo` entry and tests primary-volume exclusion plus rejection of unmounted UUID folders. Messenger candidate resolution is tested across primary/removable roots and scoped exclusions; Shizuku on an SD fixture remains unverified.
@@ -64,7 +64,7 @@ The current audit branch is version `1.0.5+2005`. Latest verification (2026-12-2
 - Build note: this Windows Gradle workspace needs Kotlin incremental compilation disabled for local builds because its dependency cache fails while closing. The workaround was temporary and is not in `android/gradle.properties`.
 - Removal review: delete and Trash flows show selected names, paths, sizes, photo thumbnails, video/file icons, and app icons before the final action. Duplicate keeper copies are marked `KEEP`; SAF image URIs request a native thumbnail when their provider supports decoding.
 - Security checks: OSV found no advisories in 56 Pub packages and 109 Maven runtime artifacts; the secret scan reported only three metadata/identifier false positives.
-- Still open: production signing and upgrade continuity, full SD-card/SAF provider behavior, Trash cancellation and partial-failure journeys, guided cache-batch OEM verification, timed notification delivery, codec and Shizuku hardware checks, accessibility stress checks, and the complete Android/OEM matrix. Full SD Maid feature parity is not claimed; Android and storage-provider limits still apply.
+- Still open: production signing and upgrade continuity, full SD-card/SAF provider behavior, Trash cancellation and partial-failure journeys, guided cache-batch OEM verification, physical notification delivery and widget actions, codec and Shizuku hardware checks, accessibility stress checks, and the complete Android/OEM matrix. Full SD Maid feature parity is not claimed; Android and storage-provider limits still apply.
 
 See [the final verification report](docs/FINAL_VERIFICATION_2026-12-27.md), [UI/UX implementation report](docs/UI_UX_IMPLEMENTATION_REPORT.md), [test matrix](docs/audit/TEST_MATRIX.md), [security audit](docs/audit/PRODUCTION_SECURITY_AUDIT.md), and [release readiness](docs/audit/RELEASE_READINESS.md) for detail. Historical reports are labeled where their evidence describes an older source checkpoint.
 

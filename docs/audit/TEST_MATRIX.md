@@ -1,4 +1,4 @@
-﻿# Test Matrix
+# Test Matrix
 
 This matrix describes the current audit branch at source version `1.0.5+2005`. Historical audit baselines are retained in the issue tracker and production security report.
 
@@ -240,3 +240,26 @@ The standard Corpse Finder scan adds direct-access removable roots. Shizuku's ex
 | API 37 emulator | Install and identity pass | Pulled `base.apk` hash matched. App-op `MANAGE_EXTERNAL_STORAGE` was restored to `default`. The emulator's public volume was read-only to shell and app UID, so live candidate scan was not possible. |
 
 Messenger Junk now checks existing candidate paths across directly accessible removable roots. No fixture was left on the emulator. Physical SD and provider behavior remain pending.
+
+
+## 2026-12-28 scheduled scan notification journey
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| JobScheduler setup | Pass | Scheduled job 7001 with charging constraint disabled for the synthetic run; forced through `cmd jobscheduler run -f` |
+| Synthetic scan | Pass | Internal Download `.tuya_schedule_fixture_20261228.tmp`, 27 B, backdated to 2020; persisted last count = 1 and last bytes = 27 |
+| Result notification | Pass on API 37 emulator | NotificationManager exposed ID 7002, channel `tuya_scheduled_scans`, title `Tuya found 1 cleanup item(s)` |
+| No automatic deletion | Pass | Job implementation only records findings and notifies; canary remained until removed by exact MediaStore row after verification |
+| Test state cleanup | Pass | Job disabled/canceled; `MANAGE_EXTERNAL_STORAGE` restored to `default`; notification permission revoked; exact canary no longer appears in MediaStore query |
+
+Physical notification timing and widget Scan/Review actions remain unverified.
+
+
+## 2026-12-28 scheduled custom-rule serialization
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Android unit tests | Pass: 46 tests | Added regression coverage for scheduled rule pattern, pattern mode, target type, minimum size/age, extensions, and enabled state |
+| Android lint | Pass: 0 errors, 8 warnings | Full `:app:lintDebug --rerun-tasks` with temporary ignored local.properties escaping and 1.5 GB Gradle heap; original local.properties restored afterward |
+| Debug APK build | Pass | Repository Flutter 3.50.4 / Dart 3.14.4; Flutter wrapper first hit the known Kotlin incremental-cache close issue, then `:app:assembleDebug -Pkotlin.incremental=false` passed. APK 208,103,105 bytes; SHA-256 `7C5D03C879830D380E4190C6DF8D1699BFEA56C18D2C33A7C25C020CC5C118DD`. |
+| API 37 install and identity | Pass | Version 1.0.5 / code 2005 installed and launched; pulled `base.apk` SHA-256 matches the local artifact exactly. |

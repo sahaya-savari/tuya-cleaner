@@ -1,4 +1,4 @@
-﻿# Release Readiness
+# Release Readiness
 
 Current automated checks and device evidence are recorded in [FINAL_VERIFICATION_2026-12-27.md](../FINAL_VERIFICATION_2026-12-27.md).
 
@@ -137,3 +137,15 @@ The release key is absent, so the build cannot establish the production certific
 - Messenger Junk now checks its configured Android/media candidates on directly accessible mounted removable roots, with canonical-path deduplication, exclusions, and volume-specific labels.
 - Android unit tests: **45 passed**; lint: **0 errors, 8 warnings**. APK `1.0.5+2005`, 208,103,105 bytes, SHA-256 `A7A3E6C70D77D4A39D4E5FC368A01E4C1ECF594CAC00D50429864A086A6DA2EC`, installed and byte-matched on API 37 emulator.
 - The emulator volume is read-only to shell and app UID; no live removable candidate scan or physical SD journey is claimed. Release remains **NOT READY**.
+
+
+## 2026-12-28 scheduled scan notification
+
+- A forced API 37 emulator JobScheduler run found a 27 B synthetic stale temporary file and posted NotificationManager entry 7002 (`Tuya found 1 cleanup item(s)`). Persisted scheduler status recorded one item / 27 B. No automatic cleanup occurred.
+- The recurring job was disabled, temporary notification permission revoked, all-files app-op restored, and exact fixture removed. Physical notification delivery and widget actions remain open; production release remains **NOT READY**.
+
+
+## 2026-12-28 scheduled custom-rule serialization
+
+- Scheduled scans now retain every custom matcher field used by the interactive scanner. Android regression test passes (46 total).
+- Debug APK built with `-Pkotlin.incremental=false` (208,103,105 bytes; SHA-256 `7C5D03C879830D380E4190C6DF8D1699BFEA56C18D2C33A7C25C020CC5C118DD`) and installed/launched on API 37; pulled `base.apk` hash matched. Release remains **NOT READY**; this does not change release signing or device coverage gates.

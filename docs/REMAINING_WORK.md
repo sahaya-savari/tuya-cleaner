@@ -3,7 +3,7 @@
 1. **P0 - Production release signing:** Build with the original production key, verify its certificate fingerprint, and test upgrade continuity. No signing files or environment variables were found in the project or `D:\model rea`; release packaging was attempted and failed closed because the production keystore and four signing values are unavailable.
 2. **P1 - Physical feature verification:** Permanent duplicate deletion was verified on OnePlus CPH2569 with Android's system consent prompt and a generated fixture. Exercise the latest shared preview, SAF provider previews, Trash cancellation and partial failure, compression size reporting and codec failures, Shizuku, reboot, low-space, and large-media flows using disposable fixtures. The latest APK launch was verified on Realme API 30; API 37 launch evidence is recorded below.
 3. **P1 - Media fixtures:** Verify EXIF/orientation, HEIC, corrupt inputs, encoder failures, cancellation, and storage-full behavior on real Android codecs.
-4. **P1 - Notifications and widgets:** Verify scheduled notification delivery and both Scan/Review widget actions on physical Android devices.
+4. **P1 - Notifications and widgets:** A forced scheduled JobScheduler scan posted its real result notification on API 37 emulator. Verify scheduled delivery on physical Android and both Scan/Review widget actions on a device.
 5. **P2 - Accessibility and responsive UI:** Check TalkBack, narrow 360 dp layouts, and 1.35x-2.0x text scale across main and tool screens.
 6. **P2 - Compatibility coverage:** Expand beyond launch/navigation smoke checks on API 28 emulator, API 35 OnePlus CPH2569, and API 37 emulator to the remaining Android/OEM matrix.
 7. **P2 - Parity completion:** Expand independently authored System Cleaner coverage where safe; verify the implemented guided cache-batch progress/skip/retry controls and Shizuku user-app freeze/restore page on supported OEMs; verify package attribution for Corpse Finder on physical SD media, test Shizuku scans/deletes and MediaStore consent against removable fixtures; and verify scoped exclusions on-device across every tool and scheduled scans. Video squeeze quality/resolution controls are implemented but need codec/device verification. Automatic scheduled cleanup remains intentionally absent because Tuya's schedules scan and notify without deleting user files.
@@ -16,7 +16,7 @@ Automated checks, exact artifact identity, and current device evidence are recor
 - Added optional Shizuku freeze/restore for user-installed apps under Advanced Access. App Control shows disabled state but does not expose privileged actions. The native bridge validates the installed target, and blocks system apps, Tuya, the current launcher, and keyboard; the Shizuku service uses argument-array `pm` commands for the current Android user. This is source/build verified, not yet verified with Shizuku on a physical device.
 - A real Android 11 SAF picker attempt did not navigate from the storage root during this automated session. A text-only disposable fixture under Downloads was removed by its exact path before any scan/delete request. SAF scanning/deletion is therefore still unverified on that provider; no personal file was touched.
 - Flutter 3.50.4: 42 tests passed and analyzer is clean. Android unit tests passed (32); Android Lint passed with 7 warnings after a forced rerun. The latest debug APK installed on Realme RMX2001 / API 30 and matched byte-for-byte; the phone was locked, so visible launch and route verification did not complete.
-- Production signing, Shizuku actions, codec journeys, Trash failure cases, notifications, widgets, accessibility stress, and broad device coverage remain release blockers.
+- Production signing, Shizuku actions, codec journeys, Trash failure cases, physical notification delivery, widget actions, accessibility stress, and broad device coverage remain release blockers.
 
 ## 2026-12-28 SAF result reporting
 
@@ -54,3 +54,16 @@ Automated checks, exact artifact identity, and current device evidence are recor
 - Messenger Junk now checks its existing named Android/media candidate paths on primary and directly accessible removable volumes. It deduplicates canonical paths, honors scoped exclusions, and includes the removable volume ID in each result label.
 - A Kotlin regression test creates synthetic primary and removable candidate trees, verifies the removable result and byte count, and verifies its exclusion. Android tests: 45 passed; lint: 0 errors and 8 warnings. APK `1.0.5+2005` installed and byte-matched on API 37 emulator.
 - The emulator's public volume is read-only to the ADB shell and app UID, so no removable fixture could be created for a live scan. This path is unit/build verified, not device-fixture verified.
+
+
+## 2026-12-28 scheduled scan notification runtime verification
+
+- Enabled the scan-only JobScheduler on API 37 emulator, created a 27 B stale temporary canary in internal Downloads, and forced job 7001 with `cmd jobscheduler run -f`. The job recorded one candidate / 27 bytes and Android NotificationManager showed result notification 7002 with the expected review action. No cleanup was run by the job.
+- Disabled the recurring job, revoked the temporary notification permission, restored `MANAGE_EXTERNAL_STORAGE` to `default`, and removed the exact synthetic canary through its MediaStore row. The scheduled result was confirmed from persisted status values.
+- Scheduled notification delivery is emulator-verified. Physical notification delivery and both widget actions remain pending.
+
+
+## 2026-12-28 scheduled custom-rule parity fix
+
+- Scheduled scans now persist custom rule filename patterns, contains/glob mode, file/folder targeting, minimum bytes/age, extension filters, and enabled state. Previously the scheduled scan serializer dropped the advanced matcher fields and could silently differ from the rule configured in the app.
+- Regression test covers the scheduled-rule normalization fields. Android unit suite: 46 passed. Debug APK `1.0.5+2005`, 208,103,105 bytes, SHA-256 `7C5D03C879830D380E4190C6DF8D1699BFEA56C18D2C33A7C25C020CC5C118DD`, installed and byte-matched on API 37 emulator.
