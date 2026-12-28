@@ -233,7 +233,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
       onTap: () => showFilePreviewSheet(
         context,
         path: path,
-        sizeBytes: group.sizeBytes,
+        sizeBytes: group.fileMeta[path]?['sizeBytes'] ?? group.sizeBytes,
         bridge: _bridge,
         status: 'Similar photo group · manual review',
         modifiedMs: group.fileMeta[path]?['lastModifiedMs'],

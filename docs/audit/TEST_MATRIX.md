@@ -139,7 +139,7 @@ System Cleaner, Corpse Finder, and SAF result review now exposes all entries ret
 | Flutter analysis | Pass | Flutter 3.50.4 / Dart 3.14.4; no issues |
 | Android unit tests | Pass: 35 tests | Zero failures/errors; 3 SimilarPhotoGrouping tests cover distance, cancellation, and more than 40 groups |
 | Android lint | Pass with 7 warnings | Zero errors |
-| Android debug build | Pass | 208,015,444 bytes; SHA-256 `4DB3A6457E62354530599C2D76A6472A645746E3B74ADF67375A41FF95446E28` |
+| Android debug build | Pass | 208,015,466 bytes; SHA-256 `3FE52522C6FE68F06AFCE40A1E044D14C713CDD9E2CECAFF3DD0E6525F497F5F` |
 | Realme RMX2001 / Android 11 / API 30 | Install and byte identity pass | Installed in place and pulled `base.apk` hash matches. Display remained asleep; no visible Deduplicator interaction was verified. |
 
 The 400-image and 40-group limits were removed. MediaStore visibility and readable-file access still define the scan scope; large-library performance and destructive interaction remain unverified on hardware.
