@@ -4,6 +4,7 @@
 
 - This is an Android-first app. iOS storage scanning and deletion are not established by the current implementation.
 - Standard Android app access is scoped. Some Android/data, Android/obb, app cache, APK, and other categories need user-granted access or optional Shizuku; no root access is required or assumed.
+- Guided cache queue state is checkpointed locally, but the Android Settings accessibility flow and notification Retry/Skip/Stop actions have not been exercised on the currently sleeping Realme; OEM labels and screen layouts can still prevent a cache from being cleared.
 - MediaStore Trash is available only where Android supports it and may require user confirmation. Unsupported or cancelled Trash requests leave the source in place; the app does not silently convert them to permanent deletion.
 - SAF document deletion is permanent because the generic provider API does not expose Android MediaStore Trash semantics. A separate explicit confirmation is shown.
 - Exact path and metadata checks reduce risk but cannot make a multi-file delete atomic against concurrent filesystem changes.

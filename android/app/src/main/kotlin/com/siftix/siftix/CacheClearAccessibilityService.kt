@@ -16,13 +16,14 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.net.toUri
+import org.json.JSONArray
 
 /**
  * STRICTLY OPT-IN AccessibilityService helper for tapping "Clear cache" inside
  * Android's App Info -> Storage screen on non-root devices.
  *
  * Safety rules:
- *  - Inactive unless explicitly armed by a user-initiated action (auto-expires after 12s per app).
+ *  - Inactive unless explicitly armed by a user-initiated action; every arm expires automatically.
  *  - Multi-language labels ONLY for Storage & Clear cache — NEVER taps Clear storage/data/Uninstall.
  *  - Supports single-app and user-initiated batch cache queue chaining.
  *  - Never collects, stores, or transmits screen text.
@@ -71,8 +72,8 @@ class CacheClearAccessibilityService : AccessibilityService() {
     }
 
     private fun onCacheClearedForCurrent() {
+        if (!Companion.markCompletionPending(applicationContext)) return
         armedUntilMs = 0L
-        markCompletionPending()
         nextAppRunnable?.let(handler::removeCallbacks)
         val nextRunnable = Runnable {
             nextAppRunnable = null
@@ -84,6 +85,17 @@ class CacheClearAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         Companion.stopBatch(applicationContext)
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        if (Companion.restoreBatchState(applicationContext)) {
+            Companion.showBatchNotification(
+                applicationContext,
+                "Paused after Android restarted the helper · retry or skip this app",
+                includeActions = true
+            )
+        }
     }
 
     override fun onDestroy() {
@@ -136,6 +148,12 @@ class CacheClearAccessibilityService : AccessibilityService() {
         const val ACTION_SKIP = "com.siftix.siftix.cache.SKIP"
         const val ACTION_RETRY = "com.siftix.siftix.cache.RETRY"
         const val ACTION_STOP = "com.siftix.siftix.cache.STOP"
+        private const val BATCH_PREFS = "tuya_guided_cache_batch"
+        private const val KEY_PACKAGES = "packages"
+        private const val KEY_INDEX = "index"
+        private const val KEY_CLEARED = "cleared"
+        private const val KEY_SKIPPED = "skipped"
+        private const val KEY_ACTIVE = "active"
         private val SETTINGS_PACKAGE_ALLOWLIST = setOf(
             "com.android.settings",
             "com.google.android.settings",
@@ -189,12 +207,9 @@ class CacheClearAccessibilityService : AccessibilityService() {
             "penyimpanan"
         )
 
-        private var batchPackages: List<String> = emptyList()
-        private var batchIndex = 0
-        private var batchCleared = 0
-        private var batchSkipped = 0
-        private var batchActive = false
-        private var completionPending = false
+        private val batchState = GuidedCacheBatchState()
+        @Volatile
+        private var batchStateRestored = false
 
         @Volatile
         private var armedUntilMs: Long = 0L
@@ -210,65 +225,111 @@ class CacheClearAccessibilityService : AccessibilityService() {
         }
 
         @Synchronized
-        private fun currentPackage(): String? =
-            if (batchActive) batchPackages.getOrNull(batchIndex) else null
+        private fun restoreBatchState(context: Context): Boolean {
+            if (batchStateRestored) return false
+            batchStateRestored = true
+            val prefs = context.getSharedPreferences(BATCH_PREFS, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(KEY_ACTIVE, false)) return false
+            val rawPackages = prefs.getString(KEY_PACKAGES, null) ?: return false
+            val packages = try {
+                val array = JSONArray(rawPackages)
+                List(array.length()) { index -> array.optString(index, "") }
+                    .filter(PathSafety::isLikelyPackageName)
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            if (packages.isEmpty()) return false
+            val restored = batchState.restore(
+                packages = packages,
+                index = prefs.getInt(KEY_INDEX, 0),
+                cleared = prefs.getInt(KEY_CLEARED, 0),
+                skipped = prefs.getInt(KEY_SKIPPED, 0)
+            )
+            return restored.active
+        }
+
+        private fun persistBatchState(context: Context) {
+            val snapshot = batchState.snapshot()
+            context.getSharedPreferences(BATCH_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_PACKAGES, JSONArray(snapshot.packages).toString())
+                .putInt(KEY_INDEX, snapshot.index)
+                .putInt(KEY_CLEARED, snapshot.cleared)
+                .putInt(KEY_SKIPPED, snapshot.skipped)
+                .putBoolean(KEY_ACTIVE, snapshot.active)
+                .apply()
+        }
 
         @Synchronized
-        private fun markCompletionPending() {
-            completionPending = true
+        private fun markCompletionPending(context: Context): Boolean {
+            restoreBatchState(context)
+            return batchState.markCompletionPending()
         }
 
         @Synchronized
         private fun completeCurrent(context: Context) {
-            completionPending = false
-            if (!batchActive) {
+            restoreBatchState(context)
+            if (!batchState.completeCurrent()) {
                 disarm()
                 return
             }
-            batchCleared++
-            batchIndex++
+            persistBatchState(context)
             openNext(context)
         }
 
         @Synchronized
         fun skipCurrent(context: Context) {
-            if (!batchActive || completionPending) return
-            batchSkipped++
-            batchIndex++
+            restoreBatchState(context)
+            if (!batchState.skipCurrent()) return
+            persistBatchState(context)
+            disarm()
             openNext(context)
         }
 
         @Synchronized
         fun retryCurrent(context: Context) {
-            if (completionPending) return
-            val pkg = currentPackage() ?: return
-            armedUntilMs = System.currentTimeMillis() + 30_000L
-            openedStoragePage = false
-            openAppInfo(context, pkg)
-            showBatchNotification(context, "Retrying cache clear", includeActions = true)
+            restoreBatchState(context)
+            val pkg = batchState.retryCurrent() ?: return
+            try {
+                armedUntilMs = System.currentTimeMillis() + 30_000L
+                openedStoragePage = false
+                openAppInfo(context, pkg)
+                showBatchNotification(context, "Retrying cache clear", includeActions = true)
+            } catch (_: Throwable) {
+                disarm()
+                showBatchNotification(
+                    context,
+                    "Could not reopen ${labelFor(context, pkg)} · use Retry or Skip",
+                    includeActions = true
+                )
+            }
         }
 
         @Synchronized
         fun stopBatch(context: Context) {
-            if (!batchActive) return
-            batchActive = false
+            restoreBatchState(context)
+            val snapshot = batchState.snapshot()
+            if (!snapshot.active) return
+            batchState.stop()
+            persistBatchState(context)
             disarm()
-            showBatchNotification(context, "Stopped · $batchCleared cleared, $batchSkipped skipped", includeActions = false)
+            showBatchNotification(context, "Stopped · ${snapshot.cleared} cleared, ${snapshot.skipped} skipped", includeActions = false)
         }
 
         @Synchronized
         private fun openNext(context: Context) {
-            if (!batchActive || batchIndex >= batchPackages.size) {
-                batchActive = false
+            restoreBatchState(context)
+            val snapshot = batchState.snapshot()
+            val pkg = snapshot.currentPackage
+            if (!snapshot.active || pkg == null) {
                 disarm()
                 showBatchNotification(
                     context,
-                    "Finished · $batchCleared cleared, $batchSkipped skipped",
+                    "Finished · ${snapshot.cleared} cleared, ${snapshot.skipped} skipped",
                     includeActions = false
                 )
                 return
             }
-            val pkg = batchPackages[batchIndex]
             armedUntilMs = System.currentTimeMillis() + 30_000L
             openedStoragePage = false
             showBatchNotification(context, "Opening ${labelFor(context, pkg)}", includeActions = true)
@@ -299,6 +360,7 @@ class CacheClearAccessibilityService : AccessibilityService() {
         }
 
         private fun showBatchNotification(context: Context, status: String, includeActions: Boolean) {
+            restoreBatchState(context)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 manager.createNotificationChannel(
@@ -311,12 +373,13 @@ class CacheClearAccessibilityService : AccessibilityService() {
                     }
                 )
             }
-            val active = synchronized(this) { batchActive }
-            val index = synchronized(this) { batchIndex }
-            val total = synchronized(this) { batchPackages.size }
-            val cleared = synchronized(this) { batchCleared }
-            val skipped = synchronized(this) { batchSkipped }
-            val current = synchronized(this) { currentPackage()?.let { labelFor(context, it) } }
+            val snapshot = batchState.snapshot()
+            val active = snapshot.active
+            val index = snapshot.index
+            val total = snapshot.total
+            val cleared = snapshot.cleared
+            val skipped = snapshot.skipped
+            val current = snapshot.currentPackage?.let { labelFor(context, it) }
             val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Notification.Builder(context, NOTIFICATION_CHANNEL)
             } else {
@@ -336,7 +399,11 @@ class CacheClearAccessibilityService : AccessibilityService() {
                 builder.addAction(Notification.Action.Builder(null, "Skip app", actionIntent(context, ACTION_SKIP, 2)).build())
                 builder.addAction(Notification.Action.Builder(null, "Stop", actionIntent(context, ACTION_STOP, 3)).build())
             }
-            manager.notify(NOTIFICATION_ID, builder.build())
+            try {
+                manager.notify(NOTIFICATION_ID, builder.build())
+            } catch (_: SecurityException) {
+                // Android 13+ notification access can be revoked while a batch is running.
+            }
         }
 
         fun isServiceEnabled(context: Context): Boolean {
@@ -375,6 +442,7 @@ class CacheClearAccessibilityService : AccessibilityService() {
         }
 
         fun armBatch(context: Context, packages: List<String>): Boolean {
+            restoreBatchState(context)
             val valid = packages.filter { PathSafety.isLikelyPackageName(it) }.distinct()
             if (valid.isEmpty()) return false
             val serviceOn = isServiceEnabled(context)
@@ -382,12 +450,8 @@ class CacheClearAccessibilityService : AccessibilityService() {
                 runCatching { openAppInfo(context, valid.first()) }
                 return false
             }
-            batchPackages = valid
-            batchIndex = 0
-            batchCleared = 0
-            batchSkipped = 0
-            batchActive = true
-            completionPending = false
+            batchState.start(valid)
+            persistBatchState(context)
             openNext(context)
             return true
         }

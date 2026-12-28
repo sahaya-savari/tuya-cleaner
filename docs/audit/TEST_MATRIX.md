@@ -143,3 +143,14 @@ System Cleaner, Corpse Finder, and SAF result review now exposes all entries ret
 | Realme RMX2001 / Android 11 / API 30 | Install and byte identity pass | Installed in place and pulled `base.apk` hash matches. Display remained asleep; no visible Deduplicator interaction was verified. |
 
 The 400-image and 40-group limits were removed. MediaStore visibility and readable-file access still define the scan scope; large-library performance and destructive interaction remain unverified on hardware.
+
+## 2026-12-28 guided cache batch continuation
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Android unit tests | Pass: 40 tests | Zero failures/errors; 5 GuidedCacheBatchState tests cover queue progression, retry/skip, stop, and recovery |
+| Android lint | Pass with 7 warnings | Zero errors |
+| Android debug build | Pass | 208,015,466 bytes; SHA-256 `C969983AC6AE46710FAAEE0B10741F7455402B5712060E798BB69C8C147E87EC` |
+| Realme RMX2001 / Android 11 / API 30 | Install and byte identity pass | Display asleep; Accessibility and notification controls were not exercised |
+
+Flutter was unchanged; its latest run remains 44 tests passed with no analyzer issues. Android Settings automation and process-kill recovery still need attended device verification.

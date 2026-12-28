@@ -77,3 +77,9 @@ The release key is absent, so the build cannot establish the production certific
 - Flutter: **44 tests passed**, analyzer clean. Android: **32 unit tests passed**, lint reports **0 errors and 7 warnings**, debug build passed.
 - Latest debug APK: 208,014,080 bytes, SHA-256 `A1EB842C8B60C98925E631A5DAA6F3DC98AA5BB55B206D6500787857D6CC9F1D`. Installed and byte-matched on Realme RMX2001 / API 30; phone display remained asleep.
 - Production remains **NOT READY**. Signing and physical feature verification remain outstanding.
+
+## 2026-12-28 guided cache batch continuation
+
+- Queue state and progress now checkpoint to local preferences and restore after helper process restart; failed Retry launches keep notification actions available. State-machine coverage includes exactly-once completion, sequential skips, pending-stop, retry selection, and restoration.
+- Android unit suite: **40 passed**. Lint: **0 errors, 7 warnings**. The refreshed debug APK installed on RMX2001 / API 30 and its pulled package hash matches the built artifact. Display remained asleep; Accessibility and notification interactions were not device-verified.
+- Production remains **NOT READY**: signing continuity and the remaining physical feature journeys are still outstanding.

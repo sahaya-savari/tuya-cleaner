@@ -186,3 +186,11 @@ No cleanup scan or deletion was run against personal files. This device pass the
 - Debug APK: `build/app/outputs/flutter-apk/app-debug.apk`, version `1.0.5+2005`, 208,015,466 bytes, SHA-256 `3FE52522C6FE68F06AFCE40A1E044D14C713CDD9E2CECAFF3DD0E6525F497F5F`.
 - Installed in place on Realme RMX2001 / Android 11 / API 30. The pulled `base.apk` matches the workspace APK byte-for-byte. The display was asleep; no visible feature interaction was verified. No personal media was opened or changed.
 - The scan is still limited to images returned by MediaStore that the app can read. It is not proof of access to every storage volume or provider. Actual large-library performance, previews, destructive flows, codecs, and broader device behavior remain unverified.
+
+## 2026-12-28 guided cache batch continuation
+
+- Guided App Cleaner batches now keep package order and cleared/skipped progress in local preferences. If Android restarts the helper process, the Accessibility service restores the active item and posts Retry/Skip controls. Completion is idempotent, stale delayed completions are rejected, and failed Retry launches keep the notification actions available.
+- Added unit coverage for start/empty queue, exactly-once completion, sequential skips, retry selection, stop during pending completion, and restoration after process restart.
+- Android unit tests: **40 passed**, zero failures/errors. Android lint: **0 errors, 7 warnings**. Debug build passed. Flutter was unchanged in this slice; the latest Flutter verification remains **44 passing tests** and a clean analyzer.
+- Debug APK remains version `1.0.5+2005`, 208,015,466 bytes, SHA-256 `C969983AC6AE46710FAAEE0B10741F7455402B5712060E798BB69C8C147E87EC`. Installed in place on Realme RMX2001 / Android 11 / API 30; pulled `base.apk` hash matches exactly.
+- The phone display was asleep. This verifies compilation, state-machine tests, installation, and package identity only. Accessibility actions inside Android Settings, notification actions after an actual process kill, and OEM-specific cache screens remain unverified on-device.
