@@ -177,3 +177,15 @@ These changes do not close TUYA-QA-001 or release gates. Device verification of 
 - **Regression test:** `isSafeDeletionTarget_acceptsMediaOnExplicitRemovableRootOnly` verifies allowed-root, internal-only, and exclusion cases.
 - **Result:** Android unit suite passed 43 tests; lint passed with zero errors and eight warnings; debug APK built and installed on API 37 emulator.
 - **Remaining risk:** No physical SD media was available and the Android MediaStore consent sheet was not driven against the emulator's removable volume.
+
+
+### TUYA-COR-001 - Corpse Finder and cache inventory omitted removable roots
+
+- **Severity / confidence:** P2 / High
+- **Affected code:** `StorageBridge.scanCorpseFolders`, `TuyaShizukuService.allowedAndroidRoots`
+- **Reproduction:** Standard Corpse Finder only inspected primary storage, and the Shizuku service's allowed roots were hard-coded to the primary emulated volume. Package leftovers and app cache directories on a mounted SD volume were therefore omitted.
+- **Impact:** Reviewable orphan and cache findings could be missed on secondary storage.
+- **Fix:** Standard scans include mounted volumes with direct path access. The Shizuku service discovers only UUID-style, non-symlink children of `/storage` and limits its existing data/obb/media operations to those roots.
+- **Regression test:** `androidRootsForMountedStorageVolumes_onlyAcceptsUuidDirectories` checks accepted UUID roots and excludes standard pseudo-roots and malformed names.
+- **Result:** Android unit suite passed 44 tests; forced lint passed with zero errors and eight warnings; debug build installed and byte-matched on API 37 emulator.
+- **Remaining risk:** Shizuku and orphan/cache behavior on a removable fixture and physical SD card were not exercised.

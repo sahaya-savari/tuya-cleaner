@@ -125,6 +125,27 @@ object PathSafety {
         }.replace('\\', '/').trimEnd('/').ifEmpty { "/" }
     }
 
+    /** Build Android/data, obb, and media roots only for mounted UUID-style volumes under /storage. */
+    fun androidRootsForMountedStorageVolumes(storageDirectory: File, primaryRoot: String): List<String> {
+        if (!storageDirectory.isDirectory || isSymlink(storageDirectory)) return emptyList()
+        val primary = normalizePath(primaryRoot)
+        val children = try {
+            storageDirectory.listFiles()
+        } catch (_: SecurityException) {
+            null
+        } ?: return emptyList()
+        return children.asSequence()
+            .filter { it.isDirectory && !isSymlink(it) && STORAGE_VOLUME_ID.matches(it.name) }
+            .map { normalizePath(it.absolutePath) }
+            .filter { it.isNotEmpty() && it != primary }
+            .flatMap { root ->
+                sequenceOf("$root/Android/data", "$root/Android/obb", "$root/Android/media")
+            }
+            .toList()
+    }
+
+    private val STORAGE_VOLUME_ID = Regex("[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}")
+
     /** Resolve the shared-storage root from Context.getExternalFilesDirs() paths. */
     fun sharedRootFromAppSpecificExternalPath(rawPath: String): String? {
         val normalized = rawPath.trim().replace('\\', '/').trimEnd('/')

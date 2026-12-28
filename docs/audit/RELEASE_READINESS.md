@@ -123,3 +123,10 @@ The release key is absent, so the build cannot establish the production certific
 - MediaStore Trash and permanent-delete consent flows now validate media files against primary and mounted removable roots. Canonical path, symlink, exclusion, MediaStore lookup, and Android consent checks remain required. Direct non-MediaStore deletion still uses the stricter all-files-access volume allowlist.
 - Flutter suite: **44 passed**, analyzer clean. Android unit suite: **43 passed**; lint: **0 errors, 8 warnings**; debug APK: 208,103,105 bytes, SHA-256 `095B22F1DEA9D397C222AC2C4B784412727550AD5D8627B80FDE056DD0257448`. Version 1.0.5+2005 installed on API 37 emulator; no crash/ANR found in the sampled logcat.
 - The removable-media MediaStore consent sheet was not exercised, and no physical SD card was available. Release remains **NOT READY** for the previously recorded signing and device verification blockers.
+
+
+## 2026-12-28 Corpse Finder removable roots
+
+- Standard Corpse Finder now includes directly accessible mounted removable volumes. The Shizuku service discovers UUID-style `/storage` volume directories and confines package leftovers/cache scans and deletes to each volume's Android/data, obb, and media roots.
+- Android unit suite: **44 passed**; lint: **0 errors, 8 warnings**. APK `1.0.5+2005`, 208,103,105 bytes, SHA-256 `BE5C54A206C045AD1D4D129E4C174FFC90BC0893AE8718563D8968DFF44A3A3F`, installed and byte-matched on API 37 emulator.
+- Shizuku was not started, and no removable orphan fixture or physical SD card was available. Release remains **NOT READY**.

@@ -80,6 +80,30 @@ class PathSafetyTest {
     }
 
     @Test
+    fun androidRootsForMountedStorageVolumes_onlyAcceptsUuidDirectories() {
+        val storage = tempFolder.newFolder("storage")
+        tempFolder.newFolder("storage/ABCD-1234")
+        tempFolder.newFolder("storage/ef01-2345")
+        tempFolder.newFolder("storage/emulated")
+        tempFolder.newFolder("storage/self")
+        tempFolder.newFolder("storage/not-a-volume")
+
+        val roots = PathSafety.androidRootsForMountedStorageVolumes(
+            storage,
+            File(storage, "ABCD-1234").absolutePath
+        )
+
+        assertEquals(
+            listOf(
+                PathSafety.normalizePath("${tempFolder.root.absolutePath}/storage/ef01-2345/Android/data"),
+                PathSafety.normalizePath("${tempFolder.root.absolutePath}/storage/ef01-2345/Android/obb"),
+                PathSafety.normalizePath("${tempFolder.root.absolutePath}/storage/ef01-2345/Android/media")
+            ).sorted(),
+            roots.sorted()
+        )
+    }
+
+    @Test
     fun sharedRootFromAppSpecificExternalPath_extractsOnlyAndroidDataFilesRoots() {
         assertEquals(
             "/storage/ABCD-1234",

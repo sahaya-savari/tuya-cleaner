@@ -16,13 +16,18 @@ class TuyaShizukuService : ITuyaShizukuService.Stub() {
 
     private val allowedAndroidRoots: List<String> by lazy {
         val base = Environment.getExternalStorageDirectory().absolutePath.trimEnd('/')
-        listOf(
-            "$base/Android/data",
-            "$base/Android/obb",
-            "$base/Android/media",
-            "/storage/emulated/0/Android/data",
-            "/storage/emulated/0/Android/obb",
-            "/storage/emulated/0/Android/media"
+        (
+            listOf(
+                "$base/Android/data",
+                "$base/Android/obb",
+                "$base/Android/media",
+                "/storage/emulated/0/Android/data",
+                "/storage/emulated/0/Android/obb",
+                "/storage/emulated/0/Android/media"
+            ) + PathSafety.androidRootsForMountedStorageVolumes(
+                File("/storage"),
+                base
+            )
         ).distinct()
     }
 

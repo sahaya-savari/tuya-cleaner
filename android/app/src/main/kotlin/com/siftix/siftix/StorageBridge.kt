@@ -1419,39 +1419,42 @@ class StorageBridge(
 
         // Standard API fallback / Android/media scan.
         val root = Environment.getExternalStorageDirectory()
-        for (sub in listOf("Android/media", "Android/data", "Android/obb")) {
-            val parent = File(root, sub)
-            val children = try {
-                parent.listFiles()
-            } catch (_: SecurityException) {
-                restricted = true
-                null
-            }
-            if (children == null) {
-                if (!shizukuUsed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && sub != "Android/media") {
+        val directScanRoots = listOf(root) + mountedRemovableRoots()
+        for (scanRoot in directScanRoots) {
+            for (sub in listOf("Android/media", "Android/data", "Android/obb")) {
+                val parent = File(scanRoot, sub)
+                val children = try {
+                    parent.listFiles()
+                } catch (_: SecurityException) {
                     restricted = true
+                    null
                 }
-                continue
-            }
-            for (dir in children) {
-                if (!dir.isDirectory || PathSafety.isSymlink(dir)) continue
-                val name = dir.name
-                // Strict package regex prevents false positives on dotfiles/user folders.
-                if (!PathSafety.isLikelyPackageName(name)) continue
-                if (PathSafety.isProtectedCorpseName(name)) continue
-                if (installed.contains(name.lowercase())) continue
-                val canon = PathSafety.normalizePath(dir.absolutePath)
-                if (foundByPath.containsKey(canon) || PathSafety.isExcluded(canon, exclusions)) continue
-                val assessment = CorpseConfidence.assess(dir.absolutePath, "standard")
-                foundByPath[canon] = mapOf(
-                    "name" to name,
-                    "packageName" to name,
-                    "path" to dir.absolutePath,
-                    "sizeBytes" to PathSafety.safeDirSize(dir),
-                    "source" to "standard",
-                    "confidence" to assessment.level,
-                    "confidenceReason" to assessment.reason
-                )
+                if (children == null) {
+                    if (!shizukuUsed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && sub != "Android/media") {
+                        restricted = true
+                    }
+                    continue
+                }
+                for (dir in children) {
+                    if (!dir.isDirectory || PathSafety.isSymlink(dir)) continue
+                    val name = dir.name
+                    // Strict package regex prevents false positives on dotfiles/user folders.
+                    if (!PathSafety.isLikelyPackageName(name)) continue
+                    if (PathSafety.isProtectedCorpseName(name)) continue
+                    if (installed.contains(name.lowercase())) continue
+                    val canon = PathSafety.normalizePath(dir.absolutePath)
+                    if (foundByPath.containsKey(canon) || PathSafety.isExcluded(canon, exclusions)) continue
+                    val assessment = CorpseConfidence.assess(dir.absolutePath, "standard")
+                    foundByPath[canon] = mapOf(
+                        "name" to name,
+                        "packageName" to name,
+                        "path" to dir.absolutePath,
+                        "sizeBytes" to PathSafety.safeDirSize(dir),
+                        "source" to "standard",
+                        "confidence" to assessment.level,
+                        "confidenceReason" to assessment.reason
+                    )
+                }
             }
         }
 

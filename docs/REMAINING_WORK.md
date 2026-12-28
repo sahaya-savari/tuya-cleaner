@@ -6,7 +6,7 @@
 4. **P1 - Notifications and widgets:** Verify scheduled notification delivery and both Scan/Review widget actions on physical Android devices.
 5. **P2 - Accessibility and responsive UI:** Check TalkBack, narrow 360 dp layouts, and 1.35x-2.0x text scale across main and tool screens.
 6. **P2 - Compatibility coverage:** Expand beyond launch/navigation smoke checks on API 28 emulator, API 35 OnePlus CPH2569, and API 37 emulator to the remaining Android/OEM matrix.
-7. **P2 - Parity completion:** Expand independently authored System Cleaner coverage where safe; verify the implemented guided cache-batch progress/skip/retry controls and Shizuku user-app freeze/restore page on supported OEMs; verify package attribution for CorpseFinder and physical SD-card/provider flows, including MediaStore Trash and permanent-delete consent on removable media; and verify scoped exclusions on-device across every tool and scheduled scans. Video squeeze quality/resolution controls are implemented but need codec/device verification. Automatic scheduled cleanup remains intentionally absent because Tuya's schedules scan and notify without deleting user files.
+7. **P2 - Parity completion:** Expand independently authored System Cleaner coverage where safe; verify the implemented guided cache-batch progress/skip/retry controls and Shizuku user-app freeze/restore page on supported OEMs; verify package attribution for Corpse Finder on physical SD media, test Shizuku scans/deletes and MediaStore consent against removable fixtures; and verify scoped exclusions on-device across every tool and scheduled scans. Video squeeze quality/resolution controls are implemented but need codec/device verification. Automatic scheduled cleanup remains intentionally absent because Tuya's schedules scan and notify without deleting user files.
 8. **P3 - Tooling migrations:** Address remaining Flutter/Gradle/AGP deprecation and configuration notices.
 
 Automated checks, exact artifact identity, and current device evidence are recorded in [the final verification report](FINAL_VERIFICATION_2026-12-27.md) and [the audit test matrix](audit/TEST_MATRIX.md). See [release readiness](audit/RELEASE_READINESS.md) for release blockers.
@@ -40,3 +40,10 @@ Automated checks, exact artifact identity, and current device evidence are recor
 
 - MediaStore Trash and permanent-delete consent path checks now accept a target beneath a mounted removable volume while retaining canonical-root validation, symlink rejection, exclusions, MediaStore row matching, and Android's system consent step. This is separate from direct filesystem deletion, which still requires path-specific all-files access.
 - Android unit coverage verifies a media-like file under an explicitly allowed removable root, rejection when only internal storage is allowed, and exclusion rejection. The API 37 emulator has the rebuilt APK installed, but the actual MediaStore consent sheet was not driven for removable media; device/provider verification remains open.
+
+
+## 2026-12-28 Corpse Finder removable-volume coverage
+
+- Corpse Finder's standard scan now includes mounted removable roots when the app has direct path access. The Shizuku user service adds only non-symlink UUID-style directories directly under `/storage`, then scopes its Android/data, obb, and media scan/delete roots beneath those volumes. This also extends the service's per-app cache inventory to those roots.
+- Unit coverage verifies UUID root filtering and excludes `emulated`, `self`, malformed names, and the primary root. Android tests pass 44; lint passes with 0 errors and 8 warnings. Debug APK is installed and byte-matched on API 37 emulator.
+- No Shizuku service was started and no orphan fixture was created on removable storage. The privileged path and physical card behavior remain unverified.
