@@ -15,6 +15,7 @@ import '../theme/siftix_theme.dart';
 import 'cleanup_result_sheet.dart';
 import 'removal_review_dialog.dart';
 import 'app_icon_preview.dart';
+import 'full_result_list_sheet.dart';
 
 class ModulesPanel extends StatefulWidget {
   const ModulesPanel({super.key, required this.controller, this.bridge});
@@ -97,6 +98,76 @@ class _ModulesPanelState extends State<ModulesPanel> {
           ? 'Found ${result.data.length} file(s) in the selected folder.'
           : 'The selected folder could not be scanned.';
     });
+  }
+
+  void _showFullResultList({
+    required String title,
+    required int itemCount,
+    required Widget Function(int index, VoidCallback refresh) itemBuilder,
+  }) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: SiftixPalette.of(context).surface,
+      builder: (_) => FullResultListSheet(
+        title: title,
+        itemCount: itemCount,
+        itemBuilder: (_, index, refresh) => itemBuilder(index, refresh),
+      ),
+    );
+  }
+
+  Widget _systemJunkRow(Map<String, dynamic> finding, {VoidCallback? refresh}) {
+    final path = '${finding['path']}';
+    final lowRisk = finding['safe'] == true;
+    return _SimpleResultRow(
+      title: middleEllipsisFilename('${finding['name']}'),
+      subtitle:
+          '${finding['ruleTitle'] ?? finding['rule']}${lowRisk ? ' · low risk' : ' · review'} · ${relativeStoragePath(path, folderOnly: true)}',
+      trailing: formatExactBytes((finding['sizeBytes'] as num?)?.toInt() ?? 0),
+      selected: _selectedPaths.contains(path),
+      onTap: () {
+        _togglePath(path);
+        refresh?.call();
+      },
+      onInfoTap: () => _showSystemRuleDetails(finding),
+    );
+  }
+
+  Widget _corpseFolderRow(
+    Map<String, dynamic> folder, {
+    VoidCallback? refresh,
+  }) {
+    final path = '${folder['path']}';
+    final confidence = folder['confidence'] == 'likely'
+        ? 'Likely leftover · review'
+        : 'Possible leftover · review';
+    return _SimpleResultRow(
+      title: '${folder['name']}',
+      subtitle: '$confidence · ${relativeStoragePath(path, folderOnly: true)}',
+      trailing: formatExactBytes((folder['sizeBytes'] as num?)?.toInt() ?? 0),
+      selected: _selectedPaths.contains(path),
+      onTap: () {
+        _togglePath(path);
+        refresh?.call();
+      },
+      onInfoTap: () => _showCorpseDetails(folder),
+    );
+  }
+
+  Widget _safFileRow(Map<String, dynamic> file, {VoidCallback? refresh}) {
+    final uri = '${file['uri']}';
+    return _SimpleResultRow(
+      title: '${file['name']}',
+      subtitle: '${file['mimeType'] ?? ''}',
+      trailing: formatExactBytes((file['sizeBytes'] as num?)?.toInt() ?? 0),
+      selected: _selectedSafUris.contains(uri),
+      onTap: () {
+        _toggleSafUri(uri);
+        refresh?.call();
+      },
+    );
   }
 
   bool _isVideoPath(String path) => const [
@@ -937,7 +1008,8 @@ class _ModulesPanelState extends State<ModulesPanel> {
         tool: 'Trash',
         itemsAffected: trashResult.trashedCount,
         bytesFreed: 0,
-        summary: 'Moved ${trashResult.trashedCount} media file(s) to Android Trash',
+        summary:
+            'Moved ${trashResult.trashedCount} media file(s) to Android Trash',
       );
       setState(() {
         _selectedPaths.removeAll(media);
@@ -957,7 +1029,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
         title: 'Trash result',
       );
     } else {
-      setState(() => _statusMessage = 'Trash cancelled, protected, or unavailable.');
+      setState(
+        () => _statusMessage = 'Trash cancelled, protected, or unavailable.',
+      );
       await showCleanupResultSheet(
         context,
         CleanupOutcome(
@@ -1146,7 +1220,9 @@ class _ModulesPanelState extends State<ModulesPanel> {
             child: ListTile(
               leading: const Icon(Icons.tune_rounded),
               title: const Text('Advanced access'),
-              subtitle: const Text('Optional permissions and expert tools live in Settings.'),
+              subtitle: const Text(
+                'Optional permissions and expert tools live in Settings.',
+              ),
               trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
               onTap: () => widget.controller.setTab(3),
             ),
@@ -1271,11 +1347,8 @@ class _ModulesPanelState extends State<ModulesPanel> {
             _QuickToolTile(
               icon: Icons.rule_rounded,
               label: 'Rules',
-              onTap: () => showCustomRulesSheet(
-                context,
-                widget.controller,
-                _bridge,
-              ),
+              onTap: () =>
+                  showCustomRulesSheet(context, widget.controller, _bridge),
             ),
             _QuickToolTile(
               icon: Icons.chat_bubble_outline_rounded,
@@ -1663,16 +1736,16 @@ class _ModulesPanelState extends State<ModulesPanel> {
               if (caps?.accessibilityEnabled == true)
                 TextButton(
                   onPressed: () async {
-                    final pkgs = _appCaches
-                        .map((a) => a.packageName)
-                        .toList();
+                    final pkgs = _appCaches.map((a) => a.packageName).toList();
                     if (pkgs.isEmpty) return;
                     if (caps?.hasNotificationPermission == false) {
                       await _bridge.requestRuntimePermissions();
                       await _refreshCapabilities();
                       if (!mounted) return;
                       if (_caps?.hasNotificationPermission != true) {
-                        setState(() => _statusMessage = 'Allow notifications to see batch progress and its retry, skip, and stop controls.');
+                        setState(
+                          () => _statusMessage = 'Allow notifications to see batch progress and its retry, skip, and stop controls.',
+                        );
                         return;
                       }
                     }
@@ -1800,90 +1873,98 @@ class _ModulesPanelState extends State<ModulesPanel> {
         ],
         if (_corpseFolders.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text(
-            'Orphaned Folders',
-            style: Theme.of(context).textTheme.titleMedium,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Orphaned Folders',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              TextButton(
+                onPressed: () => _showFullResultList(
+                  title: 'Orphaned folders',
+                  itemCount: _corpseFolders.length,
+                  itemBuilder: (index, refresh) =>
+                      _corpseFolderRow(_corpseFolders[index], refresh: refresh),
+                ),
+                child: Text('View all (${_corpseFolders.length})'),
+              ),
+            ],
           ),
           const SizedBox(height: 6),
           ..._corpseFolders.take(20).map((f) {
-            final p = '${f['path']}';
-            final confidence = f['confidence'] == 'likely'
-                ? 'Likely leftover · review'
-                : 'Possible leftover · review';
-            return _SimpleResultRow(
-              title: '${f['name']}',
-              subtitle:
-                  '$confidence · ${relativeStoragePath(p, folderOnly: true)}',
-              trailing: formatExactBytes(
-                (f['sizeBytes'] as num?)?.toInt() ?? 0,
-              ),
-              selected: _selectedPaths.contains(p),
-              onTap: () => _togglePath(p),
-              onInfoTap: () => _showCorpseDetails(f),
-            );
+            return _corpseFolderRow(f);
           }),
         ],
         if (_safItems.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: SiftixSpacing.xs,
+            runSpacing: SiftixSpacing.xs,
             children: [
               Text(
                 'SAF Folder Files',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              if (_selectedSafUris.isNotEmpty)
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: SiftixPalette.of(context).orange,
-                    minimumSize: const Size(0, 32),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+              Wrap(
+                spacing: SiftixSpacing.xs,
+                children: [
+                  TextButton(
+                    onPressed: () => _showFullResultList(
+                      title: 'Selected folder files',
+                      itemCount: _safItems.length,
+                      itemBuilder: (index, refresh) =>
+                          _safFileRow(_safItems[index], refresh: refresh),
+                    ),
+                    child: Text('View all (${_safItems.length})'),
                   ),
-                  onPressed: _confirmAndDeleteSafSelected,
-                  icon: const Icon(Icons.delete_outline_rounded, size: 15),
-                  label: Text(
-                    'Delete (${_selectedSafUris.length})',
-                    style: const TextStyle(fontSize: 11.5),
-                  ),
-                ),
+                  if (_selectedSafUris.isNotEmpty)
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: SiftixPalette.of(context).orange,
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      onPressed: _confirmAndDeleteSafSelected,
+                      icon: const Icon(Icons.delete_outline_rounded, size: 15),
+                      label: Text(
+                        'Delete (${_selectedSafUris.length})',
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
           const SizedBox(height: 6),
-          ..._safItems.map((f) {
-            final uri = '${f['uri']}';
-            return _SimpleResultRow(
-              title: '${f['name']}',
-              subtitle: '${f['mimeType'] ?? ''}',
-              trailing: formatExactBytes(
-                (f['sizeBytes'] as num?)?.toInt() ?? 0,
-              ),
-              selected: _selectedSafUris.contains(uri),
-              onTap: () => _toggleSafUri(uri),
-            );
-          }),
+          ..._safItems.take(20).map((f) => _safFileRow(f)),
         ],
         if (_systemJunk.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text(
-            'System Junk Matches',
-            style: Theme.of(context).textTheme.titleMedium,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'System Junk Matches',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              TextButton(
+                onPressed: () => _showFullResultList(
+                  title: 'System Cleaner matches',
+                  itemCount: _systemJunk.length,
+                  itemBuilder: (index, refresh) =>
+                      _systemJunkRow(_systemJunk[index], refresh: refresh),
+                ),
+                child: Text('View all (${_systemJunk.length})'),
+              ),
+            ],
           ),
           const SizedBox(height: 6),
-          ..._systemJunk.take(25).map((f) {
-            final p = '${f['path']}';
-            final isSafe = (f['safe'] as bool?) == true;
-            return _SimpleResultRow(
-              title: middleEllipsisFilename('${f['name']}'),
-              subtitle:
-                  '${f['ruleTitle'] ?? f['rule']}${isSafe ? ' · low risk' : ' · review'} · ${relativeStoragePath(p, folderOnly: true)}',
-              trailing: formatExactBytes(
-                (f['sizeBytes'] as num?)?.toInt() ?? 0,
-              ),
-              selected: _selectedPaths.contains(p),
-              onTap: () => _togglePath(p),
-              onInfoTap: () => _showSystemRuleDetails(f),
-            );
-          }),
+          ..._systemJunk.take(25).map(_systemJunkRow),
         ],
         const SizedBox(height: 112),
       ],

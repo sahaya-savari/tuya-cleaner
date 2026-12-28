@@ -22,3 +22,8 @@ Automated checks, exact artifact identity, and current device evidence are recor
 
 - SAF file deletion now returns per-document success plus the document provider's reported size captured immediately before deletion. The cleanup result sheet sums the reported sizes for successful deletions instead of always displaying `0 B`.
 - Flutter regression coverage verifies the native result parsing and unavailable-plugin fallback. Physical provider behavior and size reporting remain unverified; providers can omit or report stale sizes, so this count is provider-reported logical bytes, not a filesystem-block measurement.
+
+## 2026-12-28 complete result review
+
+- System Cleaner, Corpse Finder, and SAF scan results now have a lazy `View all` review sheet. Selection and rule/confidence details remain available for rows beyond the compact overview. The native System Cleaner result cap of 250 and SAF result cap of 200 were removed; traversal remains bounded to 15,000 filesystem entries and 5,000 SAF documents respectively.
+- A Flutter widget regression test verifies access to the final item in an 80-result list and selection refresh at 2× text scale. Flutter suite: 44 tests passed; analyzer clean. Android build, native tests, lint, and physical package identity are pending this continuation.

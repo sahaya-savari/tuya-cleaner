@@ -1005,7 +1005,7 @@ class StorageBridge(
             }
         }
 
-        return results.sortedByDescending { (it["sizeBytes"] as Long) }.take(250)
+        return results.sortedByDescending { (it["sizeBytes"] as Long) }
     }
 
     private fun junkEntry(name: String, path: String, sizeBytes: Long, rule: String, safe: Boolean): Map<String, Any> {
@@ -2906,7 +2906,7 @@ class StorageBridge(
                 break
             }
         }
-        return out.sortedByDescending { (it["sizeBytes"] as Long) }.take(200)
+        return out.sortedByDescending { (it["sizeBytes"] as Long) }
     }
 
     // -------------------------------------------------------------------------

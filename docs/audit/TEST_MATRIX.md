@@ -111,3 +111,16 @@ The latest physical pass verifies install and launch only. It does not establish
 | Realme RMX2001 / Android 11 / API 30 | Install and byte identity pass | Pulled `base.apk` hash matches; ADB start request and app process succeeded, but display stayed asleep, so no visible launch/layout check or screenshot |
 
 The widget test caught and fixed a Home status-row overflow, floating navigation content overflow, and Schedule header overflow at large text. Schedule month/device and task metadata rows now wrap at narrow widths. This does not verify every feature screen at large text or TalkBack on hardware.
+
+## 2026-12-28 complete result review
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Flutter suite | Pass: 44 tests | Full-result widget test opens an 80-row list, changes selection, and scrolls to row 79 at 2× text |
+| Flutter analyzer | Pass | Flutter 3.50.4 / Dart 3.14.4; no issues |
+| Kotlin unit tests | Pass: 32 tests | Zero failures/errors across four Gradle XML suites |
+| Android lint | Pass with 7 warnings | Zero errors |
+| Android debug build | Pass | 208,012,759 bytes; SHA-256 `6DD017B8C9CA617227BE3FAE327FD106E02808A53EEF2F4D24A1D9C40537FD5A` |
+| Realme RMX2001 / Android 11 / API 30 | Install and byte identity pass | Pulled `base.apk` hash matches; display was asleep, so no visible UI or full-list interaction check |
+
+System Cleaner, Corpse Finder, and SAF result review now exposes all entries returned by their scan. Native traversal limits remain 15,000 filesystem entries and 5,000 SAF documents. Physical provider behavior is still unverified.

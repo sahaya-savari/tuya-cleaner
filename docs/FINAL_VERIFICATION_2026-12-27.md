@@ -161,3 +161,12 @@ No cleanup scan or deletion was run against personal files. This device pass the
 - Debug build: `build/app/outputs/flutter-apk/app-debug.apk`, version `1.0.5+2005`, 208,009,944 bytes, SHA-256 `737A855E6852058F355724C3273EE618109FA4FE38091D9103A5F5C468A87B4E`. It installed in place on Realme RMX2001 / Android 11 / API 30; pulled `base.apk` has the same SHA-256.
 - The phone display was asleep after installation. An ADB activity-start request succeeded and the app process appeared, but no visible launch, layout check, or screenshot was performed, and the phone was not unlocked. This is source/widget-test coverage plus package-install identity only.
 - Production signing, complete feature parity, SAF provider behavior, Shizuku/device operations, cleanup failure journeys, codecs, timed notifications/widgets, TalkBack, and broader Android/OEM coverage remain open.
+
+## 2026-12-28 complete result review
+
+- System Cleaner, Corpse Finder, and SAF scan results now have a lazy `View all` review sheet. Selection and rule/confidence details remain available for rows beyond the compact overview. The native System Cleaner result cap of 250 and SAF result cap of 200 were removed; traversal remains bounded to 15,000 filesystem entries and 5,000 SAF documents respectively.
+- Flutter 3.50.4 / Dart 3.14.4: **44 tests passed**; analyzer clean. A new widget regression test opens an 80-result review list, selects an item, scrolls to the last item, and checks layout at 2× text scale.
+- Android `:app:testDebugUnitTest`: **32 passed**, zero failures/errors. Android lint: **0 errors, 7 warnings**. Debug build succeeded.
+- Debug APK: `build/app/outputs/flutter-apk/app-debug.apk`, version `1.0.5+2005`, 208,012,759 bytes, SHA-256 `6DD017B8C9CA617227BE3FAE327FD106E02808A53EEF2F4D24A1D9C40537FD5A`. Installed in place on Realme RMX2001 / Android 11 / API 30; pulled `base.apk` has the same SHA-256.
+- The phone display stayed asleep. Installation and package identity are verified; visible UI, SAF behavior, and full-list interaction remain unverified on hardware. No personal file was opened or modified.
+- Production signing and the remaining capability/device parity gates remain open.

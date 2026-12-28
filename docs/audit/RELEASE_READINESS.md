@@ -63,3 +63,10 @@ The release key is absent, so the build cannot establish the production certific
 - Android unit tests: **32 passed**. Android lint: **0 errors, 7 warnings** after correcting ignored machine-local `android/local.properties` path escaping. Debug APK: 208,009,944 bytes; SHA-256 `737A855E6852058F355724C3273EE618109FA4FE38091D9103A5F5C468A87B4E`.
 - The APK installed in place on Realme RMX2001 / Android 11 / API 30 and the pulled package hash matches. An ADB activity-start request succeeded and the app process appeared, but the display stayed asleep, so this checkpoint has no visible launch or screenshot evidence.
 - Release remains **NOT READY**: the production signing identity is unavailable and the open device/feature verification gates above remain open.
+
+## 2026-12-28 complete result review
+
+- Flutter suite: **44 passed**; analyzer clean. The new lazy review sheet test checks item selection and access to the last row in an 80-item list at 2× text scale.
+- Android unit tests: **32 passed**, zero failures/errors. Android lint: **0 errors, 7 warnings**. Debug APK: 208,012,759 bytes; SHA-256 `6DD017B8C9CA617227BE3FAE327FD106E02808A53EEF2F4D24A1D9C40537FD5A`.
+- APK installed in place on Realme RMX2001 / Android 11 / API 30 and pulled package hash matches. The screen remained asleep, so UI interaction and screenshot evidence are absent.
+- Release remains **NOT READY** due to unavailable production signing identity and outstanding capability/device verification.
