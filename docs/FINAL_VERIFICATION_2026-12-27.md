@@ -177,3 +177,12 @@ No cleanup scan or deletion was run against personal files. This device pass the
 - Flutter 3.50.4 / Dart 3.14.4: **44 tests passed**, analyzer clean. Android unit tests: **32 passed**, zero failures/errors. Android lint: **0 errors, 7 warnings**. Debug assembly succeeded.
 - APK: `build/app/outputs/flutter-apk/app-debug.apk`, version `1.0.5+2005`, 208,014,080 bytes, SHA-256 `A1EB842C8B60C98925E631A5DAA6F3DC98AA5BB55B206D6500787857D6CC9F1D`. Installed in place on Realme RMX2001 / Android 11 / API 30; pulled package hash matches.
 - Phone screen remained asleep. The install identity is verified, but visible launch, listing, and drill-down remain unverified on-device. Production signing and other parity/device gates remain open.
+
+## 2026-12-28 Deduplicator scan continuation
+
+- Similar-photo scanning no longer stops at 400 MediaStore images or truncates results to 40 groups. A chunk index narrows Hamming-distance comparisons; grouping preserves the previous earliest-file keeper order and checks cancellation during indexing and grouping. Large Files also no longer truncates large photos/videos to 60/40 results; its UI list is lazy.
+- Compact duplicate summaries now link to every result through lazy lists. Group rows include media thumbnails, and the exact-duplicate thumbnail opens the shared preview sheet with full path and file metadata. Similar-photo deletion remains manual review only.
+- Flutter 3.50.4 / Dart 3.14.4: **44 tests passed**; analyzer clean. Android unit tests: **35 passed**, zero failures/errors, including 3 new grouping tests for the former 40-group limit, distance matching, and cancellation. Android lint passed with **0 errors and 7 warnings**; debug assembly passed.
+- Debug APK: `build/app/outputs/flutter-apk/app-debug.apk`, version `1.0.5+2005`, 208,015,444 bytes, SHA-256 `4DB3A6457E62354530599C2D76A6472A645746E3B74ADF67375A41FF95446E28`.
+- Installed in place on Realme RMX2001 / Android 11 / API 30. The pulled `base.apk` matches the workspace APK byte-for-byte. The display was asleep; no visible feature interaction was verified. No personal media was opened or changed.
+- The scan is still limited to images returned by MediaStore that the app can read. It is not proof of access to every storage volume or provider. Actual large-library performance, previews, destructive flows, codecs, and broader device behavior remain unverified.

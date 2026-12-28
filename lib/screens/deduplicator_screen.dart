@@ -156,11 +156,7 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
             : 'No exact duplicates found.';
       } else {
         final unit = res.data.length == 1 ? 'group' : 'groups';
-        final capNote = res.data.length >= 40
-            ? ' Showing first 40 groups; clean or review these to reveal more.'
-            : '';
-        _status =
-            'Scan complete - ${res.data.length} $unit ready for review.$capNote';
+        _status = 'Scan complete - ${res.data.length} $unit ready for review.';
       }
     });
   }
@@ -744,7 +740,9 @@ class _DeduplicatorScreenState extends State<DeduplicatorScreen> {
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: InkWell(
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                           onTap: () => showFilePreviewSheet(
                                             context,
                                             path: p,

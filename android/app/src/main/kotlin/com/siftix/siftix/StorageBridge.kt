@@ -1474,20 +1474,23 @@ class StorageBridge(
     private fun scanSimilarPhotos(exclusions: List<String>, maxDistance: Int): List<Map<String, Any>> {
         dedupCancelled.set(false)
         val startMs = System.currentTimeMillis()
-        emitDedupProgress("discovering", 0, 400, startMs)
+        emitDedupProgress("discovering", 0, -1, startMs)
         val hashed = mutableListOf<Triple<String, Long, Long>>() // path, size, dhash
         val uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val proj = arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE)
         try {
             context.contentResolver.query(uri, proj, null, null, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { c ->
+                val total = c.count
+                emitDedupProgress("discovering", 0, total, startMs)
                 val dataIdx = c.getColumnIndex(MediaStore.MediaColumns.DATA)
                 val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
-                var count = 0
-                while (c.moveToNext() && count < 400) {
+                var visited = 0
+                while (c.moveToNext()) {
                     if (dedupCancelled.get()) {
-                        emitDedupProgress("cancelled", count, 400, startMs, cancelled = true)
+                        emitDedupProgress("cancelled", visited, total, startMs, cancelled = true)
                         return emptyList()
                     }
+                    visited++
                     val path = (if (dataIdx >= 0) c.getString(dataIdx) else null) ?: continue
                     val size = if (sizeIdx >= 0) c.getLong(sizeIdx) else 0L
                     if (size <= 0L || PathSafety.isExcluded(path, exclusions)) continue
@@ -1495,9 +1498,8 @@ class StorageBridge(
                     if (!file.isFile || PathSafety.isSymlink(file)) continue
                     val dh = computeDHash(file) ?: continue
                     hashed.add(Triple(file.absolutePath, size, dh))
-                    count++
-                    if (count % 10 == 0) {
-                        emitDedupProgress("quick_hash", count, 400, startMs)
+                    if (visited % 10 == 0) {
+                        emitDedupProgress("quick_hash", visited, total, startMs)
                     }
                 }
             }
@@ -1506,48 +1508,41 @@ class StorageBridge(
             return emptyList()
         }
 
-        emitDedupProgress("grouping", hashed.size, hashed.size, startMs)
-        val used = BooleanArray(hashed.size)
+        val groupedIndices = SimilarPhotoGrouping.groupIndices(
+            hashes = hashed.map { it.third },
+            maxDistance = maxDistance,
+            isCancelled = { dedupCancelled.get() },
+            onProgress = { done -> emitDedupProgress("grouping", done, hashed.size * 2, startMs) }
+        ) ?: run {
+            emitDedupProgress("cancelled", 0, hashed.size * 2, startMs, cancelled = true)
+            return emptyList()
+        }
         val groups = mutableListOf<Map<String, Any>>()
-        for (i in hashed.indices) {
+        for (indices in groupedIndices) {
             if (dedupCancelled.get()) {
-                emitDedupProgress("cancelled", i, hashed.size, startMs, cancelled = true)
+                emitDedupProgress("cancelled", groups.size, groupedIndices.size, startMs, cancelled = true)
                 return emptyList()
             }
-            if (used[i]) continue
-            val groupPaths = mutableListOf(hashed[i].first)
-            var minSize = hashed[i].second
-            for (j in i + 1 until hashed.size) {
-                if (used[j]) continue
-                val dist = java.lang.Long.bitCount(hashed[i].third xor hashed[j].third)
-                if (dist <= maxDistance) {
-                    used[j] = true
-                    groupPaths.add(hashed[j].first)
-                    if (hashed[j].second < minSize) minSize = hashed[j].second
-                }
-            }
-            if (groupPaths.size >= 2) {
-                used[i] = true
-                val fileMeta = groupPaths.associateWith { p ->
-                    val f = File(p)
-                    mapOf(
-                        "sizeBytes" to f.length(),
-                        "lastModifiedMs" to f.lastModified()
-                    )
-                }
-                groups.add(
-                    mapOf(
-                        "hash" to java.lang.Long.toHexString(hashed[i].third),
-                        "sizeBytes" to minSize,
-                        "paths" to groupPaths,
-                        "isSimilar" to true,
-                        "fileMeta" to fileMeta
-                    )
+            val groupPaths = indices.map { hashed[it].first }
+            val fileMeta = groupPaths.associateWith { path ->
+                val file = File(path)
+                mapOf(
+                    "sizeBytes" to file.length(),
+                    "lastModifiedMs" to file.lastModified()
                 )
             }
+            groups.add(
+                mapOf(
+                    "hash" to java.lang.Long.toHexString(hashed[indices.first()].third),
+                    "sizeBytes" to indices.minOf { hashed[it].second },
+                    "paths" to groupPaths,
+                    "isSimilar" to true,
+                    "fileMeta" to fileMeta
+                )
+            )
         }
         emitDedupProgress("done", hashed.size, hashed.size, startMs)
-        return groups.take(40)
+        return groups
     }
 
     private fun computeDHash(file: File): Long? {
@@ -1969,7 +1964,7 @@ class StorageBridge(
                 val nameIdx = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
                 val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
                 val modIdx = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
-                while (c.moveToNext() && out.size < 60) {
+                while (c.moveToNext()) {
                     val path = (if (dataIdx >= 0) c.getString(dataIdx) else null) ?: continue
                     val size = if (sizeIdx >= 0) c.getLong(sizeIdx) else 0L
                     if (size < minSizeBytes || PathSafety.isExcluded(path, exclusions)) continue
@@ -2555,7 +2550,7 @@ class StorageBridge(
                 val nameIdx = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
                 val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
                 val modIdx = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
-                while (c.moveToNext() && out.size < 40) {
+                while (c.moveToNext()) {
                     val path = (if (dataIdx >= 0) c.getString(dataIdx) else null) ?: continue
                     val size = if (sizeIdx >= 0) c.getLong(sizeIdx) else 0L
                     if (size < minSizeBytes || PathSafety.isExcluded(path, exclusions)) continue

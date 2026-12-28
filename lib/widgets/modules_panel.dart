@@ -16,6 +16,7 @@ import 'cleanup_result_sheet.dart';
 import 'removal_review_dialog.dart';
 import 'app_icon_preview.dart';
 import 'full_result_list_sheet.dart';
+import 'file_preview_sheet.dart';
 
 class ModulesPanel extends StatefulWidget {
   const ModulesPanel({super.key, required this.controller, this.bridge});
@@ -172,6 +173,72 @@ class _ModulesPanelState extends State<ModulesPanel> {
         _toggleSafUri(uri);
         refresh?.call();
       },
+    );
+  }
+
+  Widget _exactDuplicateRow(DuplicateGroup group, {VoidCallback? refresh}) {
+    final previewPath = group.paths.first;
+    final isVideo = _isVideoPath(previewPath);
+    return _SimpleResultRow(
+      title: '${group.paths.length} exact copies',
+      subtitle: 'Keeps 1 copy safe · $previewPath',
+      leading: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showFilePreviewSheet(
+          context,
+          path: previewPath,
+          sizeBytes:
+              group.fileMeta[previewPath]?['sizeBytes'] ?? group.sizeBytes,
+          bridge: _bridge,
+          status: 'Exact duplicate group · first copy',
+          modifiedMs: group.fileMeta[previewPath]?['lastModifiedMs'],
+          isVideo: isVideo,
+        ),
+        child: FilePreviewThumbnail(
+          path: previewPath,
+          isVideo: isVideo,
+          bridge: _bridge,
+          size: 40,
+        ),
+      ),
+      trailing: '${formatExactBytes(group.reclaimableBytes)} savable',
+      selected: group.safeAutoSelectPaths().any(_selectedPaths.contains),
+      onTap: () {
+        setState(() {
+          for (final path in group.safeAutoSelectPaths()) {
+            if (_selectedPaths.contains(path)) {
+              _selectedPaths.remove(path);
+            } else {
+              _selectedPaths.add(path);
+            }
+          }
+        });
+        refresh?.call();
+      },
+    );
+  }
+
+  Widget _similarPhotoRow(DuplicateGroup group) {
+    final path = group.paths.first;
+    return _SimpleResultRow(
+      title: '${group.paths.length} similar shots',
+      subtitle: path,
+      leading: FilePreviewThumbnail(
+        path: path,
+        isVideo: false,
+        bridge: _bridge,
+        size: 40,
+      ),
+      trailing: formatExactBytes(group.sizeBytes),
+      onTap: () => showFilePreviewSheet(
+        context,
+        path: path,
+        sizeBytes: group.sizeBytes,
+        bridge: _bridge,
+        status: 'Similar photo group · manual review',
+        modifiedMs: group.fileMeta[path]?['lastModifiedMs'],
+        isVideo: false,
+      ),
     );
   }
 
@@ -551,7 +618,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
                         ),
                       )
                     : ListView.builder(
-                        itemCount: _appCaches.take(16).length,
+                        itemCount: _appCaches.length,
                         itemBuilder: (context, index) {
                           final app = _appCaches[index];
                           return ListTile(
@@ -1856,51 +1923,51 @@ class _ModulesPanelState extends State<ModulesPanel> {
         ],
         if (_duplicates.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text(
-            'Exact Duplicate Groups',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 6),
-          ..._duplicates
-              .take(15)
-              .map(
-                (g) => _SimpleResultRow(
-                  title: '${g.paths.length} copies (${g.hash})',
-                  subtitle: 'Keeps 1 copy safe · ${g.paths.first}',
-                  trailing: '${formatExactBytes(g.reclaimableBytes)} savable',
-                  selected: g.safeAutoSelectPaths().any(
-                    _selectedPaths.contains,
-                  ),
-                  onTap: () {
-                    setState(() {
-                      for (final p in g.safeAutoSelectPaths()) {
-                        if (_selectedPaths.contains(p)) {
-                          _selectedPaths.remove(p);
-                        } else {
-                          _selectedPaths.add(p);
-                        }
-                      }
-                    });
-                  },
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Exact Duplicate Groups',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
+              TextButton(
+                onPressed: () => _showFullResultList(
+                  title: 'Exact duplicate groups',
+                  itemCount: _duplicates.length,
+                  itemBuilder: (_, index, refresh) =>
+                      _exactDuplicateRow(_duplicates[index], refresh: refresh),
+                ),
+                child: Text('View all (${_duplicates.length})'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ..._duplicates.take(15).map(_exactDuplicateRow),
         ],
         if (_similarPhotos.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text(
-            'Similar Photo Groups (Manual Review)',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 6),
-          ..._similarPhotos
-              .take(10)
-              .map(
-                (g) => _SimpleResultRow(
-                  title: '${g.paths.length} similar shots',
-                  subtitle: g.paths.first,
-                  trailing: formatExactBytes(g.sizeBytes),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Similar Photo Groups (Manual Review)',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
+              TextButton(
+                onPressed: () => _showFullResultList(
+                  title: 'Similar photo groups',
+                  itemCount: _similarPhotos.length,
+                  itemBuilder: (_, index, _) =>
+                      _similarPhotoRow(_similarPhotos[index]),
+                ),
+                child: Text('View all (${_similarPhotos.length})'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ..._similarPhotos.take(10).map(_similarPhotoRow),
         ],
         if (_corpseFolders.isNotEmpty) ...[
           const SizedBox(height: 10),

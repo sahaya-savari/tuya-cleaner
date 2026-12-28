@@ -130,3 +130,16 @@ System Cleaner, Corpse Finder, and SAF result review now exposes all entries ret
 - Storage Analyzer now exposes every immediate directory entry through a lazy `View all` sheet, with folder navigation from the sheet. The native per-directory 100-entry result cap was removed.
 - Flutter tests: **44 passed**; analyzer clean. Android unit tests: **32 passed**; lint: **0 errors, 7 warnings**; debug build passed.
 - Debug APK: 208,014,080 bytes, SHA-256 `A1EB842C8B60C98925E631A5DAA6F3DC98AA5BB55B206D6500787857D6CC9F1D`; installed in place and hash-matched on Realme RMX2001 / API 30. Display remained asleep, so directory UI was not inspected on-device.
+
+## 2026-12-28 Deduplicator scan continuation
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Flutter tests | Pass: 44 tests | Full-result widget list still verifies lazy review and selection at 2x text |
+| Flutter analysis | Pass | Flutter 3.50.4 / Dart 3.14.4; no issues |
+| Android unit tests | Pass: 35 tests | Zero failures/errors; 3 SimilarPhotoGrouping tests cover distance, cancellation, and more than 40 groups |
+| Android lint | Pass with 7 warnings | Zero errors |
+| Android debug build | Pass | 208,015,444 bytes; SHA-256 `4DB3A6457E62354530599C2D76A6472A645746E3B74ADF67375A41FF95446E28` |
+| Realme RMX2001 / Android 11 / API 30 | Install and byte identity pass | Installed in place and pulled `base.apk` hash matches. Display remained asleep; no visible Deduplicator interaction was verified. |
+
+The 400-image and 40-group limits were removed. MediaStore visibility and readable-file access still define the scan scope; large-library performance and destructive interaction remain unverified on hardware.
