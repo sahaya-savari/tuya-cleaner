@@ -130,3 +130,10 @@ The release key is absent, so the build cannot establish the production certific
 - Standard Corpse Finder now includes directly accessible mounted removable volumes. The Shizuku service discovers UUID-style `/storage` volume directories confirmed in `/proc/self/mountinfo` and confines package leftovers/cache scans and deletes to each volume's Android/data, obb, and media roots.
 - Android unit suite: **44 passed**; lint: **0 errors, 8 warnings**. APK `1.0.5+2005`, 208,103,105 bytes, SHA-256 `65A9588AB697A8CB368C64EB20AE93ABC664668EE8123A4D2A013778396F2691`, installed and byte-matched on API 37 emulator.
 - Shizuku was not started, and no removable orphan fixture or physical SD card was available. Release remains **NOT READY**.
+
+
+## 2026-12-28 Messenger Junk removable roots
+
+- Messenger Junk now checks its configured Android/media candidates on directly accessible mounted removable roots, with canonical-path deduplication, exclusions, and volume-specific labels.
+- Android unit tests: **45 passed**; lint: **0 errors, 8 warnings**. APK `1.0.5+2005`, 208,103,105 bytes, SHA-256 `A7A3E6C70D77D4A39D4E5FC368A01E4C1ECF594CAC00D50429864A086A6DA2EC`, installed and byte-matched on API 37 emulator.
+- The emulator volume is read-only to shell and app UID; no live removable candidate scan or physical SD journey is claimed. Release remains **NOT READY**.

@@ -228,3 +228,15 @@ MediaStore Trash and permanent-delete consent path checks now include roots of m
 | API 37 emulator | Install and identity pass | Pulled installed base APK hash matches the build. Shizuku and an SD orphan fixture were not exercised. |
 
 The standard Corpse Finder scan adds direct-access removable roots. Shizuku's existing Android/data, obb, and media service allowlist now includes UUID-style volumes confirmed in `/proc/self/mountinfo`; package/cache scanning and deletion remain inside those roots. Physical card and privileged-operation verification remain pending.
+
+
+## 2026-12-28 Messenger Junk removable candidate review
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Android unit tests | Pass: 45 tests | New scanner test verifies a removable candidate, volume label, byte count, and scoped exclusion |
+| Android lint | Pass: 0 errors, 8 warnings | Full `:app:lintDebug --rerun-tasks` |
+| Android debug build | Pass | 208,103,105 bytes; SHA-256 `A7A3E6C70D77D4A39D4E5FC368A01E4C1ECF594CAC00D50429864A086A6DA2EC`; version 1.0.5+2005 |
+| API 37 emulator | Install and identity pass | Pulled `base.apk` hash matched. App-op `MANAGE_EXTERNAL_STORAGE` was restored to `default`. The emulator's public volume was read-only to shell and app UID, so live candidate scan was not possible. |
+
+Messenger Junk now checks existing candidate paths across directly accessible removable roots. No fixture was left on the emulator. Physical SD and provider behavior remain pending.

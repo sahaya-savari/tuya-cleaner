@@ -47,3 +47,10 @@ Automated checks, exact artifact identity, and current device evidence are recor
 - Corpse Finder's standard scan now includes mounted removable roots when the app has direct path access. The Shizuku user service adds only non-symlink UUID-style directories directly under `/storage` that also appear in `/proc/self/mountinfo`, then scopes its Android/data, obb, and media scan/delete roots beneath those volumes. This also extends the service's per-app cache inventory to those roots.
 - Unit coverage verifies UUID root filtering and excludes `emulated`, `self`, malformed names, and the primary root. Android tests pass 44; lint passes with 0 errors and 8 warnings. Debug APK is installed and byte-matched on API 37 emulator.
 - No Shizuku service was started and no orphan fixture was created on removable storage. The privileged path and physical card behavior remain unverified.
+
+
+## 2026-12-28 Messenger Junk removable-root support
+
+- Messenger Junk now checks its existing named Android/media candidate paths on primary and directly accessible removable volumes. It deduplicates canonical paths, honors scoped exclusions, and includes the removable volume ID in each result label.
+- A Kotlin regression test creates synthetic primary and removable candidate trees, verifies the removable result and byte count, and verifies its exclusion. Android tests: 45 passed; lint: 0 errors and 8 warnings. APK `1.0.5+2005` installed and byte-matched on API 37 emulator.
+- The emulator's public volume is read-only to the ADB shell and app UID, so no removable fixture could be created for a live scan. This path is unit/build verified, not device-fixture verified.

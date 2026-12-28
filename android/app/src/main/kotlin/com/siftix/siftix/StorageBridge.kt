@@ -2541,17 +2541,14 @@ class StorageBridge(
             "Android/media/org.telegram.messenger/Telegram/Telegram Images" to "Telegram cached images",
             "Android/media/org.telegram.messenger/Telegram/Telegram Video" to "Telegram cached videos"
         )
-        val out = mutableListOf<Map<String, Any>>()
-        for ((rel, label) in candidateSubpaths) {
-            val dir = File(root, rel)
-            if (!dir.isDirectory || PathSafety.isSymlink(dir)) continue
-            if (PathSafety.isExcluded(dir.absolutePath, exclusions)) continue
-            val size = PathSafety.safeDirSize(dir)
-            if (size > 0L) {
-                out.add(junkEntry(label, dir.absolutePath, size, "app_media_cache", false))
-            }
+        return MessengerMediaCacheScanner.scan(
+            primaryRoot = root,
+            scanRoots = listOf(root) + mountedRemovableRoots(),
+            candidateSubpaths = candidateSubpaths,
+            exclusions = exclusions
+        ).map { candidate ->
+            junkEntry(candidate.label, candidate.path, candidate.sizeBytes, "app_media_cache", false)
         }
-        return out.sortedByDescending { (it["sizeBytes"] as Long) }
     }
 
     private fun uniqueOutputFile(parent: File, baseName: String, ext: String): File =

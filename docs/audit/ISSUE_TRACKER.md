@@ -164,7 +164,7 @@ The latest source pass closes several previously untracked implementation gaps: 
 
 Deduplicator rows now expose media previews. Swiper states its left/right actions and persists its candidate snapshot and undo history. Standard App Control no longer presents Shizuku force-stop; optional access is under Advanced Access. Custom rules include pattern mode, file/folder targeting, minimum size, and JSON import/export. The previous 80-result caps for app-cache and duplicate groups have been removed. Guided cache batches now publish app-by-app notification progress and offer Retry, Skip app, and Stop actions.
 
-These changes do not close TUYA-QA-001 or release gates. Device verification of guided cache batch progression, SAF providers, Trash cancellation/partial failure, compression codecs, Shizuku, schedules, notifications, widgets, accessibility, and the complete compatibility matrix remains open. Guided cache batch progress and skip/retry are implemented but unverified on target OEMs; video quality/resolution controls are implemented but codec behavior is unverified. Broader SD-card operations, app disable/freeze, and automatic scheduled cleanup remain implementation work.
+These changes do not close TUYA-QA-001 or release gates. Device verification of guided cache batch progression, SAF providers, Trash cancellation/partial failure, compression codecs, Shizuku, schedules, notifications, widgets, accessibility, and the complete compatibility matrix remains open. Guided cache batch progress and skip/retry are implemented but unverified on target OEMs; video quality/resolution controls are implemented but codec behavior is unverified. Broader SD-card operations now cover direct-access System Cleaner, consented MediaStore cleanup, Corpse Finder, Shizuku roots, and Messenger Junk. Physical SD/provider verification, app disable/freeze verification, and automatic scheduled cleanup remain open; Tuya intentionally keeps scheduled jobs scan-only for deletion safety.
 
 
 ### TUYA-STO-004 - MediaStore cleanup rejected removable-volume paths
@@ -189,3 +189,15 @@ These changes do not close TUYA-QA-001 or release gates. Device verification of 
 - **Regression test:** `androidRootsForMountedStorageVolumes_onlyAcceptsUuidDirectories` checks mount-confirmed UUID roots, primary-root exclusion, unmounted UUID rejection, and standard pseudo-root/malformed-name rejection.
 - **Result:** Android unit suite passed 44 tests; forced lint passed with zero errors and eight warnings; debug build installed and byte-matched on API 37 emulator.
 - **Remaining risk:** Shizuku and orphan/cache behavior on a removable fixture and physical SD card were not exercised.
+
+
+### TUYA-STO-005 - Messenger Junk omitted removable media candidates
+
+- **Severity / confidence:** P2 / High
+- **Affected code:** `StorageBridge.scanMessengerJunk`
+- **Reproduction:** The scanner resolved its known Android/media candidate directories only beneath primary shared storage.
+- **Impact:** Reviewable messenger media candidates present on an SD volume were omitted.
+- **Fix:** Candidate resolution now scans primary plus directly accessible removable roots, labels removable results with the volume ID, deduplicates canonical paths, and applies tool exclusions.
+- **Regression test:** `MessengerMediaCacheScannerTest.scanIncludesAccessibleRemovableCandidatesAndAppliesExclusions` covers primary/removable candidates, size reporting, volume labeling, and exclusions.
+- **Result:** Android unit suite passed 45 tests; forced lint passed with zero errors and eight warnings; debug APK installed and byte-matched on API 37 emulator.
+- **Remaining risk:** The emulator public volume is read-only to both ADB shell and app UID, preventing creation of a live removable candidate fixture. No physical SD test was available.
