@@ -22,19 +22,32 @@ class NativeScanResult<T> {
 
 class NativeStorageBridge {
   final Map<String, Future<Uint8List?>> _contentPreviewCache = {};
-  NativeStorageBridge({MethodChannel? channel, EventChannel? dedupEventChannel})
-    : _channel = channel ?? const MethodChannel('com.tuya.cleaner/storage'),
-      _dedupEventChannel =
-          dedupEventChannel ??
-          const EventChannel('com.tuya.cleaner/dedup_progress');
+  NativeStorageBridge({
+    MethodChannel? channel,
+    EventChannel? dedupEventChannel,
+    EventChannel? appCacheEventChannel,
+  }) : _channel = channel ?? const MethodChannel('com.tuya.cleaner/storage'),
+       _dedupEventChannel =
+           dedupEventChannel ??
+           const EventChannel('com.tuya.cleaner/dedup_progress'),
+       _appCacheEventChannel =
+           appCacheEventChannel ??
+           const EventChannel('com.tuya.cleaner/app_cache_progress');
 
   final MethodChannel _channel;
   final EventChannel _dedupEventChannel;
+  final EventChannel _appCacheEventChannel;
 
   Stream<DuplicateProgress> get dedupProgressStream => _dedupEventChannel
       .receiveBroadcastStream()
       .where((e) => e is Map)
       .map((e) => DuplicateProgress.fromMap(e as Map<dynamic, dynamic>));
+
+  Stream<AppCacheScanProgress> get appCacheProgressStream =>
+      _appCacheEventChannel
+          .receiveBroadcastStream()
+          .where((e) => e is Map)
+          .map((e) => AppCacheScanProgress.fromMap(e as Map<dynamic, dynamic>));
 
   Future<bool> cancelDuplicateScan() async {
     try {

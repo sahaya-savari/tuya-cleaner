@@ -98,9 +98,37 @@ class StorageBridge(
     private val dedupCancelled = AtomicBoolean(false)
     @Volatile
     private var dedupEventSink: EventChannel.EventSink? = null
+    @Volatile
+    private var appCacheProgressSink: EventChannel.EventSink? = null
 
     fun setDedupProgressSink(sink: EventChannel.EventSink?) {
         dedupEventSink = sink
+    }
+
+    fun setAppCacheProgressSink(sink: EventChannel.EventSink?) {
+        appCacheProgressSink = sink
+    }
+
+    private fun emitAppCacheProgress(
+        stage: String,
+        checkedPackages: Int,
+        totalPackages: Int,
+        startMs: Long
+    ) {
+        val sink = appCacheProgressSink ?: return
+        val payload = mapOf(
+            "stage" to stage,
+            "checkedPackages" to checkedPackages,
+            "totalPackages" to totalPackages,
+            "elapsedMs" to (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
+        )
+        mainHandler.post {
+            try {
+                sink.success(payload)
+            } catch (_: Throwable) {
+                // The scan can finish after the screen detaches its listener.
+            }
+        }
     }
 
     private fun emitDedupProgress(
@@ -153,6 +181,7 @@ class StorageBridge(
     fun dispose() {
         dedupCancelled.set(true)
         dedupEventSink = null
+        appCacheProgressSink = null
         shizukuOps.unbind()
         executor.shutdown()
     }
@@ -1139,6 +1168,7 @@ class StorageBridge(
     // 3. AppCleaner: StorageStatsManager + Shizuku Android/data/<pkg>/cache
     // -------------------------------------------------------------------------
     private fun scanAppCaches(exclusions: List<String>): Map<String, Any> {
+        val scanStartMs = System.currentTimeMillis()
         val entries = mutableMapOf<String, MutableMap<String, Any>>()
         val hasUsage = PrivilegedOps.hasUsageStatsPermission(context)
         val pm = context.packageManager
@@ -1155,26 +1185,36 @@ class StorageBridge(
             } catch (_: Exception) {
                 emptyList()
             }
-            for (app in packages) {
-                if (PathSafety.isExcluded(app.packageName, exclusions)) continue
-                try {
-                    val stats = statsManager.queryStatsForPackage(
-                        StorageManager.UUID_DEFAULT,
-                        app.packageName,
-                        Process.myUserHandle()
-                    )
-                    if (stats.cacheBytes > 0L) {
-                        entries[app.packageName] = mutableMapOf(
-                            "packageName" to app.packageName,
-                            "appLabel" to pm.getApplicationLabel(app).toString(),
-                            "cacheBytes" to stats.cacheBytes,
-                            "dataBytes" to stats.dataBytes,
-                            "cleanablePath" to "",
-                            "source" to "storage_stats"
+            val totalPackages = packages.size
+            var lastProgressAt = 0L
+            emitAppCacheProgress("checking", 0, totalPackages, scanStartMs)
+            for ((index, app) in packages.withIndex()) {
+                if (!PathSafety.isExcluded(app.packageName, exclusions)) {
+                    try {
+                        val stats = statsManager.queryStatsForPackage(
+                            StorageManager.UUID_DEFAULT,
+                            app.packageName,
+                            Process.myUserHandle()
                         )
+                        if (stats.cacheBytes > 0L) {
+                            entries[app.packageName] = mutableMapOf(
+                                "packageName" to app.packageName,
+                                "appLabel" to pm.getApplicationLabel(app).toString(),
+                                "cacheBytes" to stats.cacheBytes,
+                                "dataBytes" to stats.dataBytes,
+                                "cleanablePath" to "",
+                                "source" to "storage_stats"
+                            )
+                        }
+                    } catch (_: Exception) {
+                        // Protected/system package
                     }
-                } catch (_: Exception) {
-                    // Protected/system package
+                }
+                val checkedPackages = index + 1
+                val now = System.currentTimeMillis()
+                if (checkedPackages == totalPackages || checkedPackages % 8 == 0 || now - lastProgressAt >= 300L) {
+                    emitAppCacheProgress("checking", checkedPackages, totalPackages, scanStartMs)
+                    lastProgressAt = now
                 }
             }
         }
@@ -1183,6 +1223,7 @@ class StorageBridge(
         var shizukuUsed = false
         val service = shizukuOps.ensureService()
         if (service != null) {
+            emitAppCacheProgress("shizuku", 1, 1, scanStartMs)
             shizukuUsed = true
             try {
                 val json = JSONArray(service.scanAndroidDataCaches(JSONArray(exclusions).toString()))
@@ -1235,6 +1276,8 @@ class StorageBridge(
 
         val sorted = entries.values
             .sortedByDescending { (it["cacheBytes"] as Long) }
+
+        emitAppCacheProgress("done", 0, 0, scanStartMs)
 
         return mapOf(
             "needsPermission" to (!hasUsage && !shizukuUsed),

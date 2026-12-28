@@ -37,6 +37,18 @@ class MainActivity : FlutterActivity() {
                 storageBridge.setDedupProgressSink(null)
             }
         })
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.tuya.cleaner/app_cache_progress"
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                storageBridge.setAppCacheProgressSink(events)
+            }
+
+            override fun onCancel(arguments: Any?) {
+                storageBridge.setAppCacheProgressSink(null)
+            }
+        })
         val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.tuya.cleaner/shortcuts"

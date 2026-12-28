@@ -391,7 +391,7 @@ void main() {
   });
 
   test(
-    'DuplicateProgress, fileMeta and DeleteResult.skippedChanged parse cleanly',
+    'scan progress, file metadata and changed-delete results parse cleanly',
     () {
       final progress = DuplicateProgress.fromMap({
         'stage': 'full_hash',
@@ -402,6 +402,17 @@ void main() {
       });
       expect(progress.stageLabel, 'Comparing file contents…');
       expect(progress.fraction, closeTo(0.3, 0.001));
+
+      final appCacheProgress = AppCacheScanProgress.fromMap({
+        'stage': 'checking',
+        'checkedPackages': 134,
+        'totalPackages': 268,
+        'elapsedMs': 6400,
+      });
+      expect(appCacheProgress.checkedPackages, 134);
+      expect(appCacheProgress.totalPackages, 268);
+      expect(appCacheProgress.fraction, closeTo(0.5, 0.001));
+      expect(const AppCacheScanProgress(stage: 'shizuku').fraction, isNull);
 
       final group = DuplicateGroup.fromMap({
         'hash': 'deadbeef',

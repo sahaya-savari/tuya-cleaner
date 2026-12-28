@@ -34,6 +34,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
   bool _runningOneTap = false;
   String? _statusMessage;
   bool _needsUsageAccess = false;
+  AppCacheScanProgress? _appCacheProgress;
   DeviceCapabilities? _caps;
 
   List<StorageVolumeInfo> _volumes = const [];
@@ -794,8 +795,13 @@ class _ModulesPanelState extends State<ModulesPanel> {
     if (_runningModule != null || _runningOneTap) return;
     setState(() {
       _runningModule = module;
-      _statusMessage = null;
+      _statusMessage = module == CleanerModuleType.appCleaner
+          ? 'Starting app-cache inventory…'
+          : null;
       _needsUsageAccess = false;
+      _appCacheProgress = module == CleanerModuleType.appCleaner
+          ? const AppCacheScanProgress()
+          : null;
     });
 
     switch (module) {
@@ -832,13 +838,43 @@ class _ModulesPanelState extends State<ModulesPanel> {
           );
         }
       case CleanerModuleType.appCleaner:
-        final res = await _bridge.scanAppCaches(
-          exclusions: _exclusionsFor('appCleaner'),
-        );
+        StreamSubscription<AppCacheScanProgress>? progressSubscription;
+        try {
+          progressSubscription = _bridge.appCacheProgressStream.listen(
+            (progress) {
+              if (!mounted || _runningModule != module) return;
+              final message = switch (progress.stage) {
+                'checking' =>
+                  progress.totalPackages > 0
+                      ? 'Checking app cache sizes: ${progress.checkedPackages} of ${progress.totalPackages} apps…'
+                      : 'Checking app cache sizes…',
+                'shizuku' => 'Checking accessible Android/data cache folders…',
+                'done' => 'Finishing app-cache inventory…',
+                _ => 'Starting app-cache inventory…',
+              };
+              setState(() {
+                _appCacheProgress = progress;
+                _statusMessage = message;
+              });
+            },
+            onError: (_) {
+              // The event channel is absent in widget previews and tests.
+            },
+          );
+        } catch (_) {}
+        late final NativeScanResult<List<AppCacheEntry>> res;
+        try {
+          res = await _bridge.scanAppCaches(
+            exclusions: _exclusionsFor('appCleaner'),
+          );
+        } finally {
+          await progressSubscription?.cancel();
+        }
         if (!mounted) return;
         setState(() {
           _appCaches = res.data;
           _needsUsageAccess = res.needsPermission;
+          _appCacheProgress = null;
           _statusMessage =
               res.message ??
               (res.supported
@@ -1538,6 +1574,15 @@ class _ModulesPanelState extends State<ModulesPanel> {
                       'Open Usage Access Settings',
                       style: TextStyle(fontSize: 11.5),
                     ),
+                  ),
+                ],
+                if (_runningModule == CleanerModuleType.appCleaner &&
+                    _appCacheProgress != null) ...[
+                  const SizedBox(height: 10),
+                  LinearProgressIndicator(
+                    value: _appCacheProgress!.fraction,
+                    minHeight: 5,
+                    borderRadius: BorderRadius.circular(99),
                   ),
                 ],
               ],

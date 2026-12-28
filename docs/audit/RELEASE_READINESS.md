@@ -101,3 +101,10 @@ The release key is absent, so the build cannot establish the production certific
 
 - Usage Access returned cache estimates for 268 installed packages on API 37 emulator. No cache operation was executed, and the temporary app-op was restored to default.
 - Physical/OEM Settings and Accessibility batch clearing remain unverified; this evidence does not close the App Cleaner parity or release gate.
+
+## 2026-12-28 App Cleaner progress feedback
+
+- App Cleaner now streams checked/total package counts to a progress indicator. Flutter tests: 44 passed; analysis clean. Android unit tests: 41 passed; lint reports zero errors and eight warnings.
+- API 37 emulator observed progress through 269 packages and a final count of 268 measurable-cache packages; no cache was cleared and Usage Access was restored to default.
+- APK `1.0.5+2005`, 180,491,063 bytes, SHA-256 `DCB09D11CAB98FE693D4980208C22B793E9A6E39E046BA804B014C60BE9AF7D9`, installed on RMX2001 / API 30. Pulled `base.apk` hash matched. The device remained locked during the visible-launch attempt, so this pass adds install identity evidence only.
+- Release remains **NOT READY**: production signing is unavailable, and the guided cache flow plus the other listed OEM/device journeys remain unverified.

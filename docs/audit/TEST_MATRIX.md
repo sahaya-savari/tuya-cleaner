@@ -148,7 +148,7 @@ The 400-image and 40-group limits were removed. MediaStore visibility and readab
 
 | Check | Result | Evidence / limits |
 |---|---|---|
-| Android unit tests | Pass: 40 tests | Zero failures/errors; 5 GuidedCacheBatchState tests cover queue progression, retry/skip, stop, and recovery |
+| Android unit tests | Pass: 41 tests | Zero failures/errors; 5 GuidedCacheBatchState tests cover queue progression, retry/skip, stop, and recovery |
 | Android lint | Pass with 7 warnings | Zero errors |
 | Android debug build | Pass | 208,015,466 bytes; SHA-256 `C969983AC6AE46710FAAEE0B10741F7455402B5712060E798BB69C8C147E87EC` |
 | Realme RMX2001 / Android 11 / API 30 | Install and byte identity pass | Display asleep; Accessibility and notification controls were not exercised |
@@ -181,8 +181,10 @@ This synthetic test verifies only the emulator path. No physical-device destruct
 
 | Check | Result | Evidence / limits |
 |---|---|---|
-| Usage Access cache inventory | Pass on API 37 emulator | 268 installed packages had measurable cache estimates |
+| Usage Access cache inventory | Pass on API 37 emulator | Progress UI advanced through 269 installed packages; 268 had measurable cache estimates |
+| App Cleaner progress feedback | Pass on API 37 emulator | Live status and progress indicator advanced during the scan and cleared on completion |
 | Destructive action | Not run | No cache clear or guided batch was started |
 | Test permission cleanup | Pass | Emulator `GET_USAGE_STATS` app-op restored to `default` |
+| Realme artifact install | Pass on RMX2001 / API 30 | Version 1.0.5 (2005); installed `base.apk` SHA-256 matched the built APK. Device remained locked, so no visible launch or guided cache clearing was verified in this pass. |
 
 This is a read-only emulator check. Android Settings and guided Accessibility clearing still require device/OEM verification.

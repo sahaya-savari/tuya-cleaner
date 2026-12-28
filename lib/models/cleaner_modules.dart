@@ -416,6 +416,34 @@ class AppCacheEntry {
   }
 }
 
+class AppCacheScanProgress {
+  const AppCacheScanProgress({
+    this.stage = 'starting',
+    this.checkedPackages = 0,
+    this.totalPackages = 0,
+    this.elapsedMs = 0,
+  });
+
+  final String stage;
+  final int checkedPackages;
+  final int totalPackages;
+  final int elapsedMs;
+
+  double? get fraction {
+    if (stage != 'checking' || totalPackages <= 0) return null;
+    return (checkedPackages / totalPackages).clamp(0.0, 1.0).toDouble();
+  }
+
+  factory AppCacheScanProgress.fromMap(Map<dynamic, dynamic> map) {
+    return AppCacheScanProgress(
+      stage: (map['stage'] as String?) ?? 'starting',
+      checkedPackages: (map['checkedPackages'] as num?)?.toInt() ?? 0,
+      totalPackages: (map['totalPackages'] as num?)?.toInt() ?? 0,
+      elapsedMs: (map['elapsedMs'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class InstalledAppInfo {
   const InstalledAppInfo({
     required this.packageName,
