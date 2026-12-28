@@ -128,6 +128,27 @@ class PathSafetyTest {
     }
 
     @Test
+    fun isSafeDeletionTarget_acceptsMediaOnExplicitRemovableRootOnly() {
+        val primary = tempFolder.newFolder("internal")
+        val removable = tempFolder.newFolder("sd-card")
+        val sdImage = File(removable, "DCIM/Camera/fixture.jpg").apply {
+            parentFile?.mkdirs()
+            writeBytes(byteArrayOf(1, 2, 3))
+        }
+        val roots = listOf(primary.absolutePath, removable.absolutePath)
+
+        assertTrue(PathSafety.isSafeDeletionTarget(sdImage, roots, emptyList()))
+        assertFalse(PathSafety.isSafeDeletionTarget(sdImage, listOf(primary.absolutePath), emptyList()))
+        assertFalse(
+            PathSafety.isSafeDeletionTarget(
+                sdImage,
+                roots,
+                listOf("${removable.absolutePath}/DCIM")
+            )
+        )
+    }
+
+    @Test
     fun safeDirSize_computesNestedFilesAndIgnoresMissingDir() {
         val dir = tempFolder.newFolder("nested")
         File(dir, "a.bin").writeBytes(ByteArray(100))

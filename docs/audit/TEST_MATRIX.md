@@ -202,3 +202,17 @@ This is a read-only emulator check. Android Settings and guided Accessibility cl
 | Realme RMX2001 / API 30 | Install identity pass | Installed package version 1.0.5+2005; pulled `base.apk` SHA-256 matched the build. Device remained locked, so no visible UI or physical removable-volume test was performed. |
 
 Mounted removable volumes are listed with per-volume direct-access status. Volumes with Android path access join System Cleaner and guarded deletion; otherwise the UI offers the SAF folder picker. The 15,000-entry scan budget is shared across roots. Physical SD cards, OEM/provider variations, and broader API coverage remain pending.
+
+
+## 2026-12-28 removable MediaStore cleanup guard
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| Flutter suite | Pass: 44 tests | Flutter 3.50.4; the native-only change does not modify Flutter source |
+| Flutter analyzer | Pass | No issues found |
+| Android unit tests | Pass: 43 tests | Path safety suite now checks explicit removable-root acceptance, internal-only rejection, and exclusion rejection |
+| Android lint | Pass: 0 errors, 8 warnings | Forced `:app:lintDebug --rerun-tasks`; ignored `android/local.properties` path escaping corrected locally |
+| Android debug build | Pass | 208,103,105 bytes; SHA-256 `095B22F1DEA9D397C222AC2C4B784412727550AD5D8627B80FDE056DD0257448`; version 1.0.5+2005 |
+| API 37 emulator installation | Pass | Package metadata reports version 1.0.5 / code 2005; sampled logcat had no fatal exception or app ANR. Removable-media MediaStore consent UI was not exercised. |
+
+MediaStore Trash and permanent-delete consent path checks now include roots of mounted removable volumes. Android still presents the consent request; this does not enable direct filesystem access. Physical SD card and provider journey remain pending.

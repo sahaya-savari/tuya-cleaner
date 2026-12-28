@@ -789,7 +789,7 @@ class StorageBridge(
         }
     }
 
-    private fun mountedRemovableRootsWithAccess(): List<File> {
+    private fun mountedRemovableRoots(requirePathAccess: Boolean = true): List<File> {
         val primary = PathSafety.normalizePath(Environment.getExternalStorageDirectory().absolutePath)
         val storageManager = context.getSystemService(Context.STORAGE_SERVICE) as StorageManager
         return context.getExternalFilesDirs(null)
@@ -800,7 +800,7 @@ class StorageBridge(
                     ?: return@mapNotNull null
                 if (PathSafety.normalizePath(rootPath) == primary) return@mapNotNull null
                 val root = File(rootPath)
-                if (!root.isDirectory || !hasSharedStoragePathAccess(root)) return@mapNotNull null
+                if (!root.isDirectory || (requirePathAccess && !hasSharedStoragePathAccess(root))) return@mapNotNull null
                 val volume = try {
                     storageManager.getStorageVolume(root)
                 } catch (_: RuntimeException) {
@@ -811,6 +811,11 @@ class StorageBridge(
             }
             .distinctBy { PathSafety.normalizePath(it.absolutePath) }
     }
+
+    /** Roots accepted for MediaStore consent flows; the system consent is still required per operation. */
+    private fun mediaConsentAllowedRoots(): List<String> =
+        listOf(Environment.getExternalStorageDirectory().absolutePath) +
+            mountedRemovableRoots(requirePathAccess = false).map { it.absolutePath }
 
     private fun addVolumeStat(
         target: MutableList<Map<String, Any>>,
@@ -956,7 +961,7 @@ class StorageBridge(
         shouldCancel: () -> Boolean = { false }
     ): List<Map<String, Any>> {
         val root = Environment.getExternalStorageDirectory()
-        val scanRoots = listOf(root) + mountedRemovableRootsWithAccess()
+        val scanRoots = listOf(root) + mountedRemovableRoots()
         val results = mutableListOf<Map<String, Any>>()
         val now = System.currentTimeMillis()
         val sevenDaysMs = 7L * 24 * 60 * 60 * 1000
@@ -2770,11 +2775,13 @@ class StorageBridge(
             val matchedPaths = mutableListOf<String>()
             val skippedPaths = mutableListOf<String>()
             val filesUri = MediaStore.Files.getContentUri("external")
+            val allowedRoots = mediaConsentAllowedRoots()
 
             for (path in paths) {
                 val file = File(path)
                 val eligible = PathSafety.isMediaFile(path) &&
                     !PathSafety.isSymlink(file) &&
+                    PathSafety.isSafeDeletionTarget(file, allowedRoots, effectiveExclusions) &&
                     !PathSafety.isExcluded(path, effectiveExclusions)
                 if (!eligible) {
                     skippedPaths.add(path)
@@ -2846,9 +2853,11 @@ class StorageBridge(
             result.success(false)
             return
         }
+        val allowedRoots = mediaConsentAllowedRoots()
         val mediaPaths = paths.filter {
             PathSafety.isMediaFile(it) &&
                 !PathSafety.isSymlink(File(it)) &&
+                PathSafety.isSafeDeletionTarget(File(it), allowedRoots, PathSafety.DEFAULT_PROTECTED_EXCLUSIONS) &&
                 !PathSafety.isExcluded(it, PathSafety.DEFAULT_PROTECTED_EXCLUSIONS)
         }
         if (mediaPaths.isEmpty() || executor.isShutdown) {
@@ -3037,7 +3046,7 @@ class StorageBridge(
             return
         }
         val effectiveExclusions = PathSafety.mergeDefaultExclusions(exclusions)
-        val allowedRoots = listOf(Environment.getExternalStorageDirectory().absolutePath)
+        val allowedRoots = mediaConsentAllowedRoots()
         executor.execute {
             val fileSizes = linkedMapOf<String, Long>()
             val uris = mutableListOf<Uri>()
@@ -3165,7 +3174,7 @@ class StorageBridge(
     ): Map<String, Any> {
         val effectiveExclusions = PathSafety.mergeDefaultExclusions(exclusions)
         val allowedRoots = listOf(Environment.getExternalStorageDirectory().absolutePath) +
-            mountedRemovableRootsWithAccess().map { it.absolutePath } + context.cacheDir.absolutePath
+            mountedRemovableRoots().map { it.absolutePath } + context.cacheDir.absolutePath
         val deletedPaths = mutableListOf<String>()
         val failedPaths = mutableListOf<String>()
         val skippedProtected = mutableListOf<String>()

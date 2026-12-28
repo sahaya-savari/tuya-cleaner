@@ -165,3 +165,15 @@ The latest source pass closes several previously untracked implementation gaps: 
 Deduplicator rows now expose media previews. Swiper states its left/right actions and persists its candidate snapshot and undo history. Standard App Control no longer presents Shizuku force-stop; optional access is under Advanced Access. Custom rules include pattern mode, file/folder targeting, minimum size, and JSON import/export. The previous 80-result caps for app-cache and duplicate groups have been removed. Guided cache batches now publish app-by-app notification progress and offer Retry, Skip app, and Stop actions.
 
 These changes do not close TUYA-QA-001 or release gates. Device verification of guided cache batch progression, SAF providers, Trash cancellation/partial failure, compression codecs, Shizuku, schedules, notifications, widgets, accessibility, and the complete compatibility matrix remains open. Guided cache batch progress and skip/retry are implemented but unverified on target OEMs; video quality/resolution controls are implemented but codec behavior is unverified. Broader SD-card operations, app disable/freeze, and automatic scheduled cleanup remain implementation work.
+
+
+### TUYA-STO-004 - MediaStore cleanup rejected removable-volume paths
+
+- **Severity / confidence:** P1 / High
+- **Affected code:** `StorageBridge.trashMediaByPathsDetailed`, `trashMediaByPaths`, and `deleteMediaFilesWithSystemConsent`
+- **Reproduction:** A media file indexed on a mounted removable volume could fail the pre-consent allowlist because these flows only listed primary internal storage.
+- **Impact:** Users could review media found on removable storage but be unable to request Android Trash or permanent-delete consent for it.
+- **Fix:** Consent flows now include roots resolved from mounted removable volumes. They still require canonical-root checks, reject symlinks and excluded paths, resolve the MediaStore row, and invoke Android's consent request. Ordinary direct filesystem deletion retains its per-volume all-files-access requirement.
+- **Regression test:** `isSafeDeletionTarget_acceptsMediaOnExplicitRemovableRootOnly` verifies allowed-root, internal-only, and exclusion cases.
+- **Result:** Android unit suite passed 43 tests; lint passed with zero errors and eight warnings; debug APK built and installed on API 37 emulator.
+- **Remaining risk:** No physical SD media was available and the Android MediaStore consent sheet was not driven against the emulator's removable volume.

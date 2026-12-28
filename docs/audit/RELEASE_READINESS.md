@@ -116,3 +116,10 @@ The release key is absent, so the build cannot establish the production certific
 - API 37 emulator public volume synthetic scan/confirmation/delete/absence journey passed; no physical SD card was mounted. Realme RMX2001 / API 30 has the exact rebuilt APK installed (SHA-256 `3FCC727DD6AC9CB72BADE96CF65D1C5F995E0BA83378009BF393913AAD75A827`), but the phone remained locked during this pass.
 - Flutter tests: 44 passed; analyzer clean. Android unit tests: 42 passed; lint: 0 errors and 8 warnings. Debug APK: 208,103,105 bytes.
 - Release remains **NOT READY**. Production signing is unavailable; physical SD/SAF provider coverage and the other device/feature gates above remain open.
+
+
+## 2026-12-28 removable MediaStore cleanup guard
+
+- MediaStore Trash and permanent-delete consent flows now validate media files against primary and mounted removable roots. Canonical path, symlink, exclusion, MediaStore lookup, and Android consent checks remain required. Direct non-MediaStore deletion still uses the stricter all-files-access volume allowlist.
+- Flutter suite: **44 passed**, analyzer clean. Android unit suite: **43 passed**; lint: **0 errors, 8 warnings**; debug APK: 208,103,105 bytes, SHA-256 `095B22F1DEA9D397C222AC2C4B784412727550AD5D8627B80FDE056DD0257448`. Version 1.0.5+2005 installed on API 37 emulator; no crash/ANR found in the sampled logcat.
+- The removable-media MediaStore consent sheet was not exercised, and no physical SD card was available. Release remains **NOT READY** for the previously recorded signing and device verification blockers.
