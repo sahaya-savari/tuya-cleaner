@@ -90,3 +90,9 @@ The release key is absent, so the build cannot establish the production certific
 - Flutter: **44 passing tests**, analyzer clean. Android: **41 passing unit tests**; lint **0 errors, 7 warnings**; debug APK assembled and installed on RMX2001 / Android 11 / API 30 with matching pulled-package hash.
 - Physical Home, Clean, Settings, and read-only scan smoke checks passed. No destructive cleanup was run.
 - Release remains **NOT READY**: production signing credentials are unavailable and device, provider, codec, Shizuku, notification, widget, and accessibility journeys remain open.
+
+## 2026-12-28 controlled emulator cleanup
+
+- A generated 21 B System Cleaner canary on API 37 was reviewed and removed through the app. The confirmation displayed the full path and size; the result sheet reported one deletion and 21 B freed. ADB confirmed the canary folder was removed.
+- The emulator-only all-files app-op was restored to default. No personal file or physical-device file was deleted.
+- This closes one synthetic cleanup journey only. Physical destructive flows and the broader release gates remain open.

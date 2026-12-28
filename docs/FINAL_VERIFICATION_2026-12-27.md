@@ -203,3 +203,9 @@ No cleanup scan or deletion was run against personal files. This device pass the
 - Installed on Realme RMX2001 / Android 11 / API 30. Pulled installed `base.apk` matched the build hash. Home, Clean, and Settings opened; a read-only device scan completed with no review items and no fatal crash or app ANR observed. No deletion or Trash action was run.
 - On API 37 emulator, the prior empty `.trash-storage` 0 B result disappeared after scanning and the app showed “Nothing to clean from last scan.”
 - This is a focused regression and smoke verification, not full feature parity or release readiness. Production signing, destructive-failure journeys, SAF/SD providers, codecs, Shizuku, scheduled notifications, widgets, accessibility, and broad OEM coverage remain open.
+
+## 2026-12-28 controlled System Cleaner operation
+
+- On API 37 emulator, created a uniquely named 21 B dummy file inside a generated `.trash-tuya-fixture-20261228` folder. Tuya detected it as one safe OS-clutter result, and the confirmation named the folder, full path, rule, and size before cleanup.
+- Confirmed the operation in Tuya. The result sheet reported **Deleted 1**, **Moved to Trash 0**, **Skipped 0**, **Failed 0**, **21 B freed**. ADB confirmed the fixture directory was gone.
+- Restored the emulator's temporary `MANAGE_EXTERNAL_STORAGE` app-op to `default`; no personal files were involved. This verifies the synthetic emulator path only, not physical-device destructive cleanup.

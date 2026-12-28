@@ -166,3 +166,13 @@ Flutter was unchanged; its latest run remains 44 tests passed with no analyzer i
 | API 37 emulator | Empty OS-clutter regression pass | `.trash-storage` with 0 B no longer appears as a cleanup result |
 
 This checkpoint is a focused smoke test. It does not close the remaining feature, provider, codec, Shizuku, notification, widget, accessibility, or device-matrix gaps.
+
+## 2026-12-28 controlled emulator cleanup
+
+| Check | Result | Evidence / limits |
+|---|---|---|
+| System Cleaner candidate review | Pass on API 37 emulator | One generated 21 B hidden-folder canary appeared with its rule and size |
+| Confirmation and operation result | Pass on API 37 emulator | Confirmation showed full path and 21 B; result reported 1 deleted, 0 trashed, 0 skipped, 0 failed, 21 B freed |
+| Fixture cleanup | Pass | ADB confirmed the generated fixture folder was absent; temporary all-files app-op restored to default |
+
+This synthetic test verifies only the emulator path. No physical-device destructive operation was run.
