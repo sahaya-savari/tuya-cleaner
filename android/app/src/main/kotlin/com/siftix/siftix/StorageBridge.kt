@@ -858,7 +858,6 @@ class StorageBridge(
                 )
             }
             .sortedByDescending { (it["sizeBytes"] as Long) }
-            .take(100)
     }
 
     // -------------------------------------------------------------------------

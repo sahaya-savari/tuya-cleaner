@@ -124,3 +124,9 @@ The widget test caught and fixed a Home status-row overflow, floating navigation
 | Realme RMX2001 / Android 11 / API 30 | Install and byte identity pass | Pulled `base.apk` hash matches; display was asleep, so no visible UI or full-list interaction check |
 
 System Cleaner, Corpse Finder, and SAF result review now exposes all entries returned by their scan. Native traversal limits remain 15,000 filesystem entries and 5,000 SAF documents. Physical provider behavior is still unverified.
+
+## 2026-12-28 Storage Analyzer full directory review
+
+- Storage Analyzer now exposes every immediate directory entry through a lazy `View all` sheet, with folder navigation from the sheet. The native per-directory 100-entry result cap was removed.
+- Flutter tests: **44 passed**; analyzer clean. Android unit tests: **32 passed**; lint: **0 errors, 7 warnings**; debug build passed.
+- Debug APK: 208,014,080 bytes, SHA-256 `A1EB842C8B60C98925E631A5DAA6F3DC98AA5BB55B206D6500787857D6CC9F1D`; installed in place and hash-matched on Realme RMX2001 / API 30. Display remained asleep, so directory UI was not inspected on-device.

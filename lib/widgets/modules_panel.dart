@@ -103,7 +103,12 @@ class _ModulesPanelState extends State<ModulesPanel> {
   void _showFullResultList({
     required String title,
     required int itemCount,
-    required Widget Function(int index, VoidCallback refresh) itemBuilder,
+    required Widget Function(
+      BuildContext sheetContext,
+      int index,
+      VoidCallback refresh,
+    )
+    itemBuilder,
   }) {
     showModalBottomSheet<void>(
       context: context,
@@ -113,7 +118,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
       builder: (_) => FullResultListSheet(
         title: title,
         itemCount: itemCount,
-        itemBuilder: (_, index, refresh) => itemBuilder(index, refresh),
+        itemBuilder: itemBuilder,
       ),
     );
   }
@@ -166,6 +171,28 @@ class _ModulesPanelState extends State<ModulesPanel> {
       onTap: () {
         _toggleSafUri(uri);
         refresh?.call();
+      },
+    );
+  }
+
+  void _showDirectoryEntries() {
+    final entries = List<DirectoryEntry>.of(_dirEntries);
+    _showFullResultList(
+      title: 'Files in ${_storagePath.split('/').last}',
+      itemCount: entries.length,
+      itemBuilder: (sheetContext, index, _) {
+        final entry = entries[index];
+        return _SimpleResultRow(
+          title: entry.name,
+          subtitle: entry.path,
+          trailing: formatExactBytes(entry.sizeBytes),
+          onTap: entry.isDirectory
+              ? () {
+                  Navigator.of(sheetContext).pop();
+                  _openStoragePath(entry.path);
+                }
+              : null,
+        );
       },
     );
   }
@@ -1697,6 +1724,10 @@ class _ModulesPanelState extends State<ModulesPanel> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
+              TextButton(
+                onPressed: _showDirectoryEntries,
+                child: Text('View all (${_dirEntries.length})'),
+              ),
             ],
           ),
           if (_storagePath.isNotEmpty)
@@ -1885,7 +1916,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
                 onPressed: () => _showFullResultList(
                   title: 'Orphaned folders',
                   itemCount: _corpseFolders.length,
-                  itemBuilder: (index, refresh) =>
+                  itemBuilder: (_, index, refresh) =>
                       _corpseFolderRow(_corpseFolders[index], refresh: refresh),
                 ),
                 child: Text('View all (${_corpseFolders.length})'),
@@ -1916,7 +1947,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
                     onPressed: () => _showFullResultList(
                       title: 'Selected folder files',
                       itemCount: _safItems.length,
-                      itemBuilder: (index, refresh) =>
+                      itemBuilder: (_, index, refresh) =>
                           _safFileRow(_safItems[index], refresh: refresh),
                     ),
                     child: Text('View all (${_safItems.length})'),
@@ -1956,7 +1987,7 @@ class _ModulesPanelState extends State<ModulesPanel> {
                 onPressed: () => _showFullResultList(
                   title: 'System Cleaner matches',
                   itemCount: _systemJunk.length,
-                  itemBuilder: (index, refresh) =>
+                  itemBuilder: (_, index, refresh) =>
                       _systemJunkRow(_systemJunk[index], refresh: refresh),
                 ),
                 child: Text('View all (${_systemJunk.length})'),

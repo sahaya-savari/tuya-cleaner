@@ -70,3 +70,10 @@ The release key is absent, so the build cannot establish the production certific
 - Android unit tests: **32 passed**, zero failures/errors. Android lint: **0 errors, 7 warnings**. Debug APK: 208,012,759 bytes; SHA-256 `6DD017B8C9CA617227BE3FAE327FD106E02808A53EEF2F4D24A1D9C40537FD5A`.
 - APK installed in place on Realme RMX2001 / Android 11 / API 30 and pulled package hash matches. The screen remained asleep, so UI interaction and screenshot evidence are absent.
 - Release remains **NOT READY** due to unavailable production signing identity and outstanding capability/device verification.
+
+## 2026-12-28 Storage Analyzer continuation
+
+- Storage Analyzer folder review now exposes all immediate entries and allows folder drill-down; its previous 100-entry cap is removed.
+- Flutter: **44 tests passed**, analyzer clean. Android: **32 unit tests passed**, lint reports **0 errors and 7 warnings**, debug build passed.
+- Latest debug APK: 208,014,080 bytes, SHA-256 `A1EB842C8B60C98925E631A5DAA6F3DC98AA5BB55B206D6500787857D6CC9F1D`. Installed and byte-matched on Realme RMX2001 / API 30; phone display remained asleep.
+- Production remains **NOT READY**. Signing and physical feature verification remain outstanding.

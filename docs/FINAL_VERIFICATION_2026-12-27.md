@@ -170,3 +170,10 @@ No cleanup scan or deletion was run against personal files. This device pass the
 - Debug APK: `build/app/outputs/flutter-apk/app-debug.apk`, version `1.0.5+2005`, 208,012,759 bytes, SHA-256 `6DD017B8C9CA617227BE3FAE327FD106E02808A53EEF2F4D24A1D9C40537FD5A`. Installed in place on Realme RMX2001 / Android 11 / API 30; pulled `base.apk` has the same SHA-256.
 - The phone display stayed asleep. Installation and package identity are verified; visible UI, SAF behavior, and full-list interaction remain unverified on hardware. No personal file was opened or modified.
 - Production signing and the remaining capability/device parity gates remain open.
+
+## 2026-12-28 Storage Analyzer continuation
+
+- Storage Analyzer folder review exposes all immediate entries in a lazy list and supports folder drill-down from that list. The native per-directory result cap of 100 entries was removed.
+- Flutter 3.50.4 / Dart 3.14.4: **44 tests passed**, analyzer clean. Android unit tests: **32 passed**, zero failures/errors. Android lint: **0 errors, 7 warnings**. Debug assembly succeeded.
+- APK: `build/app/outputs/flutter-apk/app-debug.apk`, version `1.0.5+2005`, 208,014,080 bytes, SHA-256 `A1EB842C8B60C98925E631A5DAA6F3DC98AA5BB55B206D6500787857D6CC9F1D`. Installed in place on Realme RMX2001 / Android 11 / API 30; pulled package hash matches.
+- Phone screen remained asleep. The install identity is verified, but visible launch, listing, and drill-down remain unverified on-device. Production signing and other parity/device gates remain open.

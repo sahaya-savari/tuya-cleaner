@@ -25,5 +25,6 @@ Automated checks, exact artifact identity, and current device evidence are recor
 
 ## 2026-12-28 complete result review
 
-- System Cleaner, Corpse Finder, and SAF scan results now have a lazy `View all` review sheet. Selection and rule/confidence details remain available for rows beyond the compact overview. The native System Cleaner result cap of 250 and SAF result cap of 200 were removed; traversal remains bounded to 15,000 filesystem entries and 5,000 SAF documents respectively.
-- A Flutter widget regression test verifies access to the final item in an 80-result list and selection refresh at 2× text scale. Flutter suite: 44 tests passed; analyzer clean. Android build, native tests, lint, and physical package identity are pending this continuation.
+- System Cleaner, Corpse Finder, SAF scan, and Storage Analyzer directory results now have a lazy `View all` review sheet. Selection, rule/confidence details, and folder drill-down remain available beyond the compact overview. Native result caps of 250 System Cleaner matches, 200 SAF files, and 100 directory entries were removed; traversal remains bounded to 15,000 filesystem entries and 5,000 SAF documents.
+- A Flutter widget regression test verifies selection refresh and access to the final item in an 80-result list at 2× text scale. Flutter suite: 44 tests passed; analyzer clean. Android unit tests: 32 passed; lint: zero errors and seven warnings; debug assembly passed.
+- Latest debug APK is 208,014,080 bytes, SHA-256 `A1EB842C8B60C98925E631A5DAA6F3DC98AA5BB55B206D6500787857D6CC9F1D`; it installed in place on Realme RMX2001 / Android 11 / API 30 and matches the pulled `base.apk`. The display remained asleep, so visible UI and folder drill-down were not verified on hardware.
